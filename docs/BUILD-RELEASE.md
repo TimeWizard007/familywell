@@ -27,9 +27,9 @@ The Dockerfile stops the build when the base image has PHP older than 8.3.36. Up
 | `ghcr.io/bvdr/familywell:stable` | Default `image:` in this repository's `docker-compose.yml`. Upstream moving tag. This fork never publishes `:stable`. |
 | `ghcr.io/bvdr/familywell:latest` | Upstream moving tag for familywell.co. This fork never publishes `:latest`. |
 | `ghcr.io/timewizard007/familywell:<sha>` | Commit-SHA tag from a manual `build-image` run. |
-| `ghcr.io/timewizard007/familywell:v1.3.0-invite.1` | Example fork release tag. Exact tag only, plus the series tag `:v1.3.0-invite` when the name matches `vX.Y.Z-<label>.N`. |
+| `ghcr.io/timewizard007/familywell:v1.3.0-invite.2` | Fork release tag. Exact tag, plus the series tag `:v1.3.0-invite` when the name matches `vX.Y.Z-<label>.N`. |
 
-GitHub lowercases the owner in GHCR (`TimeWizard007` → `timewizard007`). No fork image has been published yet. Do not assume the package already exists. Do not overwrite tags in `ghcr.io/bvdr/familywell`.
+`build-image.yml` and `release.yml` always lower-case `github.repository_owner` before building the image path (`TimeWizard007` → `timewizard007`). GHCR rejects mixed-case repository names. Do not overwrite tags in `ghcr.io/bvdr/familywell`.
 
 ## Workflows in this fork
 
@@ -50,7 +50,7 @@ Keep these apart:
 |---|---|
 | Upstream git tag | `v1.3.0` (`8d9bb3a`). The matching producer image does not contain invite-only registration. |
 | In-app "What's new" | `resources/changelog.json` version `1.14`, dated 2026-11-29 |
-| Fork image tag | Suggested form `v1.3.0-invite.1`. Not published yet. |
+| Fork image tag | `v1.3.0-invite.2` (preferred). `v1.3.0-invite.1` was tagged but its image publish failed; see that release's notes. |
 
 Which image a given install runs is outside this repository.
 

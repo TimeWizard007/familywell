@@ -4,14 +4,17 @@ name: release
 # version tag is pushed. Does not deploy to DigitalOcean or familywell.co.
 #
 # Cut one with:
-#   git tag v1.3.0-invite.1
-#   git push origin v1.3.0-invite.1
-# or: gh release create v1.3.0-invite.1 --generate-notes
+#   git tag v1.3.0-invite.2
+#   git push origin v1.3.0-invite.2
+# or: gh release create v1.3.0-invite.2 --generate-notes
 #
 # Tags written:
-#   - always the exact tag (e.g. :v1.3.0-invite.1 or :v1.4.0)
+#   - always the exact tag (e.g. :v1.3.0-invite.2 or :v1.4.0)
 #   - for fork-style tags vX.Y.Z-<label>.N, also the series tag :vX.Y.Z-<label>
 # Never writes :stable, :latest, or :dev.
+#
+# GHCR requires a lowercase repository path. github.repository_owner may be
+# mixed-case (TimeWizard007); we always normalize to lowercase (timewizard007).
 #
 # If a SHA image already exists (from build-image.yml), it is promoted.
 # Otherwise the image is built from this Dockerfile.
@@ -29,10 +32,16 @@ jobs:
     permissions:
       contents: read
       packages: write
-    env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/familywell
     steps:
       - uses: actions/checkout@v4
+
+      - name: Normalize image repository
+        id: image
+        run: |
+          set -euo pipefail
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          echo "name=ghcr.io/${owner}/familywell" >> "$GITHUB_OUTPUT"
+          echo "Image repository: ghcr.io/${owner}/familywell"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -45,6 +54,8 @@ jobs:
 
       - name: Release tags
         id: tags
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
         run: |
           set -euo pipefail
           v="${GITHUB_REF_NAME}"
@@ -55,7 +66,7 @@ jobs:
               ;;
           esac
           tags="$IMAGE:$v"
-          # Fork-style: v1.3.0-invite.1 → also move :v1.3.0-invite
+          # Fork-style: v1.3.0-invite.2 → also move :v1.3.0-invite
           if [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9._-]+\.[0-9]+$ ]]; then
             series="${v%.*}"
             tags="$tags,$IMAGE:$series"
@@ -65,6 +76,8 @@ jobs:
 
       - name: Check for an existing SHA image
         id: existing
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
         run: |
           if docker buildx imagetools inspect "$IMAGE:${GITHUB_SHA}" >/dev/null 2>&1; then
             echo "found=true" >> "$GITHUB_OUTPUT"
@@ -74,6 +87,8 @@ jobs:
 
       - name: Promote the existing SHA image
         if: steps.existing.outputs.found == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
         run: |
           args=()
           IFS=',' read -ra tags <<< "${{ steps.tags.outputs.list }}"
@@ -92,6 +107,8 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Show PHP version in the release
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
         run: |
           docker pull -q "$IMAGE:${GITHUB_REF_NAME}" >/dev/null
           docker run --rm --entrypoint php "$IMAGE:${GITHUB_REF_NAME}" -v | head -1 | tee -a "$GITHUB_STEP_SUMMARY"
