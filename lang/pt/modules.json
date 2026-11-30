@@ -54,6 +54,11 @@
         "description": "Faça uma tarefa se repetir em um cronograma: escolha uma data e um intervalo, e depois de concluída ela volta para \"a fazer\" na próxima ocorrência.",
         "tagline": "Tarefas que voltam conforme a agenda"
     },
+    "task_reminders": {
+        "name": "Lembretes de tarefas",
+        "description": "Lembrete opcional antes do prazo de uma tarefa: na hora, minutos ou horas antes, ou um dia ou uma semana antes. Tarefas só com data usam uma hora local da família (padrão 09:00). Um lembrete por tarefa.",
+        "tagline": "Lembrete antes do prazo"
+    },
     "shopping": {
         "name": "Compras",
         "description": "Listas de compras compartilhadas que toda a família pode marcar junta.",

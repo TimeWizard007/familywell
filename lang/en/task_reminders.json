@@ -1,0 +1,21 @@
+{
+    "remind": "Reminder",
+    "off": "Off",
+    "at_due": "At due time",
+    "n_minutes_one": ":count minute before",
+    "n_minutes_other": ":count minutes before",
+    "n_hours_one": ":count hour before",
+    "n_hours_other": ":count hours before",
+    "n_days_one": ":count day before",
+    "n_days_other": ":count days before",
+    "n_weeks_one": ":count week before",
+    "n_weeks_other": ":count weeks before",
+    "custom": "Custom…",
+    "custom_hint": "any time up to 30 days",
+    "custom_minutes": "Minutes before due",
+    "hint_timed": ":when the due time",
+    "hint_date": ":when · on the due day at :time",
+    "send_hour": "Date-only time",
+    "send_hour_hint": "When there's no due time, remind at this hour",
+    "invalid_offset": "Pick a reminder between 0 and :max minutes before due (up to 30 days)."
+}

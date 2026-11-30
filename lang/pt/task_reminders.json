@@ -1,0 +1,21 @@
+{
+    "remind": "Lembrete",
+    "off": "Desligado",
+    "at_due": "Na hora do prazo",
+    "n_minutes_one": ":count minuto antes",
+    "n_minutes_other": ":count minutos antes",
+    "n_hours_one": ":count hora antes",
+    "n_hours_other": ":count horas antes",
+    "n_days_one": ":count dia antes",
+    "n_days_other": ":count dias antes",
+    "n_weeks_one": ":count semana antes",
+    "n_weeks_other": ":count semanas antes",
+    "custom": "Personalizado…",
+    "custom_hint": "até 30 dias",
+    "custom_minutes": "Minutos antes do prazo",
+    "hint_timed": ":when a hora do prazo",
+    "hint_date": ":when · no dia do prazo às :time",
+    "send_hour": "Hora sem horário de prazo",
+    "send_hour_hint": "Sem horário de prazo, lembrar a esta hora",
+    "invalid_offset": "Escolha um lembrete entre 0 e :max minutos antes (até 30 dias)."
+}

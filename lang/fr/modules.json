@@ -54,6 +54,11 @@
         "description": "Faites répéter une tâche selon un calendrier : choisissez une date et un intervalle, et une fois terminée elle repasse à « à faire » à la prochaine occurrence.",
         "tagline": "Des tâches qui reviennent à intervalle"
     },
+    "task_reminders": {
+        "name": "Rappels de tâches",
+        "description": "Rappel optionnel avant l’échéance d’une tâche : à l’échéance, minutes ou heures avant, ou un jour ou une semaine avant. Les tâches sans heure utilisent une heure locale de la famille (09:00 par défaut). Un rappel par tâche.",
+        "tagline": "Rappel avant l’échéance"
+    },
     "shopping": {
         "name": "Courses",
         "description": "Des listes de courses partagées que toute la famille peut cocher ensemble.",

@@ -54,6 +54,11 @@
         "description": "Haz que una tarea se repita según un calendario: elige una fecha y un intervalo, y cuando se complete volverá a 'por hacer' en su siguiente repetición.",
         "tagline": "Tareas que vuelven según un horario"
     },
+    "task_reminders": {
+        "name": "Recordatorios de tareas",
+        "description": "Recordatorio opcional antes del vencimiento de una tarea: a la hora, minutos u horas antes, o un día o una semana antes. Las tareas solo con fecha usan una hora local de la familia (por defecto 09:00). Un recordatorio por tarea.",
+        "tagline": "Avisa antes de que venza"
+    },
     "shopping": {
         "name": "Compras",
         "description": "Listas de compras compartidas que toda la familia puede ir marcando a la vez.",
