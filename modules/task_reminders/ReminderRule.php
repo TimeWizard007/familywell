@@ -14,8 +14,8 @@ use Modules\Tasks\Task;
  * the tasks module knows nothing about it. Scheduler / delivery are P3 — this row is the config
  * + durable occurrence ledger (`reminded_for` / `last_sent_at`).
  *
- * Decisions (recurring / dedup / auth): see TaskRemindersServiceProvider and
- * familywell-ops/FW-002-P2-DECISIONS.md.
+ * Decisions (recurring / dedup / auth / DST / delivery): see TaskRemindersServiceProvider
+ * and private familywell-ops FW-002 notes (P2–P4).
  */
 class ReminderRule extends Model
 {

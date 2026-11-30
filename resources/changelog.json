@@ -8,6 +8,12 @@
                 "title": "Due time on a to-do",
                 "text": "When you set a due date, you can also pick a time — or leave it as any time. Lists, Home and the calendar show the time when you set one.",
                 "href": "/m/tasks"
+            },
+            {
+                "module": "tasks",
+                "title": "Remind me before it's due",
+                "text": "Choose how far ahead to get a nudge — at the due time, a few minutes before, or the day before. To-dos without a time use the family's morning hour. Turn Reminders off any time in Settings → Modules.",
+                "href": "/m/tasks"
             }
         ],
         "fixes": []

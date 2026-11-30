@@ -2,7 +2,7 @@
 
 FamilyWell keeps its **core** small (families, members, auth, sharing, realtime, the module system itself) and puts every feature in a **module**, a self-contained folder under `modules/`. A module has its own routes, controllers, models, migrations, and optionally a frontend bundle. Families turn modules on and off from **Settings → Modules**, and routes are gated so a module is only reachable when the family has enabled it.
 
-Every feature is a bundled module (`tasks`, `shopping`, `spending`, `vehicles`, `recipes`, ...). `important_todos` is the smallest one and the best place to start reading: it extends tasks purely through hooks and a frontend slot.
+Every feature is a bundled module (`tasks`, `shopping`, `spending`, `vehicles`, `recipes`, ...). `important_todos` is the smallest one and the best place to start reading: it extends tasks purely through hooks and a frontend slot. Task companions follow the same pattern — `recurring_todos`, `important_todos`, and `task_reminders` (optional due reminders via `task.serialize` / `task.saved` / MCP schema, plus a minute scheduler tick).
 
 ## Anatomy of a module
 
@@ -80,6 +80,10 @@ php artisan modules:migrate
 ```
 
 Run it after installing or upgrading a module.
+
+### Task reminders (`task_reminders`)
+
+Optional companion to Tasks. Families with Tasks already on get the module enabled by a data migration; existing tasks do **not** receive reminder rows until someone sets an offset. Fire times use the family's timezone (`families.timezone` / FamilyClock). Date-only dues use `task_reminders_settings.send_hour` (default 9). Delivery is best-effort Web Push + in-app feed via the existing Notifications module (`task-reminders:tick`, send-then-stamp, ≤24h catch-up). Recurring tasks reuse `recurring_todos` (`next_occurrence` while done) — there is no second recurrence engine. DST wall times follow PHP `DateTime` rules for the family zone (spring gaps fold forward; fall-back ambiguities pick the later/standard offset).
 
 ## Frontend
 
