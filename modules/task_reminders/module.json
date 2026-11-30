@@ -1,7 +1,7 @@
 {
     "id": "task_reminders",
     "name": "Task Reminders",
-    "description": "Optional reminder before a to-do is due: at due time, minutes or hours ahead, or a day or week before. Date-only to-dos use a family-local hour (default 09:00). One reminder per task; delivery runs in a later release.",
+    "description": "Optional reminder before a to-do is due: at due time, minutes or hours ahead, or a day or week before. Date-only to-dos use a family-local hour (default 09:00). One reminder per task; delivered by the minute scheduler via the Notifications module.",
     "version": "1.0.0",
     "provider": "Modules\\TaskReminders\\TaskRemindersServiceProvider",
     "frontend": "resources/dist/task-reminders.js",
