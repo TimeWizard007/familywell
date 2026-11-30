@@ -93,6 +93,7 @@ export function TaskSheet({
                 title: draft.title.trim(),
                 note: (draft.note ?? '').trim() || null,
                 due_date: draft.dueDate || null,
+                due_time: draft.dueDate ? draft.dueTime || null : null,
                 assigned_to: draft.assignedTo,
                 // A list made in the picker is made on Save (its name, icon, colour, who sees it); an existing one is
                 // moved to.
@@ -215,12 +216,21 @@ export function TaskSheet({
                     {/* The date chip pushes the calendar into this sheet (T3e), like Repeat and List. */}
                     <When
                         value={draft.dueDate ?? ''}
-                        onChange={(v) => set({ dueDate: v || null })}
+                        onChange={(v) => set({ dueDate: v || null, ...(v ? {} : { dueTime: null }) })}
+                        time={draft.dueTime ?? ''}
+                        onTime={(v) => set({ dueTime: v || null })}
                         onOpen={() =>
                             setView({
                                 aside: t('add_details.date'),
                                 done: t('add_details.set_date'),
-                                render: ({ task }) => <DatePick value={task.dueDate ?? ''} onChange={(v) => set({ dueDate: v || null })} />,
+                                render: ({ task }) => (
+                                    <DatePick
+                                        value={task.dueDate ?? ''}
+                                        onChange={(v) => set({ dueDate: v || null, ...(v ? {} : { dueTime: null }) })}
+                                        time={task.dueTime ?? ''}
+                                        onTime={(v) => set({ dueTime: v || null })}
+                                    />
+                                ),
                             })
                         }
                     />

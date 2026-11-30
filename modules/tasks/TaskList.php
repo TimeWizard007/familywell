@@ -135,6 +135,7 @@ class TaskList extends Model
             'title' => $data['title'],
             'note' => $data['note'] ?? null,
             'due_date' => $data['due_date'] ?? null,
+            'due_time' => Task::normalizeDueTime($data['due_time'] ?? null),
             'assigned_to' => $data['assigned_to'] ?? null,
             'position' => (int) $this->tasks()->where('parent_id', $parentId)->max('position') + 1,
             'created_by' => $user->id,

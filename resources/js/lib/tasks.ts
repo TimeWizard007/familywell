@@ -45,20 +45,29 @@ export const LIST_COLOR_KEYS = Object.keys(LIST_COLORS);
 // Tile/bar classes for an optional colour (calendar items/events): the palette, or the neutral tile token when unset.
 export const itemTone = (color: string | null) => (color ? listColor(color) : 'bg-tile text-tile-foreground');
 
+/** Wall-clock H:i for display (drop a leading zero on the hour, like DatePick). */
+export function formatDueTime(time: string | null | undefined): string | null {
+    if (!time) return null;
+    return time.slice(0, 5).replace(/^0(\d)/, '$1');
+}
+
 // A due date rendered as a short label + urgency tone for the chip. Null => no due date.
-export function dueLabel(iso: string | null): { label: string; tone: string } | null {
+// Optional time (H:i) is appended when set ("Tomorrow · 17:00").
+export function dueLabel(iso: string | null, time?: string | null): { label: string; tone: string } | null {
     if (!iso) return null;
     const due = new Date(iso + 'T00:00:00');
     // "Today" is the family's (localToday), the day the server's overdue and Home's Today use.
     const today = new Date(localToday() + 'T00:00:00');
     const days = Math.round((due.getTime() - today.getTime()) / 86400000);
     const short = due.toLocaleDateString(appLocale(), { month: 'short', day: 'numeric' });
+    const clock = formatDueTime(time);
+    const withTime = (label: string) => (clock ? `${label} · ${clock}` : label);
     // overdue / today -> red, next couple of days -> amber, further out -> muted.
-    if (days < 0) return { label: short, tone: 'bg-red-100 text-red-700' };
-    if (days === 0) return { label: relativeWord(0, 'day'), tone: 'bg-red-100 text-red-700' };
-    if (days === 1) return { label: relativeWord(1, 'day'), tone: 'bg-amber-100 text-amber-700' };
-    if (days <= 3) return { label: short, tone: 'bg-amber-100 text-amber-700' };
-    return { label: short, tone: 'bg-surface text-muted-foreground' };
+    if (days < 0) return { label: withTime(short), tone: 'bg-red-100 text-red-700' };
+    if (days === 0) return { label: withTime(relativeWord(0, 'day')), tone: 'bg-red-100 text-red-700' };
+    if (days === 1) return { label: withTime(relativeWord(1, 'day')), tone: 'bg-amber-100 text-amber-700' };
+    if (days <= 3) return { label: withTime(short), tone: 'bg-amber-100 text-amber-700' };
+    return { label: withTime(short), tone: 'bg-surface text-muted-foreground' };
 }
 
 // 'YYYY-MM-DD' of a moment in the browser's day (for "Yesterday" / weekday labels).

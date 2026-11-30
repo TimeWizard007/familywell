@@ -32,6 +32,7 @@
     "field_note": "Notitie",
     "optional_placeholder": "Optioneel",
     "due_date": "Deadline",
+    "due_time": "Deadline-tijd",
     "clear": "Wissen",
     "assign_to": "Toewijzen aan",
     "anyone": "Iedereen",

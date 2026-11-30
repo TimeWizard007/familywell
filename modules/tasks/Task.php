@@ -24,17 +24,36 @@ class Task extends Model
 
     protected $table = 'tasks_tasks';
 
-    protected $fillable = ['task_list_id', 'parent_id', 'title', 'note', 'done', 'due_date', 'assigned_to', 'position', 'created_by'];
+    protected $fillable = ['task_list_id', 'parent_id', 'title', 'note', 'done', 'due_date', 'due_time', 'assigned_to', 'position', 'created_by'];
 
     protected $casts = ['done' => 'boolean', 'due_date' => 'date', 'done_at' => 'datetime'];
+
+    /** Normalise a due_time from the request (H:i or H:i:s) to a 5-char H:i, or null. */
+    public static function normalizeDueTime(mixed $time): ?string
+    {
+        if ($time === null || $time === '') {
+            return null;
+        }
+        if (! is_string($time) || ! preg_match('/^\d{2}:\d{2}/', $time)) {
+            return null;
+        }
+
+        return substr($time, 0, 5);
+    }
 
     protected static function booted(): void
     {
         // Who ticked it and when (a list's "last: Mow lawn, by David"); unticking clears both.
+        // A time without a date is meaningless — clear it whenever the date is gone.
         static::saving(function (Task $task) {
             if ($task->isDirty('done')) {
                 $task->done_at = $task->done ? now() : null;
                 $task->done_by = $task->done ? auth()->id() : null;
+            }
+            if (! $task->due_date) {
+                $task->due_time = null;
+            } elseif ($task->due_time !== null) {
+                $task->due_time = self::normalizeDueTime($task->due_time);
             }
         });
         // Any change to a task touches its list: the overview's cards sort by it and say who and when. A plain

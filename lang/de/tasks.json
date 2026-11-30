@@ -32,6 +32,7 @@
     "field_note": "Notiz",
     "optional_placeholder": "Optional",
     "due_date": "Fälligkeitsdatum",
+    "due_time": "Fälligkeitszeit",
     "clear": "Leeren",
     "assign_to": "Zuweisen an",
     "anyone": "Jeder",

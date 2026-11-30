@@ -45,13 +45,13 @@ class TasksController extends Controller
         // Every open task of every list in one query: the cards' counts and "next", and the Tasks view. Soonest due
         // first (no date last), then the list's own order.
         $open = Task::whereIn('task_list_id', $lists->pluck('id'))->where('done', false)
-            ->orderByRaw('due_date is null')->orderBy('due_date')->orderBy('position')->orderBy('id')
-            ->get(['id', 'task_list_id', 'parent_id', 'title', 'due_date', 'assigned_to']);
+            ->orderByRaw('due_date is null')->orderBy('due_date')->orderBy('due_time')->orderBy('position')->orderBy('id')
+            ->get(['id', 'task_list_id', 'parent_id', 'title', 'due_date', 'due_time', 'assigned_to']);
         $byList = $open->groupBy('task_list_id');
         $names = $lists->pluck('name', 'id');
         $row = fn (Task $t) => [
             'id' => $t->id, 'title' => $t->title, 'done' => (bool) $t->done, 'dueDate' => $t->due_date?->toDateString(),
-            'assignedTo' => $t->assigned_to, 'listId' => $t->task_list_id, 'list' => $names[$t->task_list_id] ?? null,
+            'dueTime' => $t->due_time, 'assignedTo' => $t->assigned_to, 'listId' => $t->task_list_id, 'list' => $names[$t->task_list_id] ?? null,
         ];
 
         return Inertia::render('tasks/lists', [
@@ -71,7 +71,7 @@ class TasksController extends Controller
             'members' => $members,
             // Switched on: the done ones too, newest first. ponytail: the last 100, a "more" when families hit it.
             'doneTasks' => Inertia::optional(fn () => Task::whereIn('task_list_id', $live)->where('done', true)
-                ->latest('done_at')->limit(100)->get(['id', 'task_list_id', 'title', 'done', 'due_date', 'assigned_to'])->map($row)->values()),
+                ->latest('done_at')->limit(100)->get(['id', 'task_list_id', 'title', 'done', 'due_date', 'due_time', 'assigned_to'])->map($row)->values()),
         ]);
     }
 
@@ -152,7 +152,7 @@ class TasksController extends Controller
         $query = $this->hooks->filter('task.query', $query, $list);
         // A list reads starred first (the hook above), then by due date, the undated last, then its own order (T2).
         $tasks = $query->orderByRaw('tasks_tasks.due_date is null')->orderBy('tasks_tasks.due_date')
-            ->orderBy('tasks_tasks.position')->orderBy('tasks_tasks.id')->get();
+            ->orderBy('tasks_tasks.due_time')->orderBy('tasks_tasks.position')->orderBy('tasks_tasks.id')->get();
         // The folded Done row's "last: Mow lawn, by David".
         $lastDone = $list->tasks()->where('done', true)->whereNotNull('done_at')->with('doneBy:id,name')->latest('done_at')->first(['id', 'title', 'done_by', 'done_at']);
 
@@ -185,6 +185,7 @@ class TasksController extends Controller
             'note' => $task->note,
             'done' => $task->done,
             'dueDate' => optional($task->due_date)->toDateString(),
+            'dueTime' => $task->due_time,
             'assignedTo' => $task->assigned_to,
             'createdBy' => $task->created_by,
             'createdAt' => $task->created_at?->toDateString(),
@@ -194,6 +195,7 @@ class TasksController extends Controller
                 'note' => $s->note,
                 'done' => $s->done,
                 'dueDate' => optional($s->due_date)->toDateString(),
+                'dueTime' => $s->due_time,
                 'assignedTo' => $s->assigned_to,
                 'createdBy' => $s->created_by,
                 'createdAt' => $s->created_at?->toDateString(),
@@ -245,6 +247,7 @@ class TasksController extends Controller
                 'title' => $top->title,
                 'note' => $top->note,
                 'due_date' => $top->due_date,
+                'due_time' => $top->due_time,
                 'assigned_to' => $top->assigned_to,
                 'position' => $top->position,
                 'created_by' => $request->user()->id,
@@ -255,6 +258,7 @@ class TasksController extends Controller
                     'title' => $sub->title,
                     'note' => $sub->note,
                     'due_date' => $sub->due_date,
+                    'due_time' => $sub->due_time,
                     'assigned_to' => $sub->assigned_to,
                     'position' => $sub->position,
                     'created_by' => $request->user()->id,
@@ -285,9 +289,13 @@ class TasksController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:255'],
             'due_date' => ['nullable', 'date'],
+            'due_time' => ['nullable', 'date_format:H:i'],
             'assigned_to' => ['nullable', 'integer'],
             'parent_id' => ['nullable', 'integer'],
         ]);
+        if (empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
 
         // Sub-task rules (one level deep, parent in this list) live in TaskList::addTask.
         $task = $list->addTask($request->user(), $data);
@@ -375,6 +383,7 @@ class TasksController extends Controller
                 'title' => ['sometimes', 'string', 'max:255'],
                 'note' => ['sometimes', 'nullable', 'string', 'max:255'],
                 'due_date' => ['sometimes', 'nullable', 'date'],
+                'due_time' => ['sometimes', 'nullable', 'date_format:H:i'],
                 'assigned_to' => ['sometimes', 'nullable', 'integer'],
                 'done' => ['sometimes', 'boolean'],
                 // The task sheet's List row (T3): move it, with its sub-tasks, to another list this person can edit.
@@ -386,6 +395,10 @@ class TasksController extends Controller
                 'new_list.color' => ['nullable', 'string', 'max:20'],
                 'new_list.visibility' => ['nullable', 'in:family,private'],
             ]);
+            // Clearing the date clears the time; a time without a date is refused by the model too.
+            if (array_key_exists('due_date', $data) && empty($data['due_date'])) {
+                $data['due_time'] = null;
+            }
             if (isset($data['new_list']) && $task->parent_id === null) {
                 $new = $data['new_list'];
                 $data['task_list_id'] = TaskList::createFor($actor, ['name' => trim($new['name'])] + array_filter(['icon' => $new['icon'] ?? null, 'color' => $new['color'] ?? null]), $new['visibility'] ?? null)->id;

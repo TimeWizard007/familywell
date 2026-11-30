@@ -25,7 +25,7 @@ class UpdateTodo extends Tool
 
     protected string $name = 'calendar_update_todo';
 
-    protected string $description = 'Use this when the user wants to tick off or change a to-do (or sub-task) on a calendar event: title, note, due date or assignee. Only the fields you pass change; pass null to clear note, due_date or assigned_to.';
+    protected string $description = 'Use this when the user wants to tick off or change a to-do (or sub-task) on a calendar event: title, note, due date, optional due time or assignee. Only the fields you pass change; pass null to clear note, due_date, due_time or assigned_to.';
 
     protected string $title = 'Update event to-do';
 
@@ -35,7 +35,8 @@ class UpdateTodo extends Tool
             'task_id' => $schema->integer()->required()->description('The to-do id from calendar_get_event or calendar_add_todo.'),
             'title' => $schema->string()->description('New title.'),
             'note' => $schema->string()->description('Short note; null clears it.')->nullable(),
-            'due_date' => $schema->string()->description('YYYY-MM-DD; null clears it.')->format('date')->nullable(),
+            'due_date' => $schema->string()->description('YYYY-MM-DD; null clears it (and due_time).')->format('date')->nullable(),
+            'due_time' => $schema->string()->description('H:i local time; null clears to date-only.')->nullable(),
             'assigned_to' => $schema->integer()->nullable()->description('Family member user id.'),
             'done' => $schema->boolean()->description('true marks it done, false marks it not done.'),
         ];
@@ -48,6 +49,7 @@ class UpdateTodo extends Tool
             'title' => ['sometimes', 'string', 'max:255'],
             'note' => ['sometimes', 'nullable', 'string', 'max:255'],
             'due_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'due_time' => ['sometimes', 'nullable', 'date_format:H:i'],
             'assigned_to' => ['sometimes', 'nullable', 'integer', Rule::in(TaskData::memberIds())],
             'done' => ['sometimes', 'boolean'],
         ]);
@@ -56,7 +58,10 @@ class UpdateTodo extends Tool
             return $this->notFound('To-do');
         }
         [$task, $event] = $found;
-        $event->updateTask($this->user(), $task, array_intersect_key($data, array_flip(['title', 'note', 'due_date', 'assigned_to', 'done'])));
+        if (array_key_exists('due_date', $data) && empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
+        $event->updateTask($this->user(), $task, array_intersect_key($data, array_flip(['title', 'note', 'due_date', 'due_time', 'assigned_to', 'done'])));
 
         return Response::structured(CalendarData::todoPayload($task->fresh(), $event, fn ($p) => $this->url($p)));
     }

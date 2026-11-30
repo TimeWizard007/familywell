@@ -28,6 +28,7 @@ class AddTask extends Tool
             'title' => $schema->string()->description('What needs doing.')->required(),
             'note' => $schema->string()->description('Short note (max 255 chars).'),
             'due_date' => $schema->string()->format('date')->description('YYYY-MM-DD.'),
+            'due_time' => $schema->string()->description('Optional H:i local time with due_date.')->nullable(),
             'assigned_to' => $schema->integer()->description('Member id from get_family.'),
             'parent_id' => $schema->integer()->description('Make it a sub-task of this top-level task of the same project.'),
         ];
@@ -40,9 +41,13 @@ class AddTask extends Tool
             'title' => ['required', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:255'],
             'due_date' => ['nullable', 'date'],
+            'due_time' => ['nullable', 'date_format:H:i'],
             'assigned_to' => ['nullable', 'integer', Rule::in(ProjectData::memberIds())],
             'parent_id' => ['nullable', 'integer'],
         ]);
+        if (empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
         $user = $this->user();
         $project = ProjectData::project($user, $data['project_id']);
         if (! $project) {

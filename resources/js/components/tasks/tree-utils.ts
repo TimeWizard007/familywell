@@ -43,7 +43,7 @@ export function buildTree(flat: FlatTask[]): TaskNode[] {
 }
 
 function stripMeta(f: FlatTask): SubTask {
-    return { id: f.id, title: f.title, note: f.note, done: f.done, dueDate: f.dueDate, assignedTo: f.assignedTo };
+    return { id: f.id, title: f.title, note: f.note, done: f.done, dueDate: f.dueDate, dueTime: f.dueTime ?? null, assignedTo: f.assignedTo };
 }
 
 // Drop items that are children of any id in `ids` — used to drag a parent as a single unit (its

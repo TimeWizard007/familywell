@@ -21,7 +21,7 @@ class UpdateTask extends Tool
 
     protected string $name = 'projects_update_task';
 
-    protected string $description = 'Use this when the user wants to tick off or change a project task or sub-task: title, note, due date or assignee. Only the fields you pass change; pass null to clear note, due_date or assigned_to.';
+    protected string $description = 'Use this when the user wants to tick off or change a project task or sub-task: title, note, due date, optional due time or assignee. Only the fields you pass change; pass null to clear note, due_date, due_time or assigned_to.';
 
     protected string $title = 'Update project task';
 
@@ -31,7 +31,8 @@ class UpdateTask extends Tool
             'task_id' => $schema->integer()->description('Project task id, from projects_get.')->required(),
             'title' => $schema->string()->description('New title.'),
             'note' => $schema->string()->description('Short note; null clears it.')->nullable(),
-            'due_date' => $schema->string()->description('YYYY-MM-DD; null clears it.')->format('date')->nullable(),
+            'due_date' => $schema->string()->description('YYYY-MM-DD; null clears it (and due_time).')->format('date')->nullable(),
+            'due_time' => $schema->string()->description('H:i local time; null clears to date-only.')->nullable(),
             'assigned_to' => $schema->integer()->description('Member id from get_family; null unassigns.')->nullable(),
             'done' => $schema->boolean()->description('true marks it done, false marks it not done.'),
         ];
@@ -44,6 +45,7 @@ class UpdateTask extends Tool
             'title' => ['sometimes', 'string', 'max:255'],
             'note' => ['sometimes', 'nullable', 'string', 'max:255'],
             'due_date' => ['sometimes', 'nullable', 'date'],
+            'due_time' => ['sometimes', 'nullable', 'date_format:H:i'],
             'assigned_to' => ['sometimes', 'nullable', 'integer', Rule::in(ProjectData::memberIds())],
             'done' => ['sometimes', 'boolean'],
         ]);
@@ -52,8 +54,11 @@ class UpdateTask extends Tool
             return $this->notFound('Project task');
         }
         [$task, $project] = $found;
+        if (array_key_exists('due_date', $data) && empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
 
-        $project->updateTask($this->user(), $task, array_intersect_key($data, array_flip(['title', 'note', 'due_date', 'assigned_to', 'done'])));
+        $project->updateTask($this->user(), $task, array_intersect_key($data, array_flip(['title', 'note', 'due_date', 'due_time', 'assigned_to', 'done'])));
         ProjectData::changed();
 
         return Response::structured(ProjectData::taskPayload($task->fresh('assignee'), $project));
