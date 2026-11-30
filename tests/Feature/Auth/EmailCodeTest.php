@@ -10,9 +10,9 @@ use function Pest\Laravel\actingAs;
 
 // Sign in and sign up are one email-code flow (AuthenticatedSessionController). No passwords anywhere.
 
-it('shows the same page for login and sign-up', function () {
+it('shows the login page and sends the old registration url there', function () {
     $this->get('/login')->assertOk()->assertInertia(fn ($page) => $page->component('auth/email-code')->where('mode', 'login'));
-    $this->get('/register')->assertOk()->assertInertia(fn ($page) => $page->component('auth/email-code')->where('mode', 'register'));
+    $this->get('/register')->assertRedirect(route('login'));
 });
 
 it('emails a 6-digit code in the page language and then asks for it', function () {
@@ -39,6 +39,7 @@ it('signs an existing person in, remembered, on the right code', function () {
 });
 
 it('creates an account for a new address and starts onboarding with About you', function () {
+    inviteRegistration('new@example.com');
     signInWithCode('new@example.com', ['Accept-Language' => 'de'])->assertRedirect(route('onboarding.about'));
 
     $user = User::where('email', 'new@example.com')->first();
@@ -142,6 +143,7 @@ it('lets a guest pick the page language, and a new account keeps it', function (
     $this->get('/login', ['Accept-Language' => 'en'])->assertInertia(fn ($page) => $page->where('locale', 'de'));
     $this->post('/locale', ['locale' => 'xx'])->assertStatus(422);
 
+    inviteRegistration('neu@example.com');
     signInWithCode('neu@example.com');
     expect(User::where('email', 'neu@example.com')->value('locale'))->toBe('de');
 });

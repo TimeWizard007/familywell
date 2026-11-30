@@ -17,6 +17,9 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 # Speed (2026-11-02, was ~13 min): the two halves run side by side as separate jobs, Pest runs on several
 # processes (`--parallel`), and Xdebug is off (it was loaded for coverage nobody collected, slowing every PHP
 # request, the viewport checks' server included). Tests that share a helper keep it in a helpers.php they

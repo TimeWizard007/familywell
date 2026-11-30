@@ -60,7 +60,7 @@ Route::get('/', function () {
 
 // Onboarding: authed but NOT behind RequireFamily (that would loop), since this is where a
 // family-less user creates their first family.
-// The invite landing is public: it handles guests itself (remember the token, send them to register).
+// The invite landing is public: it handles guests itself (remember the token, send them to login).
 Route::get('invite/{token}', [FamilyInviteController::class, 'show'])->name('invite.show');
 
 // One-click public demo: signs the visitor in as the demo family's owner (no account needed) and

@@ -1,9 +1,18 @@
 [
     {
         "version": "1.14",
-        "date": "2026-11-16",
-        "items": [],
-        "fixes": ["On the calendar's Month view, swipe the grid sideways to go to the next or previous month, as far as you like"]
+        "date": "2026-11-29",
+        "items": [
+            {
+                "module": "app",
+                "title": "An invitation to join",
+                "text": "A new FamilyWell account now starts from an invitation. Open the link a family sent you, then sign in with that email, Google, or Apple. If you already have an account, nothing changes.",
+                "href": "/login"
+            }
+        ],
+        "fixes": [
+            "On the calendar's Month view, swipe the grid sideways to go to the next or previous month, as far as you like"
+        ]
     },
     {
         "version": "1.13",
@@ -22,7 +31,9 @@
                 "href": "/m/calendar"
             }
         ],
-        "fixes": ["On a computer the calendar's days fill two columns instead of leaving the right half empty"]
+        "fixes": [
+            "On a computer the calendar's days fill two columns instead of leaving the right half empty"
+        ]
     },
     {
         "version": "1.12",
@@ -78,13 +89,17 @@
                 "href": "/m/days"
             }
         ],
-        "fixes": ["Save stays on top at the bottom of a sheet, instead of disappearing under the fields when the keyboard is open"]
+        "fixes": [
+            "Save stays on top at the bottom of a sheet, instead of disappearing under the fields when the keyboard is open"
+        ]
     },
     {
         "version": "1.9",
         "date": "2026-11-05",
         "items": [],
-        "fixes": ["The Add sheet opens on Classic and puts what this page adds first, like Add an item to buy in a shopping list"]
+        "fixes": [
+            "The Add sheet opens on Classic and puts what this page adds first, like Add an item to buy in a shopping list"
+        ]
     },
     {
         "version": "1.8",
@@ -188,7 +203,9 @@
                 "href": null
             }
         ],
-        "fixes": ["Settings › Billing opens the plan page, with a way back while your free days last"]
+        "fixes": [
+            "Settings › Billing opens the plan page, with a way back while your free days last"
+        ]
     },
     {
         "version": "1.3",
@@ -213,7 +230,10 @@
                 "href": "/m/shopping/settings/shops"
             }
         ],
-        "fixes": ["Another family's shop page can no longer be opened by its address", "Refresh shows it's updating straight away"]
+        "fixes": [
+            "Another family's shop page can no longer be opened by its address",
+            "Refresh shows it's updating straight away"
+        ]
     },
     {
         "version": "1.2",
@@ -238,7 +258,10 @@
                 "href": "/m/calendar?view=timeline"
             }
         ],
-        "fixes": ["Names on the Timeline stay put while you swipe", "A new list's name is ready to type over"]
+        "fixes": [
+            "Names on the Timeline stay put while you swipe",
+            "A new list's name is ready to type over"
+        ]
     },
     {
         "version": "1.1",

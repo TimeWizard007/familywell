@@ -268,8 +268,27 @@ function pastFreePeriod(Family $family): Family
 }
 
 /**
+ * Plant a valid family invitation and remember it the way GET /invite/{token} does, so a test can
+ * create an account the way an invited person can. Null $email is the family's reusable share link.
+ */
+function inviteRegistration(?string $email): string
+{
+    $owner = User::factory()->create();
+    $family = Family::factory()->create(['owner_id' => $owner->id]);
+    $invite = $family->invitations()->create([
+        'email' => $email,
+        'role' => 'member',
+        'invited_by' => $owner->id,
+    ]);
+    session(['invite_token' => $invite->token]);
+
+    return $invite->token;
+}
+
+/**
  * Sign in (or up) the way people do: ask for a code for $email, read it off the faked email, type it.
  * Returns the verify response. Fakes notifications, so call it before asserting on other notifications.
+ * A new address also needs inviteRegistration() (or a real invite link) first.
  */
 function signInWithCode(string $email, array $headers = []): TestResponse
 {

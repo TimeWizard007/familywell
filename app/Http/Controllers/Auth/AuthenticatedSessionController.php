@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\FamilyInviteController;
 use App\Models\Family;
 use App\Models\User;
 use App\Support\Auth\EmailCode;
@@ -18,8 +19,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 // Signing in and signing up are one flow: type your email, get a 6-digit code, type it. A known address
-// signs in, a new one gets an account. No passwords: whoever can read the inbox owns the account, which is
-// also what "Forgot password?" amounted to. /login and /register show the same page with a different title.
+// signs in. A new one gets an account only when the session holds a valid family invitation
+// (FamilyInviteController::openForEmail). Whoever can read the inbox owns an existing account.
+// /register redirects to /login; there is no public registration form.
 class AuthenticatedSessionController extends Controller
 {
     // Where the address a code went to is kept between "send" and "verify", so verify can't be pointed
@@ -31,9 +33,9 @@ class AuthenticatedSessionController extends Controller
         return self::page($request, 'login');
     }
 
-    public function register(Request $request): Response
+    public function register(): RedirectResponse
     {
-        return self::page($request, 'register');
+        return redirect()->route('login');
     }
 
     private static function page(Request $request, string $mode): Response
@@ -83,16 +85,22 @@ class AuthenticatedSessionController extends Controller
         if (! is_string($email) || ! EmailCode::check($email, $code)) {
             throw ValidationException::withMessages(['code' => Translations::get('auth.code_wrong')]);
         }
-        $request->session()->forget(self::CODE_EMAIL);
 
         // Case-insensitive: older accounts may have been registered with capitals in the address.
         $user = User::whereRaw('lower(email) = ?', [$email])->first();
         if ($user) {
+            $request->session()->forget(self::CODE_EMAIL);
             $user->confirmEmailOwner();
             Auth::login($user, remember: true);
 
             return self::signedIn($request);
         }
+
+        // Keep the code step on screen (and the invitation) so they can open the right link and retry.
+        if (! FamilyInviteController::openForEmail($request->session()->get('invite_token'), $email)) {
+            throw ValidationException::withMessages(['code' => Translations::get('auth.invite_required')]);
+        }
+        $request->session()->forget(self::CODE_EMAIL);
 
         $user = User::forceCreate([
             'email' => $email,

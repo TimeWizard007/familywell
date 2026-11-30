@@ -74,7 +74,7 @@ class FamilyInviteController extends Controller
         return back();
     }
 
-    // GET /invite/{token} — the accept screen. Guests are sent to register first.
+    // GET /invite/{token} — the accept screen. Guests are sent to login first.
     public function show(Request $request, string $token): RedirectResponse|Response
     {
         $invite = FamilyInvitation::with(['family', 'inviter'])->where('token', $token)->first();
@@ -84,10 +84,10 @@ class FamilyInviteController extends Controller
         }
 
         if (! $request->user()) {
-            // Remember the invite so registration/login can complete it, then send them to sign up.
+            // Remember the invite so sign-in can complete it. /register only redirects here.
             $request->session()->put('invite_token', $token);
 
-            return redirect()->route('register');
+            return redirect()->route('login');
         }
 
         if ($invite->family->members()->where('users.id', $request->user()->id)->exists()) {
@@ -136,9 +136,35 @@ class FamilyInviteController extends Controller
     {
         return match (true) {
             $user->isDemo() => 'demo',
-            $invite->email !== null && mb_strtolower($invite->email) !== mb_strtolower($user->email) => 'other_email',
+            ! self::emailMayUse($invite, $user->email) => 'other_email',
             default => null,
         };
+    }
+
+    /**
+     * An invitation that may create an account for this verified address, or null.
+     * The token must be the 48-character bearer from the invite link, the row must still exist
+     * (an emailed invite is deleted once accepted) and must not be expired. An emailed invite
+     * matches this address; a family link (no email) is reusable by anyone until it expires.
+     */
+    public static function openForEmail(?string $token, string $email): ?FamilyInvitation
+    {
+        if (! is_string($token) || strlen($token) !== 48) {
+            return null;
+        }
+
+        $invite = FamilyInvitation::where('token', $token)->first();
+        if (! $invite || $invite->isExpired() || ! self::emailMayUse($invite, $email)) {
+            return null;
+        }
+
+        return $invite;
+    }
+
+    /** An emailed invite is for that address only. A family link (no email) is for anyone. */
+    public static function emailMayUse(FamilyInvitation $invite, string $email): bool
+    {
+        return $invite->email === null || mb_strtolower($invite->email) === mb_strtolower($email);
     }
 
     // "Sign out and continue": the invite page for the wrong account. Signs out, keeps the invite, and goes on as a

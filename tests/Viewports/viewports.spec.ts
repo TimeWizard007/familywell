@@ -111,7 +111,6 @@ test.describe('signed out', () => {
     test.use({ storageState: { cookies: [], origins: [] } });
     for (const [name, path] of [
         ['login', '/login'],
-        ['register', '/register'],
     ] as const) {
         test(name, async ({ page }, info) => {
             await page.goto(path);

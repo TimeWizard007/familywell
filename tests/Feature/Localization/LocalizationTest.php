@@ -69,6 +69,7 @@ it('shows guests the page in their browser language, English when unsupported', 
 });
 
 it('saves the sign-up page language as the new account locale', function () {
+    inviteRegistration('ana@example.com');
     signInWithCode('ana@example.com', ['Accept-Language' => 'ro-RO,ro;q=0.9'])->assertRedirect();
 
     expect(User::where('email', 'ana@example.com')->value('locale'))->toBe('ro');
