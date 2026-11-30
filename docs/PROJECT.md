@@ -16,7 +16,8 @@ In scope for this distribution:
 
 - native FamilyWell sign-in (email code, and for an existing account the reviewer password that the code already describes),
 - Google and Apple as extra identity providers,
-- a new account only with a valid family invitation,
+- a new account only with a valid family invitation (HTTP),
+- first account on an empty install via `php artisan familywell:bootstrap {email}` (see [SECURITY.md](SECURITY.md)),
 - taking producer changes through `upstream` and merging them into the fork on purpose.
 
 Out of scope until a separate approval:
@@ -60,6 +61,10 @@ On this fork, `tests.yml` and `lint.yml` still run on push and pull request to `
 | Why it is this way | [DECISIONS.md](DECISIONS.md) |
 | Product environment variables | [configuration.md](configuration.md) |
 | Installing the producer image | [self-hosting.md](self-hosting.md) |
+
+## Known upstream limitations
+
+Creating a second family from the web app, and switching the active family in the web UI, are not implemented upstream. Membership in more than one family is possible through invitations. Details: [SECURITY.md](SECURITY.md) and [DECISIONS.md](DECISIONS.md).
 
 ## What this document does not confirm
 

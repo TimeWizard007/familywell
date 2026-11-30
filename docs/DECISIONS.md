@@ -95,3 +95,21 @@ Google and Apple still pass the existing state, nonce, and PKCE checks. Apple's 
 Host names, networks, filesystem paths, proxy configuration, volumes, backups, and deployment steps stay outside this repository. Do not add them from a server inspection, and do not fill them in from the upstream `docker-compose.yml`. That file is a self-host recipe, not a private install.
 
 The inspection record itself is kept outside this repository.
+
+## D11. First account on an empty install is console-only
+
+**Status:** in force.
+
+HTTP registration stays invite-only even when the database is empty. The first person account is created with `php artisan familywell:bootstrap {email}` when there are no users and no families. That user signs in with an email code and creates the family in native onboarding. Details: [SECURITY.md](SECURITY.md).
+
+**Rejected:** allowing HTTP registration when `users` is empty. That would reopen public signup on every fresh install.
+
+**Rejected:** a temporary registration URL or an env toggle for open registration.
+
+**Rejected:** having the bootstrap command also create a family or print a password. Family creation stays in onboarding; sign-in stays email codes.
+
+## D12. Multi-family creation and switching stay upstream's gap
+
+**Status:** in force (accepted limitation).
+
+Upstream allows a user to belong to more than one family (invitation accept uses `syncWithoutDetaching`) but does not offer creating a second family after the first, or switching the active family in the main web UI. This fork does not implement those features. See [SECURITY.md](SECURITY.md).

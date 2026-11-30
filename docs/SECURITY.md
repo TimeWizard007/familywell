@@ -15,12 +15,30 @@ Sign-in stays native: a Laravel session, an email code, and Google and Apple as 
 
 ## Who can create an account
 
-A new account is created in only two places:
+Over HTTP, a new account is created in only two places:
 
 - `AuthenticatedSessionController::verifyCode()`, after a correct email code, through `User::forceCreate`,
 - `SocialLogin::signIn()`, after a successful Google or Apple sign-in, through `new User`.
 
-Both call `FamilyInviteController::openForEmail()` before they write the row. The check runs in the application. Hiding a button is not the control.
+Both call `FamilyInviteController::openForEmail()` before they write the row. The check runs in the application. Hiding a button is not the control. An empty database does not open HTTP registration.
+
+### First account on a new install
+
+HTTP registration stays invite-only. On a completely empty install (no users and no families), create the first account from the application console:
+
+```bash
+php artisan familywell:bootstrap you@example.com
+```
+
+That command:
+
+- normalizes and validates the address,
+- creates one verified user with no name and no family (same shape as an email-code registration),
+- refuses to run if any user or family already exists, or if another bootstrap is in progress,
+- refuses to run if the cache store cannot provide a shared atomic lock (default `CACHE_STORE=database` uses the `cache_locks` table; `redis` also works; the `null` store does not),
+- does not create a family, does not grant platform admin, and does not print a password or token.
+
+Sign in with an email code for that address, finish **About you**, then create the family in onboarding. After that, invite others with the normal family invitation or share link.
 
 `openForEmail()` allows account creation only when:
 
@@ -82,6 +100,18 @@ An Apple "Hide My Email" address does not match an invitation sent to a differen
 - `POST /oauth/register` registers an MCP client, not a person.
 - User admin routes in `routes/admin.php` are reads.
 - The demo seeder and test factories are not endpoints.
+
+`php artisan familywell:bootstrap` is the only non-HTTP path that inserts a person account, and only on an empty install.
+
+## Known upstream limitations (multi-family)
+
+These are product limits in upstream FamilyWell, not introduced by invite-only registration:
+
+- A person can belong to more than one family in the data model (accepting another invitation attaches another membership).
+- The web app has no UI to create a second family once the person already belongs to one (onboarding refuses).
+- The web app has no UI to switch the active family; `active_family_id` is set on sign-in, invitation accept, or family creation during onboarding.
+
+This fork does not add multi-family creation or switching.
 
 ## Network
 

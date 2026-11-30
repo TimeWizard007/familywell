@@ -87,4 +87,6 @@ A future push uses `docker login ghcr.io` with an existing credential, or the wo
 
 `GET /register` is a 302 to `/login`. An existing account can still request an email code with no invitation. A new address without an invitation must not create a user.
 
+On a brand-new empty database, create the first account with `php artisan familywell:bootstrap you@example.com`, then sign in with an email code and finish onboarding. See [SECURITY.md](SECURITY.md).
+
 Returning an install to `ghcr.io/bvdr/familywell:v1.3.0` restores public registration. It does not undo database migrations a newer image already applied. How an install is updated or rolled back is outside this repository.
