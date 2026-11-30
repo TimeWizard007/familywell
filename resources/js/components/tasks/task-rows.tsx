@@ -73,7 +73,7 @@ export function TaskRows({
     };
 
     const meta = (x: SubTask) => {
-        const due = x.dueDate ? dueWords(x.dueDate, today, t('tasks.overdue')) : null;
+        const due = x.dueDate ? dueWords(x.dueDate, today, t('tasks.overdue'), x.dueTime) : null;
         const parts = [
             due && (
                 <span key="d" className={due.tone}>
@@ -222,14 +222,18 @@ export function TaskRows({
     );
 }
 
-// "Overdue" (red) / "Today" / "Tomorrow" / "Sat, Oct 24": a row's due, said plainly (T2).
-function dueWords(due: string, today: string, overdue: string): { text: string; tone: string } {
+// "Overdue" (red) / "Today" / "Tomorrow" / "Sat, Oct 24": a row's due, said plainly (T2). Optional H:i appended.
+function dueWords(due: string, today: string, overdue: string, time?: string | null): { text: string; tone: string } {
     const d = new Date(`${due}T00:00:00`);
     const days = Math.round((d.getTime() - new Date(`${today}T00:00:00`).getTime()) / 864e5);
-    if (days < 0) return { text: overdue, tone: 'text-destructive' };
-    if (days <= 1) return { text: relativeWord(days, 'day'), tone: days === 0 ? 'text-amber-700' : '' };
+    const clock = time ? time.slice(0, 5).replace(/^0(\d)/, '$1') : null;
+    const withTime = (text: string) => (clock ? `${text} · ${clock}` : text);
+    if (days < 0) return { text: withTime(overdue), tone: 'text-destructive' };
+    if (days <= 1) return { text: withTime(relativeWord(days, 'day')), tone: days === 0 ? 'text-amber-700' : '' };
     return {
-        text: d.toLocaleDateString(appLocale(), days < 7 ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' }),
+        text: withTime(
+            d.toLocaleDateString(appLocale(), days < 7 ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' }),
+        ),
         tone: '',
     };
 }

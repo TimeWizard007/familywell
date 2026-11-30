@@ -32,6 +32,7 @@
     "field_note": "Note",
     "optional_placeholder": "Facultatif",
     "due_date": "Échéance",
+    "due_time": "Heure d'échéance",
     "clear": "Effacer",
     "assign_to": "Assigner à",
     "anyone": "N'importe qui",

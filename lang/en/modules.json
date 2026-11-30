@@ -54,6 +54,11 @@
         "description": "Make a to-do repeat on a schedule: pick a date and an interval, and once it's completed it resets to 'to do' again on its next occurrence.",
         "tagline": "Tasks that come back on schedule"
     },
+    "task_reminders": {
+        "name": "Task Reminders",
+        "description": "Optional reminder before a to-do is due: at due time, minutes or hours ahead, or a day or week before. Date-only to-dos use a family-local hour (default 09:00). One reminder per task; delivered by the minute scheduler via the Notifications module.",
+        "tagline": "Remind before a to-do is due"
+    },
     "shopping": {
         "name": "Shopping",
         "description": "Shared grocery and shopping lists the whole family can check off together.",

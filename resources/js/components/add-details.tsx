@@ -196,9 +196,22 @@ export function AddDetails({
                 </div>
             )}
 
-            {dates.map((n) => (
-                <When key={n} value={value(n)} onChange={(v) => setValue(n, v)} />
-            ))}
+            {dates.map((n) => {
+                // To-do due dates may carry an optional time (due_time); shopping and other date fields stay date-only.
+                const withTime = item.kind === 'todo' && n === 'due';
+                return (
+                    <When
+                        key={n}
+                        value={value(n)}
+                        onChange={(v) => {
+                            setValue(n, v);
+                            if (!v && withTime) setValue('due_time', '');
+                        }}
+                        time={withTime ? value('due_time') : undefined}
+                        onTime={withTime ? (v) => setValue('due_time', v) : undefined}
+                    />
+                );
+            })}
             {people.map((n) => (
                 <Who key={n} members={members} value={value(n)} onChange={(v) => setValue(n, v)} />
             ))}
@@ -306,9 +319,23 @@ export function AddDetails({
 // "When" (design vsI6t): Today, Tomorrow, then a date chip: the picked day with a calendar ("Sat, Oct 24"), or Pick…
 // before one is picked; it opens the native date picker. Tapping a picked Today / Tomorrow again clears it.
 // onOpen: the date chip pushes the in-sheet calendar (DatePick, T3e) instead of the phone's native picker.
-export function When({ value, onChange, onOpen }: { value: string; onChange: (v: string) => void; onOpen?: () => void }) {
+// Optional time/onTime (tasks): a Time row under the chips once a day is set — same control DatePick uses.
+export function When({
+    value,
+    onChange,
+    onOpen,
+    time,
+    onTime,
+}: {
+    value: string;
+    onChange: (v: string) => void;
+    onOpen?: () => void;
+    time?: string;
+    onTime?: (v: string) => void;
+}) {
     const t = useT();
     const pick = useRef<HTMLInputElement>(null);
+    const clock = useRef<HTMLInputElement>(null);
     const day = value.slice(0, 10);
     const today = ymd(new Date());
     const tomorrow = ymd(new Date(Date.now() + 864e5));
@@ -348,6 +375,36 @@ export function When({ value, onChange, onOpen }: { value: string; onChange: (v:
                     />
                 </span>
             </div>
+            {onTime && day && (
+                <div className="bg-surface-card relative flex items-center gap-3 rounded-2xl border px-4 py-3">
+                    <button
+                        type="button"
+                        onClick={() => (clock.current?.showPicker ? clock.current.showPicker() : clock.current?.focus())}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    >
+                        <Clock className="text-primary size-5 shrink-0" />
+                        <span className="text-primary flex-1 text-base font-semibold">{t('add_details.time')}</span>
+                        <span className={time ? 'text-primary font-semibold' : 'text-muted-foreground'}>
+                            {time ? time.replace(/^0(\d)/, '$1') : t('add_details.any_time')}
+                        </span>
+                        {!time && <ChevronRight className="text-muted-foreground size-5 shrink-0" />}
+                    </button>
+                    {time && (
+                        <button type="button" onClick={() => onTime('')} aria-label={t('add_details.any_time')} className="text-muted-foreground shrink-0">
+                            <X className="size-5" />
+                        </button>
+                    )}
+                    <input
+                        ref={clock}
+                        type="time"
+                        value={time ?? ''}
+                        tabIndex={-1}
+                        aria-hidden
+                        onChange={(e) => onTime(e.target.value.slice(0, 5))}
+                        className="pointer-events-none absolute inset-0 -z-10 opacity-0"
+                    />
+                </div>
+            )}
         </section>
     );
 }
@@ -355,7 +412,7 @@ export function When({ value, onChange, onOpen }: { value: string; onChange: (v:
 // T3e: a task's date as a month calendar pushed into the sheet. The picked day on top ("Monday, Oct 19 · In 4 days")
 // with Clear date; today ringed, the picked day inked. Weeks start Monday, as the design draws them.
 // Pass time + onTime for the Time row under the calendar ("Any time" until one is picked; the phone's own time
-// picker on a tap). Tasks have no time yet, so the task sheet leaves it out.
+// picker on a tap). Tasks wire this from the task sheet and Add details (todo).
 // ponytail: no dots for the family's other tasks yet; add when the sheet has their dates to hand.
 export function DatePick({
     value,

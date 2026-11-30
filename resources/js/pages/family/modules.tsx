@@ -13,7 +13,7 @@ type Props = { catalog: Module[]; canManage: boolean; familyName: string };
 
 // Icons come from the nav's MODULE_ITEMS so a module looks the same here as in the tab bar and More. Add-ons and
 // notifications have no nav entry (no page of their own), so they get theirs here.
-const EXTRA_ICONS: Record<string, LucideIcon> = { important_todos: Star, recurring_todos: Repeat, notifications: Bell };
+const EXTRA_ICONS: Record<string, LucideIcon> = { important_todos: Star, recurring_todos: Repeat, task_reminders: Bell, notifications: Bell };
 const iconFor = (id: string): LucideIcon => MODULE_ITEMS.find((i) => i.key === id)?.icon ?? EXTRA_ICONS[id] ?? Blocks;
 // Nav order (Shopping, Tasks, Calendar, ...) rather than the server's alphabetical one; anything not in the nav last.
 const rank = (id: string) => {

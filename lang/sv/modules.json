@@ -54,6 +54,11 @@
         "description": "Låt en uppgift upprepas enligt schema: välj ett datum och ett intervall, så återgår den till \"att göra\" vid nästa tillfälle när den är klar.",
         "tagline": "Uppgifter som återkommer enligt schema"
     },
+    "task_reminders": {
+        "name": "Uppgiftspåminnelser",
+        "description": "Valfri påminnelse innan en uppgift förfaller: vid förfallotid, minuter eller timmar innan, eller en dag eller vecka innan. Uppgifter utan tid använder en familjelokal timme (standard 09:00). En påminnelse per uppgift.",
+        "tagline": "Påminnelse före förfallotid"
+    },
     "shopping": {
         "name": "Handla",
         "description": "Delade inköpslistor som hela familjen kan bocka av tillsammans.",

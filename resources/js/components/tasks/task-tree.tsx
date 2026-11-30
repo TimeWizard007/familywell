@@ -34,6 +34,7 @@ export type SubTask = {
     note: string | null;
     done: boolean;
     dueDate: string | null;
+    dueTime?: string | null; // optional H:i with dueDate; null/omit = date-only
     assignedTo: number | null;
     createdBy?: number;
     createdAt?: string | null;
@@ -283,7 +284,7 @@ function SortableRow({
     // Only the drag `listeners` are spread (not `attributes`): attributes would put role="button" on the
     // row, nesting the real buttons (toggle/title) inside a button. Keyboard-drag a11y is traded away.
     const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
-    const due = dueLabel(item.dueDate);
+    const due = dueLabel(item.dueDate, item.dueTime);
     const sub = depth > 0;
 
     // Swipe-left to reveal Delete, on the inner content row. A press-and-hold instead starts a drag
@@ -410,6 +411,7 @@ function EditTaskModal({
     const [title, setTitle] = useState(task.title);
     const [note, setNote] = useState(task.note ?? '');
     const [due, setDue] = useState(task.dueDate ?? '');
+    const [dueTime, setDueTime] = useState(task.dueTime ?? '');
     const [assigned, setAssigned] = useState<number | null>(task.assignedTo);
 
     // Once the task is deleted it no longer exists on the server, so any further PATCH to its endpoint
@@ -422,6 +424,7 @@ function EditTaskModal({
             title: title.trim() || task.title,
             note: note.trim() || null,
             due_date: due || null,
+            due_time: due ? dueTime || null : null,
             assigned_to: assigned,
         });
     // Auto-save: debounce field changes; skip the initial mount values; flush on close (below).
@@ -435,7 +438,7 @@ function EditTaskModal({
         const t = setTimeout(patch, 500);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [title, note, due, assigned]);
+    }, [title, note, due, dueTime, assigned]);
 
     // Delete then close the drawer ourselves — leaving it open would let the on-close flush below fire a
     // PATCH against the just-deleted task (the 404 root cause). `deleted` also blocks the auto-save flush.
@@ -476,15 +479,42 @@ function EditTaskModal({
                         <input
                             type="date"
                             value={due}
-                            onChange={(e) => setDue(e.target.value)}
+                            onChange={(e) => {
+                                const v = e.target.value;
+                                setDue(v);
+                                if (!v) setDueTime('');
+                            }}
                             className="text-primary w-full min-w-0 bg-transparent text-sm outline-none"
                         />
                         {due && (
-                            <button type="button" onClick={() => setDue('')} className="text-muted-foreground hover:text-primary text-xs">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setDue('');
+                                    setDueTime('');
+                                }}
+                                className="text-muted-foreground hover:text-primary text-xs"
+                            >
                                 {t('tasks.clear')}
                             </button>
                         )}
                     </div>
+                    {due && (
+                        <div className="border-border flex h-9 w-full items-center gap-2 rounded-lg border px-3">
+                            <input
+                                type="time"
+                                value={dueTime}
+                                onChange={(e) => setDueTime(e.target.value.slice(0, 5))}
+                                aria-label={t('tasks.due_time')}
+                                className="text-primary w-full min-w-0 bg-transparent text-sm outline-none"
+                            />
+                            {dueTime && (
+                                <button type="button" onClick={() => setDueTime('')} className="text-muted-foreground hover:text-primary text-xs">
+                                    {t('add_details.any_time')}
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
                 <div className="grid gap-2">
                     <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{t('tasks.assign_to')}</Label>

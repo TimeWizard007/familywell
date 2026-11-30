@@ -15,6 +15,9 @@ class ModuleManifest
         public string $description = '',
         // A module still in preview: hidden from everyone not opted in (Preview, ModuleRegistry::enabledIds).
         public bool $preview = false,
+        // When any of these modules is first enabled for a family, enable this one too unless the family
+        // already has a family_modules row (preserves an explicit opt-out). See ModuleRegistry::enable.
+        public array $defaultWith = [],
     ) {}
 
     public static function fromPath(string $dir): self
@@ -31,6 +34,7 @@ class ModuleManifest
             frontend: $data['frontend'] ?? null,
             description: $data['description'] ?? '',
             preview: (bool) ($data['preview'] ?? false),
+            defaultWith: $data['default_with'] ?? [],
         );
     }
 

@@ -23,7 +23,7 @@ class Family extends Model
     public const ROLES = ['admin', 'member', 'teen'];
 
     // What a teen sees: the three core modules plus the add-ons that only extend them (and notifications).
-    public const TEEN_MODULES = ['shopping', 'tasks', 'calendar', 'notifications', 'important_todos', 'recurring_todos'];
+    public const TEEN_MODULES = ['shopping', 'tasks', 'calendar', 'notifications', 'important_todos', 'recurring_todos', 'task_reminders'];
 
     // The onboarding palette (design-app.pen "Onboarding · Flow"): sun, coral, green, blue, lilac, ink.
     public const ONBOARDING_COLORS = ['#FFDF00', '#FF5A3C', '#5BD38A', '#7FA8FF', '#C8A6FF', '#121100'];

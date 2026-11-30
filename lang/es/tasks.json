@@ -32,6 +32,7 @@
     "field_note": "Nota",
     "optional_placeholder": "Opcional",
     "due_date": "Fecha límite",
+    "due_time": "Hora de vencimiento",
     "clear": "Borrar",
     "assign_to": "Asignar a",
     "anyone": "Cualquiera",

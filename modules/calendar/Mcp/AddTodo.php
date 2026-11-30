@@ -32,6 +32,7 @@ class AddTodo extends Tool
             'event_id' => $schema->integer()->description('Calendar event id, from calendar_list_entries or calendar_get_event.')->required(),
             'title' => $schema->string()->description('What needs doing, e.g. "Book hotel".')->required(),
             'due_date' => $schema->string()->description('Y-m-d; a date inside the event makes it that day\'s to-do.'),
+            'due_time' => $schema->string()->description('Optional H:i local time with due_date.')->nullable(),
             'assigned_to' => $schema->integer()->description('Family member user id.'),
             'parent_id' => $schema->integer()->description('Make it a sub-task of one of the event\'s to-dos.'),
         ];
@@ -43,11 +44,15 @@ class AddTodo extends Tool
             'event_id' => ['required', 'integer'],
             'title' => ['required', 'string', 'max:255'],
             'due_date' => ['nullable', 'date_format:Y-m-d'],
+            'due_time' => ['nullable', 'date_format:H:i'],
             // Same assignee rule as the tasks/projects tools: a user id from another family must not be
             // assigned (or pushed a notification across families).
             'assigned_to' => ['nullable', 'integer', Rule::in(TaskData::memberIds())],
             'parent_id' => ['nullable', 'integer'],
         ]);
+        if (empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
         $e = CalendarEvent::find($data['event_id']);
         if (! $e || ! app(ShareAccess::class)->canEdit($this->user(), $e)) {
             return $this->notFound('Event');

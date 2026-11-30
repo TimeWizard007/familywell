@@ -603,7 +603,7 @@ Each idea mapped to what it actually needs, against FamilyWell's real primitives
 | 5 | Note starter templates | note | preset library, seed `body` on create | **1a** |
 | 6 | Expense tags | spend | taxonomy field + filter | **1a** |
 | 7 | Custom fields (any primitive) | * | *is the tier-1a authoring UI itself* | **1a** |
-| 8 | Task due-date reminder | task | temporal trigger → notify assignee | **1b** |
+| 8 | Task due-date reminder | task | shipped as coded module `task_reminders` (hooks + minute tick); not declarative 1b yet | **code** |
 | 9 | Category budget + alert | spend | aggregation + threshold trigger + progress bar | **1b** |
 | 10 | Recurring expenses | spend | schedule → materialize next row | **1b / 2** |
 | 11 | Bank / CSV import | spend | external network + parsing | **2** |

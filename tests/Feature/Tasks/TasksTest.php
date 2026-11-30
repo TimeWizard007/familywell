@@ -416,3 +416,115 @@ it('guesses a second list from tasks like this one', function () {
     actingAs($users[0])->getJson("/m/tasks/tasks/{$task->id}/lists")->assertOk()
         ->assertJsonCount(3, 'choices')->assertJsonPath('guess.value', (string) $kitchen->id);
 });
+
+it('stores an optional due time and clears it when the due date is cleared', function () {
+    [, $users] = tasksFamily();
+    actingAs($users[0])->post('/m/tasks/lists', ['name' => 'Chores']);
+    $list = TaskList::withoutGlobalScopes()->first();
+
+    actingAs($users[0])->post("/m/tasks/lists/{$list->id}/tasks", [
+        'title' => 'Bins out',
+        'due_date' => '2026-12-01',
+        'due_time' => '17:30',
+    ])->assertRedirect();
+
+    $task = Task::withoutGlobalScopes()->first();
+    expect($task->due_date->toDateString())->toBe('2026-12-01')
+        ->and($task->due_time)->toBe('17:30');
+
+    actingAs($users[0])->get("/m/tasks/lists/{$list->id}")->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('tasks/list')
+        ->where('tasks.0.dueDate', '2026-12-01')
+        ->where('tasks.0.dueTime', '17:30'));
+
+    actingAs($users[0])->patch("/m/tasks/tasks/{$task->id}", [
+        'title' => 'Bins out',
+        'due_date' => '2026-12-01',
+        'due_time' => null,
+    ])->assertRedirect();
+    expect($task->fresh()->due_time)->toBeNull();
+
+    actingAs($users[0])->patch("/m/tasks/tasks/{$task->id}", [
+        'title' => 'Bins out',
+        'due_date' => '2026-12-02',
+        'due_time' => '09:00',
+    ])->assertRedirect();
+    expect($task->fresh()->due_time)->toBe('09:00');
+
+    // Clearing the date also clears the time (date-only remains supported).
+    actingAs($users[0])->patch("/m/tasks/tasks/{$task->id}", [
+        'title' => 'Bins out',
+        'due_date' => null,
+    ])->assertRedirect();
+    expect($task->fresh()->due_date)->toBeNull()
+        ->and($task->fresh()->due_time)->toBeNull();
+});
+
+it('rejects a due time without a valid H:i and keeps date-only tasks working', function () {
+    [, $users] = tasksFamily();
+    actingAs($users[0])->post('/m/tasks/lists', ['name' => 'Chores']);
+    $list = TaskList::withoutGlobalScopes()->first();
+
+    actingAs($users[0])->post("/m/tasks/lists/{$list->id}/tasks", [
+        'title' => 'No time',
+        'due_date' => '2026-12-03',
+    ])->assertRedirect();
+    expect(Task::withoutGlobalScopes()->where('title', 'No time')->value('due_time'))->toBeNull();
+
+    actingAs($users[0])->post("/m/tasks/lists/{$list->id}/tasks", [
+        'title' => 'Bad time',
+        'due_date' => '2026-12-03',
+        'due_time' => 'not-a-time',
+    ])->assertSessionHasErrors('due_time');
+});
+
+it('preserves due_time when a list is duplicated', function () {
+    [, $users] = tasksFamily();
+    actingAs($users[0])->post('/m/tasks/lists', ['name' => 'Week']);
+    $list = TaskList::withoutGlobalScopes()->first();
+    actingAs($users[0])->post("/m/tasks/lists/{$list->id}/tasks", [
+        'title' => 'School run',
+        'due_date' => '2026-12-04',
+        'due_time' => '08:15',
+    ]);
+
+    actingAs($users[0])->post("/m/tasks/lists/{$list->id}/duplicate")->assertRedirect();
+    $copy = TaskList::withoutGlobalScopes()->where('name', 'Week (copy)')->first();
+    $task = $copy->tasks()->first();
+    expect($task->due_date->toDateString())->toBe('2026-12-04')
+        ->and($task->due_time)->toBe('08:15')
+        ->and($task->done)->toBeFalse();
+});
+
+it('preserves due_time when recurring-todos:tick rolls the due_date', function () {
+    [$family, $users] = tasksFamily();
+    $family->forceFill(['timezone' => 'UTC'])->save();
+    app(ModuleRegistry::class)->enable('recurring_todos', $family->id);
+    actingAs($users[0])->post('/m/tasks/lists', ['name' => 'Chores']);
+    $list = TaskList::withoutGlobalScopes()->first();
+
+    // Yesterday's timed due, daily repeat: next occurrence is today. The tick rolls the date and must keep 17:30.
+    Carbon::setTestNow('2026-12-08 10:00:00');
+    actingAs($users[0])->post("/m/tasks/lists/{$list->id}/tasks", [
+        'title' => 'Bins out',
+        'due_date' => '2026-12-07',
+        'due_time' => '17:30',
+    ])->assertRedirect();
+    $task = Task::withoutGlobalScopes()->first();
+    actingAs($users[0])->patch("/m/tasks/tasks/{$task->id}", ['recurrence' => 'daily'])->assertRedirect();
+
+    $rule = RecurringRule::withoutGlobalScopes()->where('task_id', $task->id)->first();
+    expect($rule->next_occurrence->toDateString())->toBe('2026-12-08')
+        ->and($task->fresh()->due_time)->toBe('17:30');
+
+    actingAs($users[0])->patch("/m/tasks/tasks/{$task->id}", ['done' => true])->assertRedirect();
+    $this->artisan('recurring-todos:tick')->assertSuccessful();
+
+    $task->refresh();
+    expect($task->done)->toBeFalse()
+        ->and($task->due_date->toDateString())->toBe('2026-12-08')
+        ->and($task->due_time)->toBe('17:30')
+        ->and($rule->fresh()->next_occurrence->toDateString())->toBe('2026-12-09');
+
+    Carbon::setTestNow();
+});

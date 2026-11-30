@@ -128,7 +128,7 @@ class CalendarController extends Controller
         $family = Family::findOrFail(CurrentFamily::id());
         $tasks = Task::whereIn('id', $event->taskIds())->whereNull('parent_id')->with('subtasks')->orderBy('position')->orderBy('id')->get();
         $sub = fn (Task $t) => ['id' => $t->id, 'title' => $t->title, 'note' => $t->note, 'done' => $t->done,
-            'dueDate' => optional($t->due_date)->toDateString(), 'assignedTo' => $t->assigned_to];
+            'dueDate' => optional($t->due_date)->toDateString(), 'dueTime' => $t->due_time, 'assignedTo' => $t->assigned_to];
 
         return Inertia::render('calendar/event', [
             'event' => $event->toPayload(),
@@ -261,14 +261,19 @@ class CalendarController extends Controller
     public function storeTask(Request $request, CalendarEvent $event): RedirectResponse
     {
         abort_unless($this->access->canEdit($request->user(), $event), 403);
-        $event->addTask($request->user(), $request->validate([
+        $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:255'],
             'due_date' => ['nullable', 'date'],
+            'due_time' => ['nullable', 'date_format:H:i'],
             // Members only (same rule as the tasks/projects tools): no cross-family assignee or notification.
             'assigned_to' => ['nullable', 'integer', Rule::in(TaskData::memberIds())],
             'parent_id' => ['nullable', 'integer'],
-        ]));
+        ]);
+        if (empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
+        $event->addTask($request->user(), $data);
 
         return back();
     }
@@ -277,15 +282,19 @@ class CalendarController extends Controller
     {
         $event = $this->eventForTask($request, $task);
         // An empty body toggles done (the task-tree's circle and the dashboard tick), like the project routes.
-        $data = $request->hasAny(['title', 'note', 'due_date', 'assigned_to', 'done'])
+        $data = $request->hasAny(['title', 'note', 'due_date', 'due_time', 'assigned_to', 'done'])
             ? $request->validate([
                 'title' => ['sometimes', 'string', 'max:255'],
                 'note' => ['sometimes', 'nullable', 'string', 'max:255'],
                 'due_date' => ['sometimes', 'nullable', 'date'],
+                'due_time' => ['sometimes', 'nullable', 'date_format:H:i'],
                 'assigned_to' => ['sometimes', 'nullable', 'integer', Rule::in(TaskData::memberIds())],
                 'done' => ['sometimes', 'boolean'],
             ])
             : ['done' => ! $task->done];
+        if (array_key_exists('due_date', $data) && empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
         $event->updateTask($request->user(), $task, $data);
 
         return back();

@@ -32,6 +32,7 @@
     "field_note": "Notat",
     "optional_placeholder": "Valgfritt",
     "due_date": "Frist",
+    "due_time": "Forfallstid",
     "clear": "Fjern",
     "assign_to": "Tildel",
     "anyone": "Hvem som helst",

@@ -31,7 +31,16 @@ type List = {
     touchedAt: string | null;
     touchedBy: Member | null;
 };
-type Row = { id: number; title: string; done: boolean; dueDate: string | null; assignedTo: number | null; listId: number; list: string | null };
+type Row = {
+    id: number;
+    title: string;
+    done: boolean;
+    dueDate: string | null;
+    dueTime?: string | null;
+    assignedTo: number | null;
+    listId: number;
+    list: string | null;
+};
 
 // The overview reopens on the view you left (design T1: "The app reopens on whichever view you left"), per device.
 const VIEW_KEY = 'fw:tasks-view';
@@ -82,14 +91,16 @@ function ListCard({ list }: { list: List }) {
 }
 
 // "Since Mon" / "Today" / "Thu" / "Nov 12": a row's due, said the way the group around it needs.
-function dueText(due: string, today: string, t: ReturnType<typeof useT>): string {
+function dueText(due: string, today: string, t: ReturnType<typeof useT>, time?: string | null): string {
     const d = new Date(`${due}T00:00:00`);
     const days = Math.round((d.getTime() - new Date(`${today}T00:00:00`).getTime()) / 864e5);
     const short = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString(appLocale(), o);
-    if (days < 0) return t('tasks.since', { day: days >= -6 ? short({ weekday: 'short' }) : short({ month: 'short', day: 'numeric' }) });
-    if (days === 0) return relativeWord(0, 'day');
-    if (days === 1) return relativeWord(1, 'day');
-    return days < 7 ? short({ weekday: 'short' }) : short({ month: 'short', day: 'numeric' });
+    const clock = time ? time.slice(0, 5).replace(/^0(\d)/, '$1') : null;
+    const withTime = (label: string) => (clock ? `${label} · ${clock}` : label);
+    if (days < 0) return withTime(t('tasks.since', { day: days >= -6 ? short({ weekday: 'short' }) : short({ month: 'short', day: 'numeric' }) }));
+    if (days === 0) return withTime(relativeWord(0, 'day'));
+    if (days === 1) return withTime(relativeWord(1, 'day'));
+    return withTime(days < 7 ? short({ weekday: 'short' }) : short({ month: 'short', day: 'numeric' }));
 }
 
 // Overdue / Today / This week (to Sunday) / Later / No date, in that order.
@@ -155,7 +166,7 @@ function TasksView({ tasks, members, done }: { tasks: Row[]; members: Member[]; 
                         {g.rows.map((r) => {
                             const isDone = doneOpt.get(r.id, r.done);
                             const name = members.find((m) => m.id === r.assignedTo)?.name;
-                            const meta = [r.dueDate && !isDone && dueText(r.dueDate, today, t), r.list].filter(Boolean).join(' · ');
+                            const meta = [r.dueDate && !isDone && dueText(r.dueDate, today, t, r.dueTime), r.list].filter(Boolean).join(' · ');
                             const tone = g.key === 'overdue' ? 'text-destructive' : g.key === 'today' ? 'text-amber-700' : 'text-muted-foreground';
                             return (
                                 <div key={r.id} className="flex items-center gap-3 px-4 py-3">

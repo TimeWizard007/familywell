@@ -150,10 +150,11 @@ class ProjectsController extends Controller
                 'note' => $t->note,
                 'done' => $t->done,
                 'dueDate' => optional($t->due_date)->toDateString(),
+                'dueTime' => $t->due_time,
                 'assignedTo' => $t->assigned_to,
                 'subtasks' => $t->subtasks->map(fn (Task $s) => [
                     'id' => $s->id, 'title' => $s->title, 'note' => $s->note, 'done' => $s->done,
-                    'dueDate' => optional($s->due_date)->toDateString(), 'assignedTo' => $s->assigned_to,
+                    'dueDate' => optional($s->due_date)->toDateString(), 'dueTime' => $s->due_time, 'assignedTo' => $s->assigned_to,
                 ])->values(),
             ])->values(),
             'dependencies' => $project->dependencies()->orderBy('position')->orderBy('id')->get()
@@ -221,14 +222,14 @@ class ProjectsController extends Controller
         $tops = Task::whereIn('id', $taskIds)->whereNull('parent_id')->with('subtasks')->orderBy('position')->get();
         foreach ($tops as $t) {
             $newTop = Task::create([
-                'task_list_id' => null, 'title' => $t->title, 'note' => $t->note, 'due_date' => $t->due_date,
+                'task_list_id' => null, 'title' => $t->title, 'note' => $t->note, 'due_date' => $t->due_date, 'due_time' => $t->due_time,
                 'assigned_to' => $t->assigned_to, 'position' => $t->position, 'created_by' => $request->user()->id,
             ]);
             $copy->links()->create(['linkable_type' => 'task', 'linkable_id' => $newTop->id]);
             foreach ($t->subtasks as $s) {
                 Task::create([
                     'task_list_id' => null, 'parent_id' => $newTop->id, 'title' => $s->title, 'note' => $s->note,
-                    'due_date' => $s->due_date, 'assigned_to' => $s->assigned_to, 'position' => $s->position, 'created_by' => $request->user()->id,
+                    'due_date' => $s->due_date, 'due_time' => $s->due_time, 'assigned_to' => $s->assigned_to, 'position' => $s->position, 'created_by' => $request->user()->id,
                 ]);
             }
         }
@@ -299,9 +300,13 @@ class ProjectsController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:255'],
             'due_date' => ['nullable', 'date'],
+            'due_time' => ['nullable', 'date_format:H:i'],
             'assigned_to' => ['nullable', 'integer'],
             'parent_id' => ['nullable', 'integer'],
         ]);
+        if (empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
 
         // Parent check (one level deep), position, project link and notification live on the model (shared with MCP).
         $project->addTask($request->user(), $data);
@@ -360,15 +365,19 @@ class ProjectsController extends Controller
         $project = $this->projectForTask($request, $task);
 
         // An empty body toggles done (the dashboard agenda's tick); same notifications either way.
-        $data = $request->hasAny(['title', 'note', 'due_date', 'assigned_to', 'done'])
+        $data = $request->hasAny(['title', 'note', 'due_date', 'due_time', 'assigned_to', 'done'])
             ? $request->validate([
                 'title' => ['sometimes', 'string', 'max:255'],
                 'note' => ['sometimes', 'nullable', 'string', 'max:255'],
                 'due_date' => ['sometimes', 'nullable', 'date'],
+                'due_time' => ['sometimes', 'nullable', 'date_format:H:i'],
                 'assigned_to' => ['sometimes', 'nullable', 'integer'],
                 'done' => ['sometimes', 'boolean'],
             ])
             : ['done' => ! $task->done];
+        if (array_key_exists('due_date', $data) && empty($data['due_date'])) {
+            $data['due_time'] = null;
+        }
         $project->updateTask($request->user(), $task, $data);
         Realtime::broadcast(new ProjectsChanged((int) CurrentFamily::id()));
 

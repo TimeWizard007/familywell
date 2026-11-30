@@ -82,6 +82,7 @@ class TaskData
             'note' => $t->note,
             'done' => $t->done,
             'due_date' => $t->due_date?->toDateString(),
+            'due_time' => $t->due_time,
             'assigned_to' => $t->assignee ? ['id' => $t->assignee->id, 'name' => $t->assignee->name] : null,
             'url' => self::url("/m/tasks/lists/{$t->task_list_id}"),
         ];

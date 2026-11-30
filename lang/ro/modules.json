@@ -54,6 +54,11 @@
         "description": "Fă o sarcină să se repete după un program: alege o dată și un interval, iar după ce e finalizată revine la „de făcut” la următoarea apariție.",
         "tagline": "Sarcini care revin după un program"
     },
+    "task_reminders": {
+        "name": "Mementouri pentru sarcini",
+        "description": "Memento opțional înainte de scadența unei sarcini: la scadență, cu minute sau ore înainte, sau cu o zi sau o săptămână înainte. Sarcinile doar cu dată folosesc o oră locală a familiei (implicit 09:00). Un memento pe sarcină.",
+        "tagline": "Memento înainte de scadență"
+    },
     "shopping": {
         "name": "Cumpărături",
         "description": "Liste de cumpărături comune pe care întreaga familie le poate bifa împreună.",

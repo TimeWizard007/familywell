@@ -32,6 +32,7 @@
     "field_note": "Note",
     "optional_placeholder": "Optional",
     "due_date": "Due date",
+    "due_time": "Due time",
     "clear": "Clear",
     "assign_to": "Assign to",
     "anyone": "Anyone",

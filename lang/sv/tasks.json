@@ -32,6 +32,7 @@
     "field_note": "Anteckning",
     "optional_placeholder": "Valfritt",
     "due_date": "Senast",
+    "due_time": "Förfallotid",
     "clear": "Rensa",
     "assign_to": "Tilldela",
     "anyone": "Vem som helst",

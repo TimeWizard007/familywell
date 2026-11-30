@@ -75,11 +75,23 @@ class TasksServiceProvider extends ServiceProvider
             'target' => fn (User $user, AddContext $ctx, array $v) => self::newList($v) ?? $pickList($user, $ctx, $v)?->name ?? Translations::get('nav.tasks'),
             'save' => function (User $user, array $v, AddContext $ctx) use ($pickList) {
                 // note: same rule as the Classic store (TasksController::storeTask).
-                $data = Validator::validate(['title' => $v['title'] ?? null, 'due_date' => $v['due'] ?? null, 'note' => $v['note'] ?? null, 'ext' => $v['ext'] ?? []], [
-                    'title' => ['required', 'string', 'max:255'], 'due_date' => ['nullable', 'date'], 'note' => ['nullable', 'string', 'max:255'],
+                $data = Validator::validate([
+                    'title' => $v['title'] ?? null,
+                    'due_date' => $v['due'] ?? null,
+                    'due_time' => $v['due_time'] ?? null,
+                    'note' => $v['note'] ?? null,
+                    'ext' => $v['ext'] ?? [],
+                ], [
+                    'title' => ['required', 'string', 'max:255'],
+                    'due_date' => ['nullable', 'date'],
+                    'due_time' => ['nullable', 'date_format:H:i'],
+                    'note' => ['nullable', 'string', 'max:255'],
                     'ext' => ['array', 'max:10'], // flat values only, as a Classic onPatch sends them
                     'ext.*' => ['nullable', fn ($attr, $value, $fail) => is_scalar($value) || $fail("{$attr} must be a single value.")],
                 ]);
+                if (empty($data['due_date'])) {
+                    $data['due_time'] = null;
+                }
                 $new = self::newListSpec($v);
                 $list = ($new ? TaskList::createFor($user, $new, $new['visibility'] ?? null) : $pickList($user, $ctx, $v))
                     ?? TaskList::createFor($user, ['name' => Translations::get('nav.tasks')]);
@@ -190,6 +202,7 @@ class TasksServiceProvider extends ServiceProvider
                     'href' => "/m/tasks/lists/{$t->task_list_id}",
                     'icon' => 'list-checks',
                     'dueDate' => $t->due_date->toDateString(),
+                    'time' => $t->due_time, // optional H:i; Home agenda shows it when set
                     'toggleUrl' => "/m/tasks/tasks/{$t->id}", 'toggleBody' => ['done' => true], // the dashboard tick sends this: set done, never flip
                     'kind' => 'task', // kind + id: get_today's widget ticks it off via the MCP tool
                     'id' => $t->id,
@@ -228,7 +241,7 @@ class TasksServiceProvider extends ServiceProvider
                 ->map(fn (Task $t) => CalendarSources::item('task', $t->id, $t->title, $t->due_date->toDateString(),
                     href: "/m/tasks/lists/{$t->task_list_id}", icon: 'list-checks', color: $t->list->color,
                     people: $t->assignee ? [['type' => 'user', 'id' => $t->assignee->id, 'name' => $t->assignee->name]] : [], done: $t->done,
-                    sub: $t->list->name))
+                    startTime: $t->due_time, sub: $t->list->name))
                 ->values()->all();
         });
 

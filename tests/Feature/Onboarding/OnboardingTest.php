@@ -127,7 +127,9 @@ it('starts a new family with every module on and leaves existing families alone'
 
     $family = $user->fresh()->families()->first();
     expect($registry->enabledIds($family->id))->toEqualCanonicalizing(array_keys($registry->discover()))
-        ->and(DB::table('family_modules')->where('family_id', $existing->id)->pluck('module_id')->all())->toBe(['tasks']);
+        // Enabling tasks also default-enables task_reminders (module.json default_with); leave that existing family alone otherwise.
+        ->and(DB::table('family_modules')->where('family_id', $existing->id)->pluck('module_id')->sort()->values()->all())
+        ->toBe(['task_reminders', 'tasks']);
 });
 
 it('creates a family with a symbol from the onboarding palette, emoji defaulting for older screens', function () {

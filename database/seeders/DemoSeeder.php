@@ -79,7 +79,7 @@ class DemoSeeder extends Seeder
 
     public const MODULES = [
         'shopping', 'spending', 'inventory', 'vehicles', 'tasks', 'notes', 'contacts', 'birthdays',
-        'projects', 'notifications', 'important_todos', 'recurring_todos', 'calendar', 'recipes', 'expense_import', 'days',
+        'projects', 'notifications', 'important_todos', 'recurring_todos', 'task_reminders', 'calendar', 'recipes', 'expense_import', 'days',
     ];
 
     private Carbon $today;

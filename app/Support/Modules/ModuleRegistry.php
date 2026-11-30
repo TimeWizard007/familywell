@@ -105,6 +105,28 @@ class ModuleRegistry
 
     public function enable(string $id, int $familyId): void
     {
+        $this->enableOne($id, $familyId);
+        // Companions that declare default_with including $id (e.g. task_reminders → tasks): turn on only
+        // when the family has never chosen — no family_modules row. An explicit disable is preserved.
+        foreach ($this->discover() as $companion) {
+            if ($companion->id === $id || ! in_array($id, $companion->defaultWith, true)) {
+                continue;
+            }
+            if (! $this->isInstalled($companion->id)) {
+                continue;
+            }
+            $chosen = DB::table('family_modules')
+                ->where(['family_id' => $familyId, 'module_id' => $companion->id])
+                ->exists();
+            if (! $chosen) {
+                $this->enableOne($companion->id, $familyId);
+            }
+        }
+    }
+
+    /** Row flip only (no companions). Used by enable() so companion enablement does not recurse. */
+    private function enableOne(string $id, int $familyId): void
+    {
         if (! $this->isInstalled($id)) {
             throw new \RuntimeException("Module [{$id}] is not installed.");
         }

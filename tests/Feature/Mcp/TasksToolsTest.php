@@ -58,6 +58,47 @@ it('updates a list and a task', function () {
     expect($t['done'])->toBeTrue()->and($t['note'])->toBeNull()->and($t['title'])->toBe('Call plumber');
 });
 
+it('creates and updates an optional due_time over MCP', function () {
+    [, , $token] = tasksToken();
+    [, $list] = mcpTool($token, 'tasks_create_list', ['name' => 'Timed']);
+    [, $task] = mcpTool($token, 'tasks_create_task', [
+        'list_id' => $list['id'],
+        'title' => 'Pick up kids',
+        'due_date' => '2026-12-05',
+        'due_time' => '15:45',
+    ]);
+    expect($task['due_date'])->toBe('2026-12-05')->and($task['due_time'])->toBe('15:45');
+
+    [, $cleared] = mcpTool($token, 'tasks_update_task', ['task_id' => $task['id'], 'due_date' => null]);
+    expect($cleared['due_date'])->toBeNull()->and($cleared['due_time'])->toBeNull();
+
+    [, $again] = mcpTool($token, 'tasks_update_task', [
+        'task_id' => $task['id'],
+        'due_date' => '2026-12-06',
+        'due_time' => '16:00',
+    ]);
+    expect($again['due_date'])->toBe('2026-12-06')->and($again['due_time'])->toBe('16:00');
+
+    [, $dateOnly] = mcpTool($token, 'tasks_update_task', ['task_id' => $task['id'], 'due_time' => null]);
+    expect($dateOnly['due_date'])->toBe('2026-12-06')->and($dateOnly['due_time'])->toBeNull();
+
+    // Date-only create still works; invalid H:i is refused.
+    [, $plain] = mcpTool($token, 'tasks_create_task', [
+        'list_id' => $list['id'],
+        'title' => 'No clock',
+        'due_date' => '2026-12-07',
+    ]);
+    expect($plain['due_date'])->toBe('2026-12-07')->and($plain['due_time'])->toBeNull();
+
+    [$err] = mcpTool($token, 'tasks_create_task', [
+        'list_id' => $list['id'],
+        'title' => 'Bad clock',
+        'due_date' => '2026-12-07',
+        'due_time' => 'noon',
+    ]);
+    expect($err)->toBeTrue();
+});
+
 it('deletes to the trash, lists the trash, and restores', function () {
     [, , $token] = tasksToken();
     [, $list] = mcpTool($token, 'tasks_create_list', ['name' => 'Chores']);

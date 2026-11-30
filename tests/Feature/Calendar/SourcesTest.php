@@ -20,13 +20,14 @@ $kinds = fn (array $items) => collect($items)->map(fn ($i) => "{$i['source']}:{$
 it('shows list tasks due in range, done ones too, with the assignee', function () use ($kinds) {
     [, $users] = calendarFamily();
     $list = TaskList::createFor($users[0], ['name' => 'Home']);
-    Task::create(['task_list_id' => $list->id, 'title' => 'Pay rent', 'due_date' => '2026-07-05', 'assigned_to' => $users[1]->id, 'created_by' => $users[0]->id]);
+    Task::create(['task_list_id' => $list->id, 'title' => 'Pay rent', 'due_date' => '2026-07-05', 'due_time' => '09:00', 'assigned_to' => $users[1]->id, 'created_by' => $users[0]->id]);
     Task::create(['task_list_id' => $list->id, 'title' => 'Done', 'due_date' => '2026-07-06', 'done' => true, 'created_by' => $users[0]->id]);
     Task::create(['task_list_id' => $list->id, 'title' => 'Later', 'due_date' => '2026-09-01', 'created_by' => $users[0]->id]);
 
     $items = CalendarSources::collect('2026-07-01', '2026-07-31', $users[0]->id);
     expect($kinds($items))->toBe(['tasks:task:Pay rent:2026-07-05', 'tasks:task:Done:2026-07-06'])
-        ->and($items[0]['people'][0]['id'])->toBe($users[1]->id)->and($items[1]['done'])->toBeTrue();
+        ->and($items[0]['people'][0]['id'])->toBe($users[1]->id)->and($items[1]['done'])->toBeTrue()
+        ->and($items[0]['startTime'])->toBe('09:00')->and($items[1]['startTime'])->toBeNull();
 });
 
 it('repeats birthdays every year with the age when known', function () use ($kinds) {

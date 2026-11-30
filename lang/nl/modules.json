@@ -54,6 +54,11 @@
         "description": "Laat een taak volgens schema terugkeren: kies een datum en een interval, en zodra ze klaar is, staat ze bij de volgende keer weer op \"te doen\".",
         "tagline": "Taken die volgens schema terugkomen"
     },
+    "task_reminders": {
+        "name": "Taakherinneringen",
+        "description": "Optionele herinnering vóór de deadline van een taak: op de deadline, minuten of uren eerder, of een dag of week eerder. Taken zonder tijd gebruiken een lokale familie-uur (standaard 09:00). Eén herinnering per taak.",
+        "tagline": "Herinnering vóór de deadline"
+    },
     "shopping": {
         "name": "Winkelen",
         "description": "Gedeelde boodschappen- en winkellijstjes die het hele gezin samen kan afvinken.",

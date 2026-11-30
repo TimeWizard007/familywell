@@ -54,6 +54,11 @@
         "description": "Lass eine Aufgabe nach Zeitplan wiederkehren: wähle ein Datum und ein Intervall, und nach dem Erledigen springt sie beim nächsten Termin wieder auf „offen“.",
         "tagline": "Aufgaben, die regelmäßig wiederkommen"
     },
+    "task_reminders": {
+        "name": "Aufgabenerinnerungen",
+        "description": "Optionale Erinnerung vor der Fälligkeit einer Aufgabe: zur Fälligkeit, Minuten oder Stunden vorher, oder einen Tag oder eine Woche vorher. Aufgaben ohne Uhrzeit nutzen eine familienlokale Stunde (Standard 09:00). Eine Erinnerung pro Aufgabe.",
+        "tagline": "Erinnerung vor der Fälligkeit"
+    },
     "shopping": {
         "name": "Einkäufe",
         "description": "Gemeinsame Einkaufslisten, die die ganze Familie zusammen abhaken kann.",

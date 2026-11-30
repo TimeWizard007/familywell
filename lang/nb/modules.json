@@ -54,6 +54,11 @@
         "description": "La en oppgave gjentas etter en plan: velg en dato og et intervall, så settes den tilbake til «å gjøre» ved neste forekomst når den er ferdig.",
         "tagline": "Oppgaver som kommer igjen etter plan"
     },
+    "task_reminders": {
+        "name": "Oppgavepåminnelser",
+        "description": "Valgfri påminnelse før en oppgave forfaller: ved fristen, minutter eller timer før, eller en dag eller uke før. Oppgaver uten klokkeslett bruker en familiær lokal time (standard 09:00). Én påminnelse per oppgave.",
+        "tagline": "Påminnelse før fristen"
+    },
     "shopping": {
         "name": "Handling",
         "description": "Delte handlelister som hele familien kan krysse av sammen.",
