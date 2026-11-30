@@ -3,7 +3,9 @@
 namespace Modules\TaskReminders;
 
 use App\Support\Tenancy\BelongsToFamily;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Modules\Tasks\Task;
 
@@ -33,6 +35,14 @@ class ReminderRule extends Model
 
     /** 30 days in minutes. */
     public const MAX_OFFSET = 43200;
+
+    /** P3 catch-up: deliver at most this many hours after fire_at. */
+    public const CATCH_UP_HOURS = 24;
+
+    public function task(): BelongsTo
+    {
+        return $this->belongsTo(Task::class, 'task_id');
+    }
 
     public static function validOffset(mixed $minutes): bool
     {
@@ -101,5 +111,34 @@ class ReminderRule extends Model
         $due = self::effectiveDue($task);
 
         return $due ? self::occurrenceKey($due['date'], $due['time']) : null;
+    }
+
+    /**
+     * Family-local instant when the reminder should fire (due instant minus offset).
+     * Date-only dues use $sendHour (family setting, default 9) as the due clock time.
+     */
+    public static function fireAt(
+        Carbon|CarbonImmutable $dueDate,
+        ?string $dueTime,
+        int $offsetMinutes,
+        int $sendHour,
+        string $timezone,
+    ): CarbonImmutable {
+        $day = $dueDate->toDateString();
+        $due = $dueTime
+            ? CarbonImmutable::parse($day.' '.substr($dueTime, 0, 5), $timezone)
+            : CarbonImmutable::parse($day, $timezone)->setTime(max(0, min(23, $sendHour)), 0);
+
+        return $due->subMinutes(max(0, $offsetMinutes));
+    }
+
+    /** True when family-local $now is in [fireAt, fireAt + CATCH_UP_HOURS]. */
+    public static function isDue(CarbonImmutable $fireAt, CarbonImmutable $now): bool
+    {
+        if ($now->lt($fireAt)) {
+            return false;
+        }
+
+        return $now->lte($fireAt->addHours(self::CATCH_UP_HOURS));
     }
 }

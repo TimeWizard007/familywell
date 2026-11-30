@@ -17,5 +17,8 @@
     "hint_date": ":when · el día de vencimiento a las :time",
     "send_hour": "Hora sin hora de vencimiento",
     "send_hour_hint": "Si no hay hora de vencimiento, recordar a esta hora",
-    "invalid_offset": "Elige un recordatorio entre 0 y :max minutos antes (hasta 30 días)."
+    "invalid_offset": "Elige un recordatorio entre 0 y :max minutos antes (hasta 30 días).",
+    "push_title": "Recordatorio: :title",
+    "push_body": "Vence :when",
+    "push_body_timed": "Vence :when a las :time"
 }

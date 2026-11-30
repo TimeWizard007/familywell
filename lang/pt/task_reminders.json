@@ -17,5 +17,8 @@
     "hint_date": ":when · no dia do prazo às :time",
     "send_hour": "Hora sem horário de prazo",
     "send_hour_hint": "Sem horário de prazo, lembrar a esta hora",
-    "invalid_offset": "Escolha um lembrete entre 0 e :max minutos antes (até 30 dias)."
+    "invalid_offset": "Escolha um lembrete entre 0 e :max minutos antes (até 30 dias).",
+    "push_title": "Lembrete: :title",
+    "push_body": "Prazo :when",
+    "push_body_timed": "Prazo :when às :time"
 }

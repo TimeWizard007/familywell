@@ -17,5 +17,8 @@
     "hint_date": ":when · am Fälligkeitstag um :time",
     "send_hour": "Uhrzeit ohne Fälligkeitszeit",
     "send_hour_hint": "Ohne Fälligkeitszeit um diese Uhrzeit erinnern",
-    "invalid_offset": "Wähle eine Erinnerung zwischen 0 und :max Minuten vor Fälligkeit (bis 30 Tage)."
+    "invalid_offset": "Wähle eine Erinnerung zwischen 0 und :max Minuten vor Fälligkeit (bis 30 Tage).",
+    "push_title": "Erinnerung: :title",
+    "push_body": "Fällig :when",
+    "push_body_timed": "Fällig :when um :time"
 }

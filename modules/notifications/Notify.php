@@ -42,20 +42,36 @@ class Notify
      */
     public static function push(iterable $users, string $category, ?int $exceptUserId, string $title, string $body, string $url): void
     {
+        // Best-effort for interactive UI paths: never break the caller's action on a push failure.
+        self::tryPush($users, $category, $exceptUserId, $title, $body, $url);
+    }
+
+    /**
+     * Like push(), but reports whether Notification::send completed without throwing.
+     * Empty recipients after filtering → true (nothing to send). On exception → false (reported).
+     * Does not prove Web Push reached a device — only that the sync send path did not throw
+     * (in-app database channel usually runs first; a later channel failure still yields false).
+     *
+     * @param  iterable<User>  $users
+     */
+    public static function tryPush(iterable $users, string $category, ?int $exceptUserId, string $title, string $body, string $url): bool
+    {
         $recipients = collect($users)
             ->filter(fn (User $u) => (int) $u->id !== (int) $exceptUserId)
             ->unique('id')
             ->values();
 
         if ($recipients->isEmpty()) {
-            return;
+            return true;
         }
-        // Delivery is best-effort: a push failure (bad VAPID, expired sub) must never break the user's
-        // action. The in-app log write is part of the same send, so we still try/catch around it.
         try {
             Notification::send($recipients, new PushAlert($title, $body, $url, $category));
+
+            return true;
         } catch (\Throwable $e) {
             report($e);
+
+            return false;
         }
     }
 

@@ -7,44 +7,47 @@ use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
 use App\Support\Tenancy\FamilyClock;
 use App\Support\Translations;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\ValidationException;
+use Modules\TaskReminders\Console\TickReminders;
 use Modules\Tasks\Task;
 
 /**
  * Optional per-task reminder before due, entirely through the `task` primitive's hooks (no tasks-module
- * edits): serialize → expose offset + family send_hour; saved → persist / clear the rule; mcp.schema →
- * offer remind_offset_minutes. Scheduler and Notify delivery are **P3** (not registered here).
+ * edits): serialize / saved / mcp.schema, plus P3 `task-reminders:tick` (Notify + ledger stamp).
  *
- * ## Architecture decisions (P2)
+ * ## Architecture
  *
- * **1. Recurring.** No second recurrence engine. Fire times use ReminderRule::effectiveDue(): open tasks
- * use due_date + due_time; done + recurring_todos rule use next_occurrence + due_time so day/week-ahead
- * offsets can fire before the next occurrence becomes the active due_date. recurring_todos behaviour
- * is unchanged.
+ * **1. Recurring.** ReminderRule::effectiveDue() only — open → due_date; done+recurring → next_occurrence
+ * + due_time. No second recurrence engine.
  *
- * **2. Dedup / P3 delivery.** Durable occurrence key = ReminderRule::effectiveOccurrenceKey (Y-m-d or
- * Y-m-d\TH:i) in reminded_for. One Notify::push batch per occurrence. PushAlert is synchronous (no
- * ShouldQueue) and Notify already try/catches delivery. Recommended P3: **send then stamp** (at-least-once)
- * — stamp reminded_for only after Notification::send returns; a crash between send and stamp may
- * duplicate once on the next tick; prefer that over claim-before-send missing a reminder when send
- * throws. Optional refinement: stamp `sending:{key}` → send → `{key}` and retry `sending:` rows
- * (still at-least-once, no new queue/container). withoutOverlapping on the minute schedule remains.
- * Recurring tick saveQuietly does not clear the ledger; when due_date rolls onto an already-reminded
- * next_occurrence the key is unchanged so the reminder is not re-armed.
+ * **2. Delivery (P3).** Minute schedule, withoutOverlapping. Send-then-stamp via Notify::tryPush: stamp
+ * reminded_for only when every locale group send returns true (or recipients empty). Does **not** claim
+ * exactly-once or guaranteed at-least-once — see TickReminders docblock. Catch-up ≤ 24h after fire_at.
  *
- * **3. Auth at delivery (P3).** Re-check module enablement, list task, assignee still in family + list
- * access (or Notify::accessibleUsers when unassigned), and wantsPush('tasks'). P2 only validates writes
- * (list task, offset range). Disable: hooks self-gate; rule rows kept; re-enable restores config.
+ * **3. Auth at delivery.** Module gates, list task, assignee membership+list access (else no fallback),
+ * or Notify::accessibleUsers; PushAlert::via still honours wantsPush('tasks') for Web Push.
  *
- * Every listener self-gates on isEnabled (see important_todos).
+ * Every HTTP listener self-gates on isEnabled (see important_todos).
  */
 class TaskRemindersServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->commands([TickReminders::class]);
+    }
+
     public function boot(Hooks $hooks): void
     {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            // Expiry 5 minutes: a crashed worker must not hold the minute-job mutex for Laravel's
+            // default 24h and starve reminders; overlaps are still prevented for a healthy run.
+            $schedule->command('task-reminders:tick')->everyMinute()->withoutOverlapping(5);
+        });
+
         Route::middleware(['web', 'auth', 'family', 'module:task_reminders'])
             ->prefix('m/task-reminders')
             ->name('task-reminders.')

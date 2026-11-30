@@ -17,5 +17,8 @@
     "hint_date": ":when · on the due day at :time",
     "send_hour": "Date-only time",
     "send_hour_hint": "When there's no due time, remind at this hour",
-    "invalid_offset": "Pick a reminder between 0 and :max minutes before due (up to 30 days)."
+    "invalid_offset": "Pick a reminder between 0 and :max minutes before due (up to 30 days).",
+    "push_title": "Reminder: :title",
+    "push_body": "Due :when",
+    "push_body_timed": "Due :when at :time"
 }

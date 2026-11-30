@@ -17,5 +17,8 @@
     "hint_date": ":when · på förfallodagen kl. :time",
     "send_hour": "Tid utan förfallotid",
     "send_hour_hint": "Utan förfallotid, påminn den här timmen",
-    "invalid_offset": "Välj en påminnelse mellan 0 och :max minuter innan (upp till 30 dagar)."
+    "invalid_offset": "Välj en påminnelse mellan 0 och :max minuter innan (upp till 30 dagar).",
+    "push_title": "Påminnelse: :title",
+    "push_body": "Förfaller :when",
+    "push_body_timed": "Förfaller :when kl. :time"
 }

@@ -17,5 +17,8 @@
     "hint_date": ":when · op de dag om :time",
     "send_hour": "Tijd zonder deadline-tijd",
     "send_hour_hint": "Zonder deadline-tijd herinneren om dit uur",
-    "invalid_offset": "Kies een herinnering tussen 0 en :max minuten van tevoren (max. 30 dagen)."
+    "invalid_offset": "Kies een herinnering tussen 0 en :max minuten van tevoren (max. 30 dagen).",
+    "push_title": "Herinnering: :title",
+    "push_body": "Deadline :when",
+    "push_body_timed": "Deadline :when om :time"
 }

@@ -17,5 +17,8 @@
     "hint_date": ":when · le jour d’échéance à :time",
     "send_hour": "Heure sans heure d’échéance",
     "send_hour_hint": "Sans heure d’échéance, rappeler à cette heure",
-    "invalid_offset": "Choisissez un rappel entre 0 et :max minutes avant (jusqu’à 30 jours)."
+    "invalid_offset": "Choisissez un rappel entre 0 et :max minutes avant (jusqu’à 30 jours).",
+    "push_title": "Rappel : :title",
+    "push_body": "Échéance :when",
+    "push_body_timed": "Échéance :when à :time"
 }

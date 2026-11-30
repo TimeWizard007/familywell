@@ -21,5 +21,8 @@
     "hint_date": ":when · în ziua scadenței la :time",
     "send_hour": "Ora fără oră de scadență",
     "send_hour_hint": "Fără oră de scadență, amintește la această oră",
-    "invalid_offset": "Alege un memento între 0 și :max de minute înainte (până la 30 de zile)."
+    "invalid_offset": "Alege un memento între 0 și :max de minute înainte (până la 30 de zile).",
+    "push_title": "Memento: :title",
+    "push_body": "Scadență :when",
+    "push_body_timed": "Scadență :when la :time"
 }
