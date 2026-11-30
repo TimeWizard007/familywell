@@ -1,14 +1,20 @@
 name: release
 
-# Self-hosters run release tags (:stable, :vX.Y.Z, :vX.Y); familywell.co keeps deploying :latest from main.
-# Why: :latest is every merge to main (including half-finished preview modules), which is right for prod but
-# too fast for people upgrading their own server. A release is a deliberate "this one is good" from the maintainer.
+# Publish a deliberate fork image to this repository's GHCR package when a
+# version tag is pushed. Does not deploy to DigitalOcean or familywell.co.
 #
-# Cut one with: gh release create v1.2.3 --generate-notes   (tags main's HEAD; the tag push triggers this)
+# Cut one with:
+#   git tag v1.3.0-invite.1
+#   git push origin v1.3.0-invite.1
+# or: gh release create v1.3.0-invite.1 --generate-notes
 #
-# A release PROMOTES the image prod already built for that commit (deploy.yml tags every build with the sha),
-# so self-hosters get byte-for-byte what familywell.co ran. Only if that commit was never built (e.g. a
-# docs-only merge skips deploy) do we build it here, from the same Dockerfile.
+# Tags written:
+#   - always the exact tag (e.g. :v1.3.0-invite.1 or :v1.4.0)
+#   - for fork-style tags vX.Y.Z-<label>.N, also the series tag :vX.Y.Z-<label>
+# Never writes :stable, :latest, or :dev.
+#
+# If a SHA image already exists (from build-image.yml), it is promoted.
+# Otherwise the image is built from this Dockerfile.
 on:
   push:
     tags: ['v*.*.*']
@@ -40,11 +46,24 @@ jobs:
       - name: Release tags
         id: tags
         run: |
-          v="${GITHUB_REF_NAME}"            # v1.2.3
-          minor="${v%.*}"                    # v1.2
-          echo "list=$IMAGE:$v,$IMAGE:$minor,$IMAGE:stable" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          v="${GITHUB_REF_NAME}"
+          case "$v" in
+            stable|latest|dev)
+              echo "Refusing reserved tag name '$v'."
+              exit 1
+              ;;
+          esac
+          tags="$IMAGE:$v"
+          # Fork-style: v1.3.0-invite.1 → also move :v1.3.0-invite
+          if [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9._-]+\.[0-9]+$ ]]; then
+            series="${v%.*}"
+            tags="$tags,$IMAGE:$series"
+          fi
+          echo "list=$tags" >> "$GITHUB_OUTPUT"
+          echo "Publishing: $tags"
 
-      - name: Check for the image prod already built
+      - name: Check for an existing SHA image
         id: existing
         run: |
           if docker buildx imagetools inspect "$IMAGE:${GITHUB_SHA}" >/dev/null 2>&1; then
@@ -53,7 +72,7 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Promote the prod image
+      - name: Promote the existing SHA image
         if: steps.existing.outputs.found == 'true'
         run: |
           args=()
@@ -61,7 +80,7 @@ jobs:
           for t in "${tags[@]}"; do args+=(-t "$t"); done
           docker buildx imagetools create "${args[@]}" "$IMAGE:${GITHUB_SHA}"
 
-      - name: Build (commit was never deployed)
+      - name: Build (SHA image was never published)
         if: steps.existing.outputs.found != 'true'
         uses: docker/build-push-action@v6
         with:

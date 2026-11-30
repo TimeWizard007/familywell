@@ -1,0 +1,94 @@
+# Security and access
+
+Describes the mechanism in the fork at `b4cc97ca` (invitation commit `fe0b9ddc`, plus the later calendar merge). Hosting, a reverse proxy, and where data files live are outside this repository.
+
+## Model
+
+One application, people accounts, and families.
+
+- An account (`users`) signs in to the application.
+- A family (`families`) holds the data. Membership is a pivot row, with the role from the invitation.
+- Roles in `App\Models\Family`: `admin`, `member`, `teen`.
+- A new account does not pick its role. The role is applied only when the invitation is accepted, from `family_invitations.role`.
+
+Sign-in stays native: a Laravel session, an email code, and Google and Apple as OAuth/OIDC. There is no second sign-in mechanism.
+
+## Who can create an account
+
+A new account is created in only two places:
+
+- `AuthenticatedSessionController::verifyCode()`, after a correct email code, through `User::forceCreate`,
+- `SocialLogin::signIn()`, after a successful Google or Apple sign-in, through `new User`.
+
+Both call `FamilyInviteController::openForEmail()` before they write the row. The check runs in the application. Hiding a button is not the control.
+
+`openForEmail()` allows account creation only when:
+
+- the session has an `invite_token` of length 48,
+- a `FamilyInvitation` row exists for that token,
+- `expires_at` is not in the past,
+- the row still exists (an invitation sent to an address is deleted on accept, so a deleted row does nothing),
+- the invitation address matches the proven address case-insensitively, or the invitation has no address (a share link).
+
+An existing account skips this check. The same email code, the same Google account (linked account or verified address), and the same Apple account sign in a person who is already in `users`.
+
+`GET /register` returns a `302` to `/login`. A guest who opens a protected page also lands on `/login` (`bootstrap/app.php`). A guest invitation stores `invite_token` and continues to `/login`, not to a separate registration form.
+
+## Email invitation and share link
+
+| | Invitation to an address | Share link |
+|---|---|---|
+| `email` column | the person's address | `null` |
+| Who can create an account | only that address, case-insensitive | any address, until the link expires |
+| After accept | the row is deleted | the row stays and can accept another person |
+| Role | the role the inviter chose | in the link code: `member` (`FamilyInviteController::link`) |
+| Lifetime | 7 days from send or refresh, column `expires_at` | renewed for 7 days each time the link is shown |
+
+Both types use the same 48-character token (`Str::random(48)` when the row is created) and the same page `GET /invite/{token}`.
+
+Accepting an invitation does not happen at account creation. After the "About you" step the application returns to the invitation page. `POST /invite/{token}` calls `join()`: it attaches the user with the invitation role, sets the active family, and clears `invite_token`. The invitation work did not change that.
+
+A person who created an account from a valid invitation and never accepted it can still create their own family during onboarding. That is existing onboarding behaviour, not a hole in the account-creation gate. Closing that path was not implemented.
+
+## Email code
+
+`POST /auth/code` sends a code to an address that is not in the database yet. The account is refused only after a correct code. Sending the code does not reveal whether the address already has an account.
+
+The code is single-use (`EmailCode::check` deletes it on success). When the invitation is wrong, no account is created, the session stays a guest, and the address in the session (`auth.code_email`) stays so the code form does not disappear. Those digits cannot be used again. A new code has to be requested.
+
+`POST /login/password` signs in an existing account only. It does not create a user. The code describes it as a temporary entrance for store reviewers.
+
+## Google and Apple
+
+`App\Support\Auth\SocialLogin` was not replaced with another protocol.
+
+Order in `signIn()`:
+
+1. An empty `sub` ends the attempt.
+2. An existing `social_accounts` link signs that account in, with no invitation.
+3. An empty or unverified address from the provider ends the attempt and does not create an account.
+4. An existing user with that address is linked and signed in, with no invitation.
+5. Only the absence of a user requires a valid invitation.
+
+Google keeps `state` and PKCE in the session. Apple returns with a cross-site POST, so `state`, `nonce`, `url.intended`, and `invite_token` travel in the encrypted cookie `apple_oauth`. `appleIdentity()` writes the token back into the session before the new-account decision. A callback without a valid state, nonce, or PKCE never reaches user creation. The invitation check does not skip that.
+
+The Apple cookie is encrypted by `EncryptCookies`. An invitation token cannot be written into it without the application key.
+
+An Apple "Hide My Email" address does not match an invitation sent to a different address. A share link, or a code sent to the invited address, still works.
+
+## Other entrances that do not create an account
+
+- `GET /demo` signs in the existing owner of the demo family. It does not insert a `users` row.
+- `POST /oauth/register` registers an MCP client, not a person.
+- User admin routes in `routes/admin.php` are reads.
+- The demo seeder and test factories are not endpoints.
+
+## Network
+
+This file does not describe a hosting network or a reverse proxy. The upstream Compose file in this repository publishes Postgres and Redis on `127.0.0.1` only. That is the self-host recipe, not a statement about any other install.
+
+## Secrets
+
+The repository has no production passwords. Google keys, Apple keys, mail settings, and `APP_KEY` are environment variables or `storage/app.key` on the application's storage. The full list of names is in `docs/configuration.md`. Values from a running install are not copied here.
+
+`.env`, `storage/app.key`, the Apple key, and a GHCR token do not go into git.

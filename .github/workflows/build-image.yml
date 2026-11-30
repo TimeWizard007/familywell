@@ -1,0 +1,72 @@
+name: build-image
+
+# Manual GHCR build for this fork. Does not deploy anywhere.
+# Pushing to main or dev does not run this workflow.
+#
+# Tags written: the commit SHA, and an optional extra tag from the input.
+# Reserved names (stable, latest, dev) are rejected so upstream-style tags
+# are not overwritten by accident.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional extra image tag (in addition to the commit SHA). Leave empty for SHA only.'
+        required: false
+        default: ''
+
+concurrency:
+  group: build-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/familywell
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve tags
+        id: tags
+        run: |
+          set -euo pipefail
+          tags="$IMAGE:${GITHUB_SHA}"
+          extra="${{ inputs.tag }}"
+          if [ -n "$extra" ]; then
+            case "$extra" in
+              stable|latest|dev)
+                echo "Refusing reserved tag '$extra' (upstream-style moving tags)."
+                exit 1
+                ;;
+            esac
+            tags="$tags,$IMAGE:$extra"
+          fi
+          echo "list=$tags" >> "$GITHUB_OUTPUT"
+          echo "Publishing: $tags"
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          pull: true
+          tags: ${{ steps.tags.outputs.list }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Show PHP version
+        run: |
+          docker pull -q "$IMAGE:${GITHUB_SHA}" >/dev/null
+          docker run --rm --entrypoint php "$IMAGE:${GITHUB_SHA}" -v | head -1 | tee -a "$GITHUB_STEP_SUMMARY"
