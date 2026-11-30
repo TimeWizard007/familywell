@@ -4,6 +4,7 @@ namespace App\Support\Auth;
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\FamilyInviteController;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -225,7 +226,8 @@ class SocialLogin
 
     /**
      * Sign the person in: a linked account wins; else an account with this (provider-verified) email is
-     * linked; else a new account is created through the normal registration path.
+     * linked; else a new account is created through the normal registration path, and only when a
+     * valid family invitation in the session is for this address (or is a family share link).
      *
      * @param  array{sub: string, email: ?string, email_verified: bool, name: ?string}  $identity
      */
@@ -265,6 +267,12 @@ class SocialLogin
             Auth::login($user, remember: true);
 
             return AuthenticatedSessionController::signedIn($request);
+        }
+
+        // After the provider checks above. A direct callback never gets here without a matching
+        // state, nonce and PKCE verifier; an invitation does not waive those.
+        if (! FamilyInviteController::openForEmail($request->session()->get('invite_token'), $email)) {
+            throw new SocialLoginException('auth.invite_required');
         }
 
         // One transaction: a user row without its link (e.g. two racing callbacks hitting the unique

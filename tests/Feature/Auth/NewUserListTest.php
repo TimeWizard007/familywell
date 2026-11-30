@@ -8,6 +8,7 @@ it('adds an email-code sign-up to the Resend segment at About you, once, with th
     config(['services.resend.key' => 're_test', 'services.resend.new_users_segment' => 'seg_1']);
     Http::fake(['api.resend.com/*' => Http::response(['id' => 'c_1'])]);
 
+    inviteRegistration('sara@example.com');
     signInWithCode('sara@example.com');
     Http::assertNothingSent(); // no name yet
 
@@ -25,6 +26,7 @@ it('sends nothing without a segment configured (self-hosted)', function () {
     config(['services.resend.key' => 're_test', 'services.resend.new_users_segment' => null]);
     Http::fake();
 
+    inviteRegistration('sara@example.com');
     signInWithCode('sara@example.com');
     $this->post('/onboarding/about', ['name' => 'Sara']);
 

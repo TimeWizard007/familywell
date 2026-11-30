@@ -84,7 +84,7 @@ it('falls back to the referrer and utm, upgrading only a direct first touch', fu
     expect(session('analytics.first_touch'))->toMatchArray(['source' => 'direct', 'medium' => 'none', 'referrer' => null]);
 
     // A real source later upgrades "direct"...
-    get('/register', ['Referer' => 'https://www.google.com/search?q=family'])->assertOk();
+    get('/register', ['Referer' => 'https://www.google.com/search?q=family'])->assertRedirect(route('login'));
     expect(session('analytics.first_touch'))->toMatchArray([
         'source' => 'google', 'medium' => 'organic', 'referrer' => 'https://www.google.com/search?q=family', 'landing_path' => '/register',
     ]);
@@ -105,8 +105,9 @@ it('stores the route template, never a token from the landing URL', function () 
 it('adopts the visitor id and first touch on an email sign-up', function () {
     $events = umamiOn();
     $vid = (string) Str::uuid();
-    get("/register?fw_vid={$vid}&fw_src=familywell.org&fw_med=referral&fw_cmp=launch")->assertOk();
+    get("/register?fw_vid={$vid}&fw_src=familywell.org&fw_med=referral&fw_cmp=launch")->assertRedirect(route('login'));
 
+    inviteRegistration('ana@example.com');
     signInWithCode('ana@example.com');
 
     $user = User::where('email', 'ana@example.com')->sole();
@@ -120,8 +121,9 @@ it('refuses a visitor id another account already has', function () {
     umamiOn();
     $vid = (string) Str::uuid();
     User::factory()->create()->forceFill(['analytics_id' => $vid])->save();
-    get("/register?fw_vid={$vid}&fw_src=familywell.org")->assertOk();
+    get("/register?fw_vid={$vid}&fw_src=familywell.org")->assertRedirect(route('login'));
 
+    inviteRegistration('ana@example.com');
     signInWithCode('ana@example.com');
 
     $user = User::where('email', 'ana@example.com')->sole();
@@ -132,6 +134,7 @@ it('refuses a visitor id another account already has', function () {
 
 it('queues signup_completed for the browser through the redirects, sent once', function () {
     umamiOn();
+    inviteRegistration('ana@example.com');
     signInWithCode('ana@example.com')
         ->assertRedirect(route('onboarding.about'));
 
@@ -142,6 +145,7 @@ it('queues signup_completed for the browser through the redirects, sent once', f
 });
 
 it('queues nothing for the browser without Umami configured', function () {
+    inviteRegistration('ana@example.com');
     signInWithCode('ana@example.com');
 
     expect(session('analytics_events'))->toBeNull();

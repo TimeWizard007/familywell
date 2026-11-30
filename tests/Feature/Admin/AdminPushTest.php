@@ -69,6 +69,7 @@ it('pushes a new account to admin devices only, not to people who are no longer 
     adminDevice();
     adminDevice(User::factory()->create(['is_platform_admin' => false]), 'https://push.example/ex-admin');
 
+    inviteRegistration('ana@example.com');
     signInWithCode('ana@example.com');
 
     // An email sign-up has no name yet (About you asks next), so the push names the address.
@@ -83,7 +84,8 @@ it('says in the new account push where the person came from', function () {
     umamiOn();
     adminDevice();
 
-    get('/register?fw_src=reddit&fw_med=social&fw_cmp=launch')->assertOk();
+    get('/register?fw_src=reddit&fw_med=social&fw_cmp=launch')->assertRedirect(route('login'));
+    inviteRegistration('ana@example.com');
     signInWithCode('ana@example.com');
 
     expect(array_column(adminPushes(), 'body'))->toBe([
@@ -92,6 +94,7 @@ it('says in the new account push where the person came from', function () {
 });
 
 it('sends nothing when no admin has a device', function () {
+    inviteRegistration('ana@example.com');
     signInWithCode('ana@example.com');
 
     // Only the sign-in code went out.

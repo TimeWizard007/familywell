@@ -12,6 +12,7 @@ use Modules\Vehicles\VehicleSetting;
 use function Pest\Laravel\actingAs;
 
 it('sends a freshly signed-up user to About you, with no family', function () {
+    inviteRegistration('ada@example.com');
     signInWithCode('ada@example.com')->assertRedirect(route('onboarding.about'));
 
     expect(User::where('email', 'ada@example.com')->first()->families)->toHaveCount(0);

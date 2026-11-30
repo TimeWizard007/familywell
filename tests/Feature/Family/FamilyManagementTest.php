@@ -85,12 +85,12 @@ it('lets an authenticated user accept an invite and join', function () {
     expect(FamilyInvitation::count())->toBe(0); // consumed
 });
 
-it('sends a guest to register and remembers the invite', function () {
+it('sends a guest to login and remembers the invite', function () {
     [$family, $admin] = managedFamily();
     $invite = $family->invitations()->create(['email' => 'guest@example.com', 'role' => 'member', 'invited_by' => $admin->id]);
 
     $this->get("/invite/{$invite->token}")
-        ->assertRedirect(route('register'))
+        ->assertRedirect(route('login'))
         ->assertSessionHas('invite_token', $invite->token);
 });
 

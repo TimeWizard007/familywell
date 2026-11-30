@@ -1,5 +1,18 @@
 [
     {
+        "version": "1.14",
+        "date": "2026-11-29",
+        "items": [
+            {
+                "module": "app",
+                "title": "An invitation to join",
+                "text": "A new FamilyWell account now starts from an invitation. Open the link a family sent you, then sign in with that email, Google, or Apple. If you already have an account, nothing changes.",
+                "href": "/login"
+            }
+        ],
+        "fixes": []
+    },
+    {
         "version": "1.13",
         "date": "2026-11-12",
         "items": [

@@ -92,7 +92,7 @@ it('hides the buttons and routes when no provider is configured', function () {
     config(['services.google.client_id' => null, 'services.google.client_secret' => null, 'services.apple.client_id' => null]);
 
     get('/login')->assertOk()->assertInertia(fn ($page) => $page->where('socialProviders', []));
-    get('/register')->assertOk()->assertInertia(fn ($page) => $page->where('socialProviders', []));
+    get('/register')->assertRedirect(route('login'));
     get('/auth/google/redirect')->assertNotFound();
     get('/auth/apple/redirect')->assertNotFound();
 });
@@ -103,7 +103,7 @@ it('shows only the providers that are fully configured', function () {
     get('/login')->assertInertia(fn ($page) => $page->where('socialProviders', ['google']));
 
     socialApple();
-    get('/register')->assertInertia(fn ($page) => $page->where('socialProviders', ['google', 'apple']));
+    get('/login')->assertInertia(fn ($page) => $page->where('socialProviders', ['google', 'apple']));
 });
 
 // ---------------------------------------------------------------- Google
@@ -156,6 +156,7 @@ it('turns a provider failure into a login error, never a 500', function () {
 
 it('creates a verified account for a new Google user and sends them to onboarding', function () {
     socialGoogle();
+    inviteRegistration('New.Person@Gmail.com');
     socialGoogleFake(['email' => 'New.Person@Gmail.com', 'name' => 'New Person', 'picture' => 'https://x/y.png']);
     $query = socialGoogleStart();
 
@@ -225,6 +226,37 @@ it('does not link or create anything for an unverified provider email', function
     expect(User::count())->toBe(1)->and(SocialAccount::count())->toBe(0);
 });
 
+it('does not create a Google account without a matching invitation', function () {
+    socialGoogle();
+    inviteRegistration('other@example.com');
+    socialGoogleSignIn('new.person@gmail.com')
+        ->assertRedirect('/login')
+        ->assertSessionHasErrors(['social' => Translations::get('auth.invite_required')]);
+
+    $this->assertGuest();
+    expect(User::where('email', 'new.person@gmail.com')->exists())->toBeFalse()
+        ->and(SocialAccount::count())->toBe(0);
+});
+
+it('creates a Google account from a family share link', function () {
+    socialGoogle();
+    inviteRegistration(null);
+    socialGoogleSignIn('new.person@gmail.com')->assertRedirect(route('onboarding.about'));
+
+    expect(User::where('email', 'new.person@gmail.com')->exists())->toBeTrue();
+});
+
+it('rejects a Google callback with a bad state even when an invitation is waiting', function () {
+    socialGoogle();
+    inviteRegistration('new.person@gmail.com');
+    socialGoogleFake(['email' => 'new.person@gmail.com']);
+    socialGoogleStart();
+
+    get('/auth/google/callback?code=abc&state=nope')->assertRedirect('/login')->assertSessionHasErrors('social');
+    $this->assertGuest();
+    expect(User::where('email', 'new.person@gmail.com')->exists())->toBeFalse();
+});
+
 it('signs a linked account in, even when its email changed, and honours url.intended', function () {
     socialGoogle();
     $user = User::factory()->create(['email' => 'old@example.com']);
@@ -269,6 +301,7 @@ it('redirects to Apple with form_post, state, nonce and a SameSite=None state co
 
 it('accepts Apple\'s cross-site form_post without CSRF, using the state cookie', function () {
     socialApple();
+    inviteRegistration('abc@privaterelay.appleid.com');
     session(['url.intended' => url('/oauth/authorize?client_id=board')]);
     [$query, $cookie] = socialAppleStart();
 
@@ -301,6 +334,23 @@ it('accepts Apple\'s cross-site form_post without CSRF, using the state cookie',
     // The token request authenticated with a freshly signed client-secret JWT.
     Http::assertSent(fn (HttpRequest $r) => $r['code'] === 'apple-code' && $r['client_id'] === 'co.familywell.web'
         && count(explode('.', $r['client_secret'])) === 3 && $r['redirect_uri'] === url('/auth/apple/callback'));
+});
+
+it('does not create an Apple account without an invitation', function () {
+    socialApple();
+    [$query, $cookie] = socialAppleStart();
+    Http::fake(['appleid.apple.com/auth/token' => Http::response(['id_token' => socialIdToken([
+        'iss' => 'https://appleid.apple.com', 'aud' => 'co.familywell.web', 'sub' => 'apple-9', 'nonce' => $query['nonce'],
+        'email' => 'new@example.com', 'email_verified' => 'true',
+    ])])]);
+
+    $this->withCookie(SocialLogin::APPLE_COOKIE, $cookie)->post('/auth/apple/callback', [
+        'code' => 'apple-code',
+        'state' => $query['state'],
+    ])->assertRedirect('/login')->assertSessionHasErrors(['social' => Translations::get('auth.invite_required')]);
+
+    $this->assertGuest();
+    expect(User::where('email', 'new@example.com')->exists())->toBeFalse();
 });
 
 it('rejects an Apple callback without the state cookie or with a wrong nonce', function () {
@@ -402,6 +452,7 @@ it('adopts the familywell.org visitor id and first touch on a Google sign-up', f
     $vid = (string) Str::uuid();
     get("/login?fw_vid={$vid}&fw_src=familywell.org&fw_med=referral")->assertOk();
 
+    inviteRegistration('new.person@gmail.com');
     socialGoogleSignIn('new.person@gmail.com')->assertRedirect(route('onboarding.about'));
 
     $user = User::where('email', 'new.person@gmail.com')->sole();
@@ -415,6 +466,7 @@ it('carries the visitor id through Apple\'s cross-site callback into the new ses
     $events = umamiOn();
     $vid = (string) Str::uuid();
     get("/login?fw_vid={$vid}&fw_src=familywell.org")->assertOk();
+    inviteRegistration('abc@privaterelay.appleid.com');
     [$query, $cookie] = socialAppleStart();
 
     Http::fake(['appleid.apple.com/auth/token' => Http::response(['id_token' => socialIdToken([
