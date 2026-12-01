@@ -2,6 +2,9 @@
 
 namespace Modules\TaskReminders;
 
+use App\Events\TasksChanged;
+use App\Support\Modules\Hooks;
+use App\Support\Realtime;
 use App\Support\Sharing\ShareAccess;
 use App\Support\Tenancy\CurrentFamily;
 use App\Support\Translations;
@@ -11,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Notifications\Notify;
 use Modules\Tasks\Task;
 
 /**
@@ -48,13 +52,29 @@ class ReminderActionController
 
         $action = $data['action'];
         if ($action === 'mark_done') {
+            $listUrl = '/m/tasks/lists/'.$task->task_list_id;
             if ($task->done) {
-                return redirect()->to('/m/tasks/lists/'.$task->task_list_id);
+                return redirect()->to($listUrl);
             }
-            // Reuse the tasks update path semantics without inventing a new mutation API.
-            $task->update(['done' => true]);
 
-            return redirect()->to('/m/tasks/lists/'.$task->task_list_id);
+            // Stale push payloads must not complete a rolled occurrence.
+            $key = ReminderRule::effectiveOccurrenceKey($task);
+            $clientKey = $data['occurrence_key'] ?? null;
+            if ($clientKey !== null && $clientKey !== '' && $key && (string) $clientKey !== $key) {
+                throw ValidationException::withMessages([
+                    'occurrence_key' => Translations::get('task_reminders.snooze_stale_occurrence'),
+                ]);
+            }
+
+            // Match TasksController::updateTask done semantics: stamp, notify, task.saved, realtime.
+            $task->update(['done' => true]);
+            Notify::toAccessOf($task->list, 'tasks', $user->id, 'Task done', "{$user->name} completed: {$task->title}", $listUrl);
+            $hookRequest = Request::create($request->url(), 'POST', ['done' => true]);
+            $hookRequest->setUserResolver(fn () => $user);
+            app(Hooks::class)->fire('task.saved', $task->fresh(), $hookRequest);
+            Realtime::broadcast(new TasksChanged((int) CurrentFamily::id()));
+
+            return redirect()->to($listUrl);
         }
 
         $minutes = $action === 'snooze_15'

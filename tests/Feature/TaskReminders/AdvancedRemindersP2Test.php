@@ -285,6 +285,57 @@ it('suppresses scheduled sends while snoozed and coalesces into one wake at expi
     Carbon::setTestNow();
 });
 
+it('coalesces a scheduled due fire into the snooze wake on the expiry tick', function () {
+    [, $users, $list] = tickFamily();
+    $task = addRemindedTask($users[0], $list, [
+        'title' => 'Due and snooze',
+        'due_date' => '2026-12-10',
+        'due_time' => '17:00',
+        'remind_offset_minutes' => 0,
+        'assigned_to' => $users[0]->id,
+    ]);
+    $key = ReminderRule::effectiveOccurrenceKey($task);
+    // Snooze ends exactly at due — without blockingFor the due series would also buzz.
+    ReminderSnooze::setFor($task, $users[0], $key, 15, CarbonImmutable::parse('2026-12-10 16:45:00', 'UTC'));
+
+    Carbon::setTestNow('2026-12-10 17:00:00');
+    Notification::fake();
+    test()->artisan('task-reminders:tick')->assertSuccessful();
+    expect(Notification::sent($users[0], PushAlert::class))->toHaveCount(1)
+        ->and(ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('series', 'snooze')->value('status'))
+        ->toBe('sent')
+        ->and(ReminderRecipientState::withoutGlobalScopes()
+            ->where('user_id', $users[0]->id)
+            ->where('status', 'suppressed')
+            ->exists())->toBeTrue()
+        ->and(ReminderSnooze::withoutGlobalScopes()->where('task_id', $task->id)->exists())->toBeFalse();
+
+    Carbon::setTestNow();
+});
+
+it('drops a stale snooze outside the catch-up window without inventing skipped wakes', function () {
+    [, $users, $list] = tickFamily();
+    $task = addRemindedTask($users[0], $list, [
+        'title' => 'Stale snooze',
+        'due_date' => '2026-12-10',
+        'due_time' => '17:00',
+        'remind_offset_minutes' => 15,
+        'assigned_to' => $users[0]->id,
+    ]);
+    $key = ReminderRule::effectiveOccurrenceKey($task);
+    ReminderSnooze::setFor($task, $users[0], $key, 15, CarbonImmutable::parse('2026-12-08 12:00:00', 'UTC'));
+
+    Carbon::setTestNow('2026-12-10 16:50:00');
+    Notification::fake();
+    test()->artisan('task-reminders:tick')->assertSuccessful();
+    test()->artisan('task-reminders:tick')->assertSuccessful();
+    expect(ReminderSnooze::withoutGlobalScopes()->where('task_id', $task->id)->exists())->toBeFalse()
+        ->and(ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('series', 'snooze')->count())
+        ->toBe(0);
+
+    Carbon::setTestNow();
+});
+
 it('snoozes only the acting user when multiple recipients exist', function () {
     [, $users, $list] = tickFamily();
     Carbon::setTestNow('2026-12-10 16:31:00');

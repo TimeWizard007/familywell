@@ -74,16 +74,31 @@ class ReminderSnooze extends Model
         return $this->until_at !== null && $this->until_at->greaterThan($now);
     }
 
-    /** Active snooze for this user + occurrence, if any. */
-    public static function activeFor(int $taskId, int $userId, string $occurrenceKey): ?self
+    /** Snooze row for this user + occurrence, whether or not until_at is still in the future. */
+    public static function forOccurrence(int $taskId, int $userId, string $occurrenceKey): ?self
     {
-        $row = self::withoutGlobalScopes()
+        return self::withoutGlobalScopes()
             ->where('task_id', $taskId)
             ->where('user_id', $userId)
             ->where('occurrence_key', $occurrenceKey)
             ->first();
+    }
+
+    /** Active snooze for this user + occurrence, if any (until_at still in the future). */
+    public static function activeFor(int $taskId, int $userId, string $occurrenceKey): ?self
+    {
+        $row = self::forOccurrence($taskId, $userId, $occurrenceKey);
 
         return $row && $row->isActive() ? $row : null;
+    }
+
+    /**
+     * Suppress scheduled series until the snooze row is cleared (after a successful wake send).
+     * Uses the row itself — not isActive — so expiry-tick scheduled fires coalesce into the wake.
+     */
+    public static function blockingFor(int $taskId, int $userId, string $occurrenceKey): ?self
+    {
+        return self::forOccurrence($taskId, $userId, $occurrenceKey);
     }
 
     /**

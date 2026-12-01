@@ -137,6 +137,10 @@ class TickReminders extends Command
         [$eligible, $catchUpSkip] = DeliveryPlanner::partitionCatchUp($deliveries, $nowUtc);
         foreach ($catchUpSkip as $d) {
             $this->markDelivery($d, ReminderDelivery::STATUS_SKIPPED);
+            // Out-of-window snooze wakes must not leave a blocking snooze row forever.
+            if ($d->series === ReminderDelivery::SERIES_SNOOZE && $d->user_id) {
+                ReminderSnooze::clearFor((int) $task->id, (int) $d->user_id, $occurrenceKey, cancelWake: false);
+            }
         }
         if ($eligible->isEmpty()) {
             return 'skip';
@@ -221,10 +225,11 @@ class TickReminders extends Command
                 continue;
             }
 
-            // Suppress scheduled series while this user has an active snooze on the occurrence.
+            // Suppress scheduled series while a snooze row exists for this user + occurrence.
+            // Keep suppressing after until_at so the expiry tick coalesces into the wake only
+            // (the row is cleared after a successful snooze-wake send).
             if ($delivery->series !== ReminderDelivery::SERIES_SNOOZE) {
-                $snooze = ReminderSnooze::activeFor((int) $task->id, (int) $user->id, $occurrenceKey);
-                if ($snooze) {
+                if (ReminderSnooze::blockingFor((int) $task->id, (int) $user->id, $occurrenceKey)) {
                     $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_SUPPRESSED);
                     continue;
                 }

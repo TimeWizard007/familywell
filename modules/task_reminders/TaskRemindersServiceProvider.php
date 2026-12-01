@@ -81,7 +81,8 @@ class TaskRemindersServiceProvider extends ServiceProvider
             $payload['remind_overdue_max'] = $rule?->overdue_max ?? 0;
 
             $user = auth()->user();
-            if ($user) {
+            // Skip the snooze payload work when this task has no reminder rule.
+            if ($user && $rule) {
                 $payload['reminder_snooze'] = ReminderSnooze::payloadFor($task, $user);
             }
 

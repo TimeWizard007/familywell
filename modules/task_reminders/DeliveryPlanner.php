@@ -158,6 +158,14 @@ final class DeliveryPlanner
             $userId = (int) $snooze->user_id;
             $fireAt = CarbonImmutable::parse($snooze->until_at)->utc();
 
+            // Missed the catch-up window entirely (outage / module off / failed push past 24h):
+            // drop the snooze — do not invent a new skipped wake every minute (seq runaway).
+            if (! ReminderRule::isDue($fireAt, $nowUtc)) {
+                ReminderSnooze::clearFor((int) $task->id, $userId, $occurrenceKey);
+
+                continue;
+            }
+
             // Reuse a pending wake for this user; if the last wake already finished, allocate a new seq
             // (never revive sent — preserves migration safety for shared slots and prior snooze wakes).
             $pending = ReminderDelivery::withoutGlobalScopes()
