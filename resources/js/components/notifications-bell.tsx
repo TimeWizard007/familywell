@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { useT } from '@/lib/i18n';
-import { markAllRead, markRead, notificationIcon, relativeTime, type Notification } from '@/lib/notifications';
+import { markAllRead, markRead, notificationIcon, relativeTime, reminderConfirmUrl, type Notification } from '@/lib/notifications';
 
 type Shared = { unread: number; items: Notification[] };
 
@@ -121,6 +121,38 @@ export function NotificationsBell() {
                                         <div className="min-w-0 flex-1">
                                             <div className="text-primary truncate text-sm font-medium">{n.title}</div>
                                             {n.body && <div className="text-muted-foreground truncate text-xs">{n.body}</div>}
+                                            {n.kind === 'task_reminder' && n.taskId ? (
+                                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        className="border-border text-primary min-h-8 rounded-full border px-2.5 text-[11px] font-semibold"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            const url = reminderConfirmUrl(n, 'snooze_15');
+                                                            if (url) {
+                                                                setOpen(false);
+                                                                router.visit(url);
+                                                            }
+                                                        }}
+                                                    >
+                                                        {t('task_reminders.snooze_in', { minutes: 15 })}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="border-border text-primary min-h-8 rounded-full border px-2.5 text-[11px] font-semibold"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            const url = reminderConfirmUrl(n, 'mark_done');
+                                                            if (url) {
+                                                                setOpen(false);
+                                                                router.visit(url);
+                                                            }
+                                                        }}
+                                                    >
+                                                        {t('task_reminders.push_action_done')}
+                                                    </button>
+                                                </div>
+                                            ) : null}
                                         </div>
                                         <div className="flex shrink-0 flex-col items-end gap-1">
                                             <span className="text-muted-foreground text-[11px]">{relativeTime(n.at)}</span>

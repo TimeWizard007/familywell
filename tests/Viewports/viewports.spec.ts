@@ -30,6 +30,8 @@ const PAGES: [string, string][] = [
     ['spending', '/m/spending'],
     ['spending-settings', '/m/spending/settings'],
     ['tasks', '/m/tasks'],
+    // FW-003 P4: Web Push / notification action confirm surface (GET never mutates).
+    ['task-reminder-action', '/m/task-reminders/action?a=snooze_15&task=0'],
     ['vehicles', '/m/vehicles'],
     ['vehicles-new', '/m/vehicles/new'],
     ['vehicles-providers', '/m/vehicles/providers'],

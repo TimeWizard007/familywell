@@ -231,7 +231,27 @@ class TickReminders extends Command
             }
 
             [$title, $body] = $this->copy($task, $due, (string) ($user->locale ?? 'en'), $delivery);
-            if (! Notify::tryPush([$user], 'tasks', null, $title, $body, $url)) {
+            $locale = (string) ($user->locale ?? 'en');
+            $data = [
+                'kind' => 'task_reminder',
+                'taskId' => (int) $task->id,
+                'listId' => (int) $task->task_list_id,
+                'occurrenceKey' => $occurrenceKey,
+                // Confirm URL for SW actions — GET never mutates; the page requires an explicit POST.
+                'confirmSnooze' => '/m/task-reminders/action?a=snooze_15&task='.$task->id.'&occ='.rawurlencode($occurrenceKey),
+                'confirmDone' => '/m/task-reminders/action?a=mark_done&task='.$task->id.'&occ='.rawurlencode($occurrenceKey),
+            ];
+            $actions = [
+                [
+                    'action' => 'snooze_15',
+                    'title' => strtr(Translations::get('task_reminders.push_action_snooze', $locale), [':minutes' => '15']),
+                ],
+                [
+                    'action' => 'mark_done',
+                    'title' => Translations::get('task_reminders.push_action_done', $locale),
+                ],
+            ];
+            if (! Notify::tryPush([$user], 'tasks', null, $title, $body, $url, $data, $actions)) {
                 $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_PENDING);
                 $pendingLeft = true;
 

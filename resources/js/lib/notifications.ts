@@ -10,7 +10,18 @@ export type Notification = {
     categoryLabel: string | null;
     read: boolean;
     at: string;
+    /** FW-003 P4 reminder metadata (optional on older rows). */
+    kind?: string | null;
+    taskId?: number | null;
+    occurrenceKey?: string | null;
+    actions?: { action: string; title: string }[];
 };
+
+export function reminderConfirmUrl(n: Notification, action: 'snooze_15' | 'mark_done'): string | null {
+    if (n.kind !== 'task_reminder' || !n.taskId) return null;
+    const occ = n.occurrenceKey ? `&occ=${encodeURIComponent(n.occurrenceKey)}` : '';
+    return `/m/task-reminders/action?a=${action}&task=${n.taskId}${occ}`;
+}
 
 // Category -> icon for the feed rows. Falls back to a bell for anything unknown.
 const ICONS: Record<string, LucideIcon> = {

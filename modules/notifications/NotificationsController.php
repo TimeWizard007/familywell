@@ -27,6 +27,11 @@ class NotificationsController extends Controller
             'categoryLabel' => $d['categoryLabel'] ?? null,
             'read' => $n->read_at !== null,
             'at' => $n->created_at->toIso8601String(),
+            // FW-003 P4: optional reminder action metadata (absent on older rows).
+            'kind' => $d['kind'] ?? null,
+            'taskId' => $d['taskId'] ?? null,
+            'occurrenceKey' => $d['occurrenceKey'] ?? null,
+            'actions' => is_array($d['actions'] ?? null) ? $d['actions'] : [],
         ];
     }
 

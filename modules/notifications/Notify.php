@@ -53,9 +53,19 @@ class Notify
      * (in-app database channel usually runs first; a later channel failure still yields false).
      *
      * @param  iterable<User>  $users
+     * @param  array<string, mixed>  $data
+     * @param  list<array{action: string, title: string}>  $actions
      */
-    public static function tryPush(iterable $users, string $category, ?int $exceptUserId, string $title, string $body, string $url): bool
-    {
+    public static function tryPush(
+        iterable $users,
+        string $category,
+        ?int $exceptUserId,
+        string $title,
+        string $body,
+        string $url,
+        array $data = [],
+        array $actions = [],
+    ): bool {
         $recipients = collect($users)
             ->filter(fn (User $u) => (int) $u->id !== (int) $exceptUserId)
             ->unique('id')
@@ -65,7 +75,7 @@ class Notify
             return true;
         }
         try {
-            Notification::send($recipients, new PushAlert($title, $body, $url, $category));
+            Notification::send($recipients, new PushAlert($title, $body, $url, $category, '/icons/icon-192.png', $data, $actions));
 
             return true;
         } catch (\Throwable $e) {
