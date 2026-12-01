@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { expectCleanLayout } from './layout-check';
 
 // Every page of the app. Adding a page? Add it here too, or it isn't covered.
@@ -181,3 +181,68 @@ test('settings-modules', async ({ page }) => {
         expect(res?.status(), href).toBe(200);
     }
 });
+
+// FW-003 P5.1: authenticated confirm page (ok=true) at mobile + desktop — not the task=0 smoke URL.
+test('task-reminder-action-authenticated', async ({ page }, info) => {
+    const listHref = await nthTaskListHref(page, 0);
+    const listId = listHref.match(/\/lists\/(\d+)/)?.[1];
+    expect(listId).toBeTruthy();
+
+    await page.goto(listHref);
+    await page.waitForLoadState('networkidle');
+
+    const title = `FW003 confirm ${info.project.name} ${Date.now()}`;
+    const dueDate = '2030-06-15';
+    const dueTime = '15:00';
+    const xsrf = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value;
+    expect(xsrf, 'XSRF-TOKEN cookie').toBeTruthy();
+
+    const create = await page.request.post(`/m/tasks/lists/${listId}/tasks`, {
+        form: {
+            title,
+            due_date: dueDate,
+            due_time: dueTime,
+            remind_offset_minutes: '15',
+        },
+        headers: {
+            'X-XSRF-TOKEN': decodeURIComponent(xsrf!),
+            Accept: 'text/html, application/xhtml+xml',
+        },
+        maxRedirects: 5,
+    });
+    expect(create.ok(), `create task status ${create.status()}`).toBeTruthy();
+
+    await page.goto(listHref);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('button', { name: title })).toBeVisible();
+
+    const task = await inertiaTaskByTitle(page, title);
+    expect(task?.id, 'created task id').toBeTruthy();
+    expect(task?.remind_offset_minutes).toBe(15);
+
+    const occ = typeof task.remind_occurrence_key === 'string' && task.remind_occurrence_key
+        ? task.remind_occurrence_key
+        : `${dueDate}T${dueTime}`;
+    await page.goto(`/m/task-reminders/action?a=snooze_15&task=${task.id}&occ=${encodeURIComponent(occ)}`);
+    await expect(page.getByTestId('remind-action-confirm')).toBeVisible();
+    await expect(page.getByText(title)).toBeVisible();
+    await expectCleanLayout(page, () => shoot(page, 'task-reminder-action-authenticated', info.project.name));
+});
+
+async function nthTaskListHref(page: Page, n: number) {
+    await page.goto('/m/tasks');
+    await page.waitForLoadState('networkidle');
+    const hrefs = await page.locator('a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
+    const href = [...new Set(hrefs.filter((h) => /\/m\/tasks\/lists\/\d+$/.test(new URL(h).pathname)))][n];
+    expect(href, `task list link #${n}`).toBeTruthy();
+    return href!;
+}
+
+async function inertiaTaskByTitle(page: Page, title: string) {
+    const raw = await page.locator('#app').getAttribute('data-page');
+    expect(raw, 'Inertia data-page').toBeTruthy();
+    const parsed = JSON.parse(raw!) as { props?: { tasks?: Array<Record<string, unknown>> } };
+    return (parsed.props?.tasks ?? []).find((t) => t.title === title) as
+        | { id: number; remind_offset_minutes?: number; remind_occurrence_key?: string }
+        | undefined;
+}

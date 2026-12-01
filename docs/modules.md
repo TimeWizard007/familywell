@@ -87,6 +87,8 @@ Optional companion to Tasks. Families with Tasks already on get the module enabl
 
 Simple path: one offset preset (or custom minutes). Advanced options (same editor, collapsible): pre-due repeats, optional exact-due ping, optional overdue nudges. A delivery ledger tracks each fire identity so already-sent reminders are not re-sent after config edits or upgrades. Personal **snooze** (5/10/15/30/60 minutes, default 15) never changes the task due date/time; while snoozed, scheduled reminders are suppressed for that person only and coalesce into one wake when the snooze ends. Web Push notification actions (where the browser supports them) open an authenticated confirm page — the service worker does **not** mutate state by itself.
 
+**Ledger growth / retention:** rows are created lazily per planned fire identity (and per-user snooze wakes). Indexes cover `(status, fire_at)` and `(task_id, occurrence_key)`. There is **no automated prune/retention job** in this release — completed/cancelled/sent history accumulates. Operators should monitor table growth after upgrade; automated pruning remains deferred.
+
 ## Frontend
 
 A module may ship a prebuilt frontend bundle (referenced by `frontend` in the manifest) that the core loads when the module is enabled. Backend-only modules set `frontend` to `""`. The core frontend (shared UI, layouts, design system) lives in `resources/js`; follow its existing components and the design tokens in [docs/design/tokens.md](design/tokens.md) so new module UI stays consistent.
