@@ -6,16 +6,17 @@ use App\Support\Tenancy\BelongsToFamily;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Modules\Tasks\Task;
 
 /**
- * One optional reminder per list task. Hang off the task primitive by FK (cascade on delete);
- * the tasks module knows nothing about it. Scheduler / delivery are P3 — this row is the config
- * + durable occurrence ledger (`reminded_for` / `last_sent_at`).
+ * One reminder configuration per list task. Hang off the task primitive by FK (cascade on delete).
  *
- * Decisions (recurring / dedup / auth / DST / delivery): see TaskRemindersServiceProvider
- * and private familywell-ops FW-002 notes (P2–P4).
+ * FW-002: offset_minutes + reminded_for / last_sent_at (mirrored after P2 sends for observability).
+ * FW-003: repeat / notify_at_due / overdue config; delivery ledger is ReminderDelivery (+ recipient states).
+ *
+ * Decisions: familywell-ops FW-002 notes + FW-003-DESIGN.md §17.
  */
 class ReminderRule extends Model
 {
@@ -23,10 +24,32 @@ class ReminderRule extends Model
 
     protected $table = 'task_reminders_rules';
 
-    protected $fillable = ['task_id', 'offset_minutes', 'reminded_for', 'last_sent_at', 'family_id'];
+    protected $fillable = [
+        'task_id',
+        'offset_minutes',
+        'repeat_every_minutes',
+        'repeat_max',
+        'notify_at_due',
+        'overdue_every_minutes',
+        'overdue_max',
+        'reminded_for',
+        'last_sent_at',
+        'family_id',
+    ];
+
+    protected $attributes = [
+        'repeat_max' => 1,
+        'notify_at_due' => false,
+        'overdue_max' => 0,
+    ];
 
     protected $casts = [
         'offset_minutes' => 'integer',
+        'repeat_every_minutes' => 'integer',
+        'repeat_max' => 'integer',
+        'notify_at_due' => 'boolean',
+        'overdue_every_minutes' => 'integer',
+        'overdue_max' => 'integer',
         'last_sent_at' => 'datetime',
     ];
 
@@ -36,12 +59,23 @@ class ReminderRule extends Model
     /** 30 days in minutes. */
     public const MAX_OFFSET = 43200;
 
+    /** Cap on pre-due or overdue repeat counts (inclusive of the first). */
+    public const MAX_REPEAT_COUNT = 20;
+
+    /** Max minutes between repeats (7 days). */
+    public const MAX_REPEAT_EVERY = 10080;
+
     /** P3 catch-up: deliver at most this many hours after fire_at. */
     public const CATCH_UP_HOURS = 24;
 
     public function task(): BelongsTo
     {
         return $this->belongsTo(Task::class, 'task_id');
+    }
+
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(ReminderDelivery::class, 'rule_id');
     }
 
     public static function validOffset(mixed $minutes): bool
@@ -52,6 +86,61 @@ class ReminderRule extends Model
         $n = (int) $minutes;
 
         return $n >= 0 && $n <= self::MAX_OFFSET;
+    }
+
+    public static function validRepeatEvery(mixed $minutes): bool
+    {
+        if ($minutes === null || $minutes === '') {
+            return true;
+        }
+        if (is_bool($minutes) || ! is_numeric($minutes) || (is_string($minutes) && ! preg_match('/^\d+$/', $minutes))) {
+            return false;
+        }
+        $n = (int) $minutes;
+
+        return $n >= 1 && $n <= self::MAX_REPEAT_EVERY;
+    }
+
+    public static function validRepeatMax(mixed $max): bool
+    {
+        if (is_bool($max) || ! is_numeric($max) || (is_string($max) && ! preg_match('/^\d+$/', $max))) {
+            return false;
+        }
+        $n = (int) $max;
+
+        return $n >= 1 && $n <= self::MAX_REPEAT_COUNT;
+    }
+
+    public static function validOverdueMax(mixed $max): bool
+    {
+        if (is_bool($max) || ! is_numeric($max) || (is_string($max) && ! preg_match('/^\d+$/', $max))) {
+            return false;
+        }
+        $n = (int) $max;
+
+        return $n >= 0 && $n <= self::MAX_REPEAT_COUNT;
+    }
+
+    /**
+     * Safe defaults when creating/updating from a single offset (FW-002 UI path).
+     * offset 0 → notify_at_due only (no duplicate pre+due). Repeats/overdue off.
+     *
+     * @return array{offset_minutes: int, repeat_every_minutes: null, repeat_max: int, notify_at_due: bool, overdue_every_minutes: null, overdue_max: int, reminded_for: null, last_sent_at: null}
+     */
+    public static function defaultsFromOffset(int $offsetMinutes): array
+    {
+        $atDue = $offsetMinutes === 0;
+
+        return [
+            'offset_minutes' => $offsetMinutes,
+            'repeat_every_minutes' => null,
+            'repeat_max' => 1,
+            'notify_at_due' => $atDue,
+            'overdue_every_minutes' => null,
+            'overdue_max' => 0,
+            'reminded_for' => null,
+            'last_sent_at' => null,
+        ];
     }
 
     /**

@@ -8,10 +8,13 @@ use NotificationChannels\WebPush\WebPushMessage;
 
 // One generic notification reused for every trigger. It always writes to the in-app log (the
 // `database` channel), and additionally sends a Web Push unless the recipient muted this category.
-// `url` is where tapping opens the app; `category` becomes the SW notification tag so same-category
-// pushes stack into one running-count notification instead of piling up.
+// Optional $data / $actions are progressive enhancement for reminder confirm flows (FW-003 P4).
 class PushAlert extends Notification
 {
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<array{action: string, title: string}>  $actions
+     */
     public function __construct(
         public string $title,
         public string $body,
@@ -19,6 +22,8 @@ class PushAlert extends Notification
         public ?string $category = null,
         // The picture next to the text (Android, desktop). iOS always shows the app icon instead.
         public string $icon = '/icons/icon-192.png',
+        public array $data = [],
+        public array $actions = [],
     ) {}
 
     /**
@@ -44,11 +49,17 @@ class PushAlert extends Notification
             ->body($this->body)
             ->icon($this->icon)
             ->badge('/icons/icon-192.png')
-            ->data([
+            ->data(array_merge([
                 'url' => $this->url,
                 'category' => $this->category,
                 'categoryLabel' => $this->category ? NotificationCategories::label($this->category) : null,
-            ]);
+            ], $this->data));
+
+        foreach ($this->actions as $action) {
+            if (! empty($action['action']) && ! empty($action['title'])) {
+                $message->action((string) $action['title'], (string) $action['action']);
+            }
+        }
 
         // Unique tag per notification so every action shows as its OWN OS notification with its own
         // title/body, instead of same-category ones collapsing into a "N new updates" summary. The id
@@ -63,12 +74,13 @@ class PushAlert extends Notification
     /** The in-app log row payload. @return array<string, mixed> */
     public function toArray(object $notifiable): array
     {
-        return [
+        return array_merge([
             'title' => $this->title,
             'body' => $this->body,
             'url' => $this->url,
             'category' => $this->category,
             'categoryLabel' => $this->category ? NotificationCategories::label($this->category) : null,
-        ];
+            'actions' => $this->actions,
+        ], $this->data);
     }
 }
