@@ -107,14 +107,10 @@ class TaskRemindersServiceProvider extends ServiceProvider
                     $task->saveQuietly();
                 }
 
+                // FW-003 defaults: single reminder; offset 0 → notify_at_due (no duplicate pre+due).
                 ReminderRule::updateOrCreate(
                     ['task_id' => $task->id],
-                    [
-                        'offset_minutes' => (int) $raw,
-                        // New offset = new intent for the current occurrence.
-                        'reminded_for' => null,
-                        'last_sent_at' => null,
-                    ],
+                    ReminderRule::defaultsFromOffset((int) $raw),
                 );
 
                 return;
