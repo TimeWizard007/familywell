@@ -17,19 +17,23 @@ use Modules\Tasks\Task;
 
 /**
  * Optional per-task reminder before due, entirely through the `task` primitive's hooks (no tasks-module
- * edits): serialize / saved / mcp.schema, plus P3 `task-reminders:tick` (Notify + ledger stamp).
+ * edits): serialize / saved / mcp.schema, plus `task-reminders:tick` (Notify + ledger stamp) and
+ * authenticated snooze endpoints (FW-003 P3).
  *
  * ## Architecture
  *
  * **1. Recurring.** ReminderRule::effectiveDue() only — open → due_date; done+recurring → next_occurrence
  * + due_time. No second recurrence engine.
  *
- * **2. Delivery (P3).** Minute schedule, withoutOverlapping. Send-then-stamp via Notify::tryPush: stamp
- * reminded_for only when every locale group send returns true (or recipients empty). Does **not** claim
- * exactly-once or guaranteed at-least-once — see TickReminders docblock. Catch-up ≤ 24h after fire_at.
+ * **2. Delivery (FW-003 P2).** Minute schedule, withoutOverlapping. Materialise ledger slots, then
+ * send-then-stamp per recipient via Notify::tryPush. Mirrors reminded_for for observability. Does **not**
+ * claim exactly-once — see TickReminders docblock. Latest-only catch-up ≤ 24h per series.
  *
  * **3. Auth at delivery.** Module gates, list task, assignee membership+list access (else no fallback),
- * or Notify::accessibleUsers; PushAlert::via still honours wantsPush('tasks') for Web Push.
+ * or Notify::accessibleUsers; snooze wakes re-check canView. PushAlert::via still honours wantsPush('tasks').
+ *
+ * **4. Snooze (FW-003 P3/P4).** Per-user, session+CSRF endpoints + UI; suppress+coalesce; never mutates due.
+ * **5. Confirm actions (FW-003 P4).** GET confirm page + POST perform — Web Push actions open the page only.
  *
  * Every HTTP listener self-gates on isEnabled (see important_todos).
  */
@@ -53,14 +57,34 @@ class TaskRemindersServiceProvider extends ServiceProvider
             ->name('task-reminders.')
             ->group(function () {
                 Route::patch('/settings', [ReminderSettingsController::class, 'update'])->name('settings');
+                Route::post('/tasks/{task}/snooze', [ReminderSnoozeController::class, 'store'])
+                    ->whereNumber('task')
+                    ->name('snooze.store');
+                Route::delete('/tasks/{task}/snooze', [ReminderSnoozeController::class, 'destroy'])
+                    ->whereNumber('task')
+                    ->name('snooze.destroy');
+                Route::get('/action', [ReminderActionController::class, 'show'])->name('action.show');
+                Route::post('/action', [ReminderActionController::class, 'perform'])->name('action.perform');
             });
 
         $hooks->listen('task.serialize', function (array $payload, Task $task) {
             if (! $this->enabledHere()) {
                 return $payload;
             }
-            $payload['remind_offset_minutes'] = ReminderRule::where('task_id', $task->id)->value('offset_minutes');
+            $rule = ReminderRule::where('task_id', $task->id)->first();
+            $payload['remind_offset_minutes'] = $rule?->offset_minutes;
             $payload['remind_send_hour'] = $this->sendHour();
+            $payload['remind_repeat_every_minutes'] = $rule?->repeat_every_minutes;
+            $payload['remind_repeat_max'] = $rule?->repeat_max ?? 1;
+            $payload['remind_notify_at_due'] = (bool) ($rule?->notify_at_due ?? false);
+            $payload['remind_overdue_every_minutes'] = $rule?->overdue_every_minutes;
+            $payload['remind_overdue_max'] = $rule?->overdue_max ?? 0;
+
+            $user = auth()->user();
+            // Skip the snooze payload work when this task has no reminder rule.
+            if ($user && $rule) {
+                $payload['reminder_snooze'] = ReminderSnooze::payloadFor($task, $user);
+            }
 
             return $payload;
         });
@@ -83,6 +107,7 @@ class TaskRemindersServiceProvider extends ServiceProvider
             // List tasks only (project / event listless tasks are out of scope).
             if (! $task->task_list_id) {
                 ReminderRule::where('task_id', $task->id)->delete();
+                ReminderSnooze::clearAllForTask((int) $task->id);
 
                 return;
             }
@@ -91,6 +116,7 @@ class TaskRemindersServiceProvider extends ServiceProvider
                 $raw = $request->input('remind_offset_minutes');
                 if ($raw === null || $raw === '' || $raw === false) {
                     ReminderRule::where('task_id', $task->id)->delete();
+                    ReminderSnooze::clearAllForTask((int) $task->id);
 
                     return;
                 }
@@ -107,27 +133,29 @@ class TaskRemindersServiceProvider extends ServiceProvider
                     $task->saveQuietly();
                 }
 
-                ReminderRule::updateOrCreate(
-                    ['task_id' => $task->id],
-                    [
-                        'offset_minutes' => (int) $raw,
-                        // New offset = new intent for the current occurrence.
-                        'reminded_for' => null,
-                        'last_sent_at' => null,
-                    ],
-                );
+                $attrs = ReminderRule::defaultsFromOffset((int) $raw);
+                $advanced = $request->boolean('remind_advanced');
+                if ($advanced || $request->exists('remind_notify_at_due') || $request->exists('remind_repeat_every_minutes') || $request->exists('remind_overdue_every_minutes')) {
+                    $attrs = array_merge($attrs, $this->validatedAdvanced($request, (int) $raw));
+                }
+
+                $rule = ReminderRule::updateOrCreate(['task_id' => $task->id], $attrs);
+                DeliveryPlanner::cancelPendingForRule((int) $rule->id);
 
                 return;
             }
 
             $rule = ReminderRule::where('task_id', $task->id)->first();
             if (! $rule) {
+                ReminderSnooze::clearAllForTask((int) $task->id);
+
                 return;
             }
 
             // No due left and we are not setting a new reminder → drop the rule.
             if (! $task->due_date) {
                 $rule->delete();
+                ReminderSnooze::clearAllForTask((int) $task->id);
 
                 return;
             }
@@ -140,7 +168,83 @@ class TaskRemindersServiceProvider extends ServiceProvider
             if ($reopened || ($rule->reminded_for && $key && $rule->reminded_for !== $key)) {
                 $rule->forceFill(['reminded_for' => null, 'last_sent_at' => null])->save();
             }
+
+            // Completed non-recurring (no effective key) or due moved → drop stale snoozes.
+            ReminderSnooze::clearStaleForTask((int) $task->id, $key);
         });
+    }
+
+    /**
+     * @return array{
+     *   repeat_every_minutes: ?int,
+     *   repeat_max: int,
+     *   notify_at_due: bool,
+     *   overdue_every_minutes: ?int,
+     *   overdue_max: int
+     * }
+     */
+    private function validatedAdvanced(Request $request, int $offsetMinutes): array
+    {
+        $repeatEvery = $request->input('remind_repeat_every_minutes');
+        if ($repeatEvery === '' || $repeatEvery === false) {
+            $repeatEvery = null;
+        }
+        if (! ReminderRule::validRepeatEvery($repeatEvery)) {
+            throw ValidationException::withMessages([
+                'remind_repeat_every_minutes' => Translations::get('task_reminders.invalid_repeat_every'),
+            ]);
+        }
+
+        $repeatMax = $request->input('remind_repeat_max', 1);
+        if (! ReminderRule::validRepeatMax($repeatMax)) {
+            throw ValidationException::withMessages([
+                'remind_repeat_max' => Translations::get('task_reminders.invalid_repeat_max'),
+            ]);
+        }
+
+        $overdueEvery = $request->input('remind_overdue_every_minutes');
+        if ($overdueEvery === '' || $overdueEvery === false) {
+            $overdueEvery = null;
+        }
+        if (! ReminderRule::validRepeatEvery($overdueEvery)) {
+            throw ValidationException::withMessages([
+                'remind_overdue_every_minutes' => Translations::get('task_reminders.invalid_overdue_every'),
+            ]);
+        }
+
+        $overdueMax = $request->input('remind_overdue_max', 0);
+        if (! ReminderRule::validOverdueMax($overdueMax)) {
+            throw ValidationException::withMessages([
+                'remind_overdue_max' => Translations::get('task_reminders.invalid_overdue_max'),
+            ]);
+        }
+
+        $notifyAtDue = $request->exists('remind_notify_at_due')
+            ? $request->boolean('remind_notify_at_due')
+            : ($offsetMinutes === 0);
+
+        // Offset 0 has no pre series — force notify-at-due and clear pre repeats.
+        if ($offsetMinutes === 0) {
+            $notifyAtDue = true;
+            $repeatEvery = null;
+            $repeatMax = 1;
+        }
+
+        if ($repeatEvery === null) {
+            $repeatMax = 1;
+        }
+        if ($overdueEvery === null || (int) $overdueMax === 0) {
+            $overdueEvery = null;
+            $overdueMax = 0;
+        }
+
+        return [
+            'repeat_every_minutes' => $repeatEvery === null ? null : (int) $repeatEvery,
+            'repeat_max' => (int) $repeatMax,
+            'notify_at_due' => $notifyAtDue,
+            'overdue_every_minutes' => $overdueEvery === null ? null : (int) $overdueEvery,
+            'overdue_max' => (int) $overdueMax,
+        ];
     }
 
     private function enabledHere(): bool

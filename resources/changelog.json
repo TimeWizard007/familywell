@@ -1,5 +1,24 @@
 [
     {
+        "version": "1.16",
+        "date": "2026-12-01",
+        "items": [
+            {
+                "module": "tasks",
+                "title": "Snooze a reminder",
+                "text": "Need a bit longer? Snooze a to-do reminder for 5 to 60 minutes. Your due time stays the same, and you’ll get one nudge when the snooze ends.",
+                "href": "/m/tasks"
+            },
+            {
+                "module": "tasks",
+                "title": "More reminder options",
+                "text": "Keep the simple reminder, or open More reminder options for repeats before due, a ping at due time, and gentle nudges after it’s overdue.",
+                "href": "/m/tasks"
+            }
+        ],
+        "fixes": []
+    },
+    {
         "version": "1.15",
         "date": "2026-11-30",
         "items": [

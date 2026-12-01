@@ -163,6 +163,11 @@ it('notifies only the assignee when set, and nobody after access is revoked', fu
     Notification::assertSentTo($users[1], PushAlert::class, fn (PushAlert $n) => str_contains($n->title, 'For Bob'));
     Notification::assertNotSentTo($users[0], PushAlert::class);
 
+    // Re-arm the ledger slot (P2 gates on delivery status, not reminded_for alone).
+    \Modules\TaskReminders\ReminderDelivery::withoutGlobalScopes()
+        ->where('task_id', $task->id)
+        ->update(['status' => 'pending', 'sent_at' => null]);
+    \Modules\TaskReminders\ReminderRecipientState::withoutGlobalScopes()->delete();
     ReminderRule::withoutGlobalScopes()->where('task_id', $task->id)->update(['reminded_for' => null, 'last_sent_at' => null]);
     $list->setVisibility('private');
 

@@ -6,7 +6,7 @@ import { MemberAvatar } from '@/components/member-avatar';
 import AppLayout from '@/layouts/app-layout';
 import { appLocale, useLocale, useT, type TFn } from '@/lib/i18n';
 import { backClick } from '@/lib/nav-origin';
-import { dismissNotification, markAllRead, markRead, type Notification } from '@/lib/notifications';
+import { dismissNotification, markAllRead, markRead, reminderConfirmUrl, type Notification } from '@/lib/notifications';
 import { type BreadcrumbItem } from '@/types';
 
 // Group by calendar day for readable section headers.
@@ -94,6 +94,36 @@ function NotificationRow({
                     <div className="text-muted-foreground mt-0.5 text-xs">
                         {n.title} · {rowTime(n.at)}
                     </div>
+                    {n.kind === 'task_reminder' && n.taskId ? (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            {reminderConfirmUrl(n, 'snooze_15') && (
+                                <button
+                                    type="button"
+                                    data-testid="notification-snooze"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        router.visit(reminderConfirmUrl(n, 'snooze_15')!);
+                                    }}
+                                    className="border-border text-primary min-h-9 rounded-full border px-3 text-xs font-semibold"
+                                >
+                                    {t('task_reminders.snooze_in', { minutes: 15 })}
+                                </button>
+                            )}
+                            {reminderConfirmUrl(n, 'mark_done') && (
+                                <button
+                                    type="button"
+                                    data-testid="notification-mark-done"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        router.visit(reminderConfirmUrl(n, 'mark_done')!);
+                                    }}
+                                    className="border-border text-primary min-h-9 rounded-full border px-3 text-xs font-semibold"
+                                >
+                                    {t('task_reminders.push_action_done')}
+                                </button>
+                            )}
+                        </div>
+                    ) : null}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
                     {!n.read && <span className="bg-accent-strong size-2.5 rounded-full" />}
