@@ -429,3 +429,59 @@ it('plans slots with DeliveryPlanner respecting offset 0 → due only', function
     expect($slots)->toHaveCount(1)
         ->and($slots[0]['series'])->toBe('due');
 });
+
+it('rematerialises cancelled ledger slots after offset change and reopen without re-sending sent identities', function () {
+    [, $users, $list] = tickFamily();
+    Carbon::setTestNow('2026-12-10 15:00:00');
+    $task = addRemindedTask($users[0], $list, [
+        'title' => 'Rematerialise',
+        'due_date' => '2026-12-10',
+        'due_time' => '17:00',
+        'remind_offset_minutes' => 60,
+    ]);
+
+    // Materialise pending pre|0 (fire 16:00).
+    test()->artisan('task-reminders:tick')->assertSuccessful();
+    $pre = ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('series', 'pre')->first();
+    expect($pre->status)->toBe('pending')
+        ->and(CarbonImmutable::parse($pre->fire_at)->format('H:i'))->toBe('16:00');
+
+    // Offset change cancels pending; next sync must revive with the new fire_at (15:00).
+    actingAs($users[0])->patch("/m/tasks/tasks/{$task->id}", [
+        'title' => 'Rematerialise',
+        'due_date' => '2026-12-10',
+        'due_time' => '17:00',
+        'remind_offset_minutes' => 120,
+    ])->assertRedirect();
+    expect(ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('status', 'cancelled')->count())->toBe(1);
+
+    Carbon::setTestNow('2026-12-10 14:50:00');
+    test()->artisan('task-reminders:tick')->assertSuccessful();
+    $revived = ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('series', 'pre')->first();
+    expect($revived->status)->toBe('pending')
+        ->and(CarbonImmutable::parse($revived->fire_at)->format('H:i'))->toBe('15:00')
+        ->and($revived->delivery_key)->toBe($pre->delivery_key);
+
+    // Send it, then reopen after complete must not revive the sent identity.
+    Carbon::setTestNow('2026-12-10 15:05:00');
+    Notification::fake();
+    test()->artisan('task-reminders:tick')->assertSuccessful();
+    Notification::assertSentTo($users[0], PushAlert::class);
+    expect(ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('series', 'pre')->value('status'))->toBe('sent');
+
+    actingAs($users[0])->patch("/m/tasks/tasks/{$task->id}", ['done' => true])->assertRedirect();
+    actingAs($users[0])->patch("/m/tasks/tasks/{$task->id}", [
+        'done' => false,
+        'due_date' => '2026-12-10',
+        'due_time' => '17:00',
+        'remind_offset_minutes' => 120,
+    ])->assertRedirect();
+
+    Carbon::setTestNow('2026-12-10 15:10:00');
+    Notification::fake();
+    test()->artisan('task-reminders:tick')->assertSuccessful();
+    Notification::assertNothingSent();
+    expect(ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('series', 'pre')->value('status'))->toBe('sent');
+
+    Carbon::setTestNow();
+});

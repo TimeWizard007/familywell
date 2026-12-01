@@ -118,9 +118,15 @@ final class DeliveryPlanner
         $key = ReminderDelivery::makeKey((int) $task->id, $occurrenceKey, $series, $seq, $userId);
         $existing = ReminderDelivery::withoutGlobalScopes()->where('delivery_key', $key)->first();
         if ($existing) {
-            // Never revive sent/skipped/cancelled into pending; do not move fire_at on terminal rows.
-            if ($existing->status === ReminderDelivery::STATUS_PENDING) {
-                $existing->forceFill(['fire_at' => $fireAtUtc])->save();
+            // Rematerialise cancelled slots (config edit, reopen, orphan toggle) with the new fire_at.
+            // Never revive sent/skipped — those identities must not re-buzz for this occurrence.
+            if ($existing->status === ReminderDelivery::STATUS_PENDING
+                || $existing->status === ReminderDelivery::STATUS_CANCELLED) {
+                $existing->forceFill([
+                    'status' => ReminderDelivery::STATUS_PENDING,
+                    'fire_at' => $fireAtUtc,
+                    'sent_at' => null,
+                ])->save();
             }
 
             return $existing;
