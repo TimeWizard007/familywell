@@ -23,7 +23,8 @@ return new class extends Migration
             $occurrenceKey = (string) $rule->reminded_for;
             // Historical single send: offset 0 was "at due"; otherwise the first (only) pre.
             $series = (int) $rule->offset_minutes === 0 ? 'due' : 'pre';
-            $deliveryKey = $occurrenceKey.'|'.$series.'|0';
+            // Include task_id so identical occurrence keys across tasks/families do not collide.
+            $deliveryKey = $rule->task_id.'|'.$occurrenceKey.'|'.$series.'|0';
             if (DB::table('task_reminders_deliveries')->where('delivery_key', $deliveryKey)->exists()) {
                 continue;
             }

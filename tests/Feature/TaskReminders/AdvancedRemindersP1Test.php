@@ -87,7 +87,7 @@ it('backfills reminded_for into the delivery ledger as sent without inventing re
         ->and($delivery->seq)->toBe(0)
         ->and($delivery->user_id)->toBeNull()
         ->and($delivery->status)->toBe(ReminderDelivery::STATUS_SENT)
-        ->and($delivery->delivery_key)->toBe($key.'|pre|0')
+        ->and($delivery->delivery_key)->toBe($task->id.'|'.$key.'|pre|0')
         ->and(ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->count())->toBe(1)
         ->and(ReminderRecipientState::withoutGlobalScopes()->count())->toBe(0);
 
@@ -107,7 +107,7 @@ it('backfills reminded_for into the delivery ledger as sent without inventing re
         ->and($dueDelivery->status)->toBe(ReminderDelivery::STATUS_SENT);
 });
 
-it('keeps the existing tick on reminded_for (P1 does not switch the scheduler)', function () {
+it('still stamps reminded_for after a successful ledger send (observability mirror)', function () {
     [, $users, $list] = tickFamily();
     \Illuminate\Support\Carbon::setTestNow('2026-12-10 16:50:00');
     $task = addRemindedTask($users[0], $list, [
@@ -121,7 +121,9 @@ it('keeps the existing tick on reminded_for (P1 does not switch the scheduler)',
     test()->artisan('task-reminders:tick')->assertSuccessful();
     \Illuminate\Support\Facades\Notification::assertSentTo($users[0], \Modules\Notifications\PushAlert::class);
     expect(ReminderRule::withoutGlobalScopes()->where('task_id', $task->id)->value('reminded_for'))
-        ->toBe('2026-12-10T17:00');
+        ->toBe('2026-12-10T17:00')
+        ->and(ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('status', 'sent')->count())
+        ->toBe(1);
 
     \Illuminate\Support\Carbon::setTestNow();
 });
@@ -169,8 +171,8 @@ it('rejects invalid advanced config helpers', function () {
 });
 
 it('builds delivery keys that separate shared slots from per-user snooze wakes', function () {
-    expect(ReminderDelivery::makeKey('2026-12-10T17:00', 'pre', 0))->toBe('2026-12-10T17:00|pre|0')
-        ->and(ReminderDelivery::makeKey('2026-12-10T17:00', 'snooze', 0, 42))->toBe('2026-12-10T17:00|snooze|0|u42');
+    expect(ReminderDelivery::makeKey(9, '2026-12-10T17:00', 'pre', 0))->toBe('9|2026-12-10T17:00|pre|0')
+        ->and(ReminderDelivery::makeKey(9, '2026-12-10T17:00', 'snooze', 0, 42))->toBe('9|2026-12-10T17:00|snooze|0|u42');
 });
 
 it('preserves occurrence identity helpers used by recurring tasks', function () {

@@ -13,7 +13,7 @@ use Modules\Tasks\Task;
 /**
  * One reminder configuration per list task. Hang off the task primitive by FK (cascade on delete).
  *
- * FW-002: offset_minutes + reminded_for / last_sent_at (tick still uses these in P1 of FW-003).
+ * FW-002: offset_minutes + reminded_for / last_sent_at (mirrored after P2 sends for observability).
  * FW-003: repeat / notify_at_due / overdue config; delivery ledger is ReminderDelivery (+ recipient states).
  *
  * Decisions: familywell-ops FW-002 notes + FW-003-DESIGN.md §17.

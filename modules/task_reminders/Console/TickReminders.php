@@ -10,27 +10,33 @@ use App\Support\Tenancy\FamilyClock;
 use App\Support\Translations;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Modules\Notifications\Notify;
+use Modules\TaskReminders\DeliveryPlanner;
+use Modules\TaskReminders\ReminderDelivery;
+use Modules\TaskReminders\ReminderRecipientState;
 use Modules\TaskReminders\ReminderRule;
 use Modules\TaskReminders\ReminderSettings;
+use Modules\TaskReminders\ReminderSnooze;
 use Modules\Tasks\Task;
 
 /**
- * P3: fire due task reminders via Notify / PushAlert, then stamp reminded_for (send-then-stamp).
+ * FW-003 P2: fire due reminder deliveries via Notify / PushAlert, then stamp the ledger
+ * (send-then-stamp per recipient). Replaces single reminded_for gating.
  *
- * Guarantees (honest):
- * - Stamp only after Notify::tryPush succeeds for every locale group (or there were no recipients).
- * - Notify::push / tryPush do not prove device delivery — only that sync Notification::send did not throw.
- * - Crash between successful send and stamp → possible duplicate on the next minute tick.
- * - Partial locale-group failure → no stamp → successful groups may be duplicated on retry; failed groups retry.
- * - Not exactly-once. Not guaranteed at-least-once (process kill mid-send, or permanent send failures).
- * - Web Push remains best-effort (muted categories skip push but keep in-app database rows).
+ * Guarantees (honest — unchanged envelope):
+ * - Stamp recipient/delivery only after Notify::tryPush succeeds for that recipient (or empty → close).
+ * - tryPush does not prove device delivery.
+ * - Crash between send and stamp → possible duplicate on the next minute tick.
+ * - Partial recipient failure → those recipients retry; successful ones stay sent (no re-send).
+ * - Not exactly-once. Latest-only catch-up per series within 24h avoids downtime floods.
+ * - Per-user snooze suppresses scheduled series for that user; wake coalesces into one snooze delivery.
  */
 class TickReminders extends Command
 {
     protected $signature = 'task-reminders:tick';
 
-    protected $description = 'Send due task reminders (family-local time) and stamp the occurrence ledger';
+    protected $description = 'Send due task reminder deliveries (family-local time) and stamp the ledger';
 
     public function handle(ModuleRegistry $modules, ShareAccess $access): int
     {
@@ -43,15 +49,17 @@ class TickReminders extends Command
                 ->get(['family_id', 'send_hour'])
                 ->keyBy('family_id');
 
-            // Lean select: only ledger columns needed to decide eligibility; task/list loaded per rule.
             ReminderRule::withoutGlobalScopes()
-                ->select(['id', 'family_id', 'task_id', 'offset_minutes', 'reminded_for'])
+                ->select([
+                    'id', 'family_id', 'task_id', 'offset_minutes',
+                    'repeat_every_minutes', 'repeat_max', 'notify_at_due',
+                    'overdue_every_minutes', 'overdue_max',
+                ])
                 ->orderBy('id')
                 ->chunkById(100, function ($rules) use ($modules, $access, $settingsByFamily, &$sent, &$skipped) {
                     foreach ($rules as $rule) {
-                        // One broken rule (bad data, unexpected throw) must not abort the rest of the tick.
                         try {
-                            $result = $this->process($rule, $modules, $access, $settingsByFamily);
+                            $result = $this->processRule($rule, $modules, $access, $settingsByFamily);
                             if ($result === 'sent') {
                                 $sent++;
                             } elseif ($result === 'skip') {
@@ -64,7 +72,6 @@ class TickReminders extends Command
                     }
                 });
         } finally {
-            // Always leave console/HTTP CurrentFamily as we found it (also after a mid-tick exception).
             $prior !== null ? CurrentFamily::set($prior) : CurrentFamily::forget();
         }
 
@@ -77,7 +84,7 @@ class TickReminders extends Command
      * @param  \Illuminate\Support\Collection<int, ReminderSettings>  $settingsByFamily
      * @return 'sent'|'skip'|'noop'
      */
-    private function process(
+    private function processRule(
         ReminderRule $rule,
         ModuleRegistry $modules,
         ShareAccess $access,
@@ -92,58 +99,193 @@ class TickReminders extends Command
 
         $task = Task::withoutGlobalScopes()->withTrashed()->with(['list.shares'])->find($rule->task_id);
         if (! $task || $task->trashed() || ! $task->task_list_id || ! $task->list) {
+            DeliveryPlanner::cancelPendingForRule((int) $rule->id);
+
             return 'skip';
         }
 
         $due = ReminderRule::effectiveDue($task);
         if (! $due) {
-            return 'skip'; // completed non-recurring, or undated
-        }
+            DeliveryPlanner::cancelPendingForRule((int) $rule->id);
 
-        $key = ReminderRule::occurrenceKey($due['date'], $due['time']);
-        if ($rule->reminded_for === $key) {
-            return 'noop';
+            return 'skip';
         }
 
         $tz = FamilyClock::zone($familyId);
         $sendHour = (int) ($settingsByFamily->get($familyId)->send_hour ?? 9);
-        $fireAt = ReminderRule::fireAt($due['date'], $due['time'], (int) $rule->offset_minutes, $sendHour, $tz);
-        $now = CarbonImmutable::now($tz);
-        if (! ReminderRule::isDue($fireAt, $now)) {
+        $nowUtc = CarbonImmutable::now('UTC');
+        $occurrenceKey = DeliveryPlanner::sync($rule, $task, $due, $sendHour, $tz, $nowUtc);
+
+        $deliveries = ReminderDelivery::withoutGlobalScopes()
+            ->where('rule_id', $rule->id)
+            ->where('occurrence_key', $occurrenceKey)
+            ->where('status', ReminderDelivery::STATUS_PENDING)
+            ->where('fire_at', '<=', $nowUtc)
+            ->orderBy('fire_at')
+            ->orderBy('id')
+            ->get();
+
+        if ($deliveries->isEmpty()) {
+            return 'noop';
+        }
+
+        // Latest-only catch-up per series (shared series keyed without user; snooze per user).
+        [$eligible, $catchUpSkip] = DeliveryPlanner::partitionCatchUp($deliveries, $nowUtc);
+        foreach ($catchUpSkip as $d) {
+            $this->markDelivery($d, ReminderDelivery::STATUS_SKIPPED);
+        }
+        if ($eligible->isEmpty()) {
             return 'skip';
         }
 
-        $recipients = $this->recipients($task, $familyId, $access);
+        // Same fire-minute overlaps → one buzz (due beats pre beats overdue; snooze wins).
+        [$eligible, $overlapSkip] = DeliveryPlanner::partitionOverlapping($eligible);
+        foreach ($overlapSkip as $d) {
+            $this->markDelivery($d, ReminderDelivery::STATUS_SKIPPED);
+        }
+
+        $anySent = false;
+        $anySkip = false;
+        foreach ($eligible as $delivery) {
+            $result = $this->processDelivery($delivery, $task, $due, $familyId, $access, $occurrenceKey, $nowUtc);
+            if ($result === 'sent') {
+                $anySent = true;
+            } elseif ($result === 'skip') {
+                $anySkip = true;
+            }
+        }
+
+        return $anySent ? 'sent' : ($anySkip ? 'skip' : 'noop');
+    }
+
+    /**
+     * @param  array{date: \Illuminate\Support\Carbon, time: ?string}  $due
+     * @return 'sent'|'skip'|'noop'
+     */
+    private function processDelivery(
+        ReminderDelivery $delivery,
+        Task $task,
+        array $due,
+        int $familyId,
+        ShareAccess $access,
+        string $occurrenceKey,
+        CarbonImmutable $nowUtc,
+    ): string {
+        // Snooze wake: only that user.
+        if ($delivery->series === ReminderDelivery::SERIES_SNOOZE) {
+            $user = User::whereKey($delivery->user_id)->first();
+            if (! $user) {
+                $this->markDelivery($delivery, ReminderDelivery::STATUS_CANCELLED);
+
+                return 'skip';
+            }
+            $recipients = collect([$user]);
+        } else {
+            $recipients = $this->recipients($task, $familyId, $access);
+        }
+
         $url = '/m/tasks/lists/'.$task->task_list_id;
 
         if ($recipients->isEmpty()) {
-            // Eligible time window, but nobody may see the list / assignee left — close the occurrence.
-            $this->stamp($rule, $key);
+            $this->markDelivery($delivery, ReminderDelivery::STATUS_SENT);
+            $this->mirrorLegacyStamp($delivery, $occurrenceKey);
 
             return 'sent';
         }
 
-        $ok = true;
-        foreach ($recipients->groupBy(fn (User $u) => $u->locale ?? 'en') as $locale => $users) {
-            [$title, $body] = $this->copy($task, $due, (string) $locale);
-            if (! Notify::tryPush($users, 'tasks', null, $title, $body, $url)) {
-                $ok = false;
+        $pendingLeft = false;
+        $anySent = false;
+
+        foreach ($recipients as $user) {
+            $existing = ReminderRecipientState::withoutGlobalScopes()
+                ->where('delivery_id', $delivery->id)
+                ->where('user_id', $user->id)
+                ->first();
+            if ($existing && in_array($existing->status, [
+                ReminderRecipientState::STATUS_SENT,
+                ReminderRecipientState::STATUS_SKIPPED,
+                ReminderRecipientState::STATUS_SUPPRESSED,
+                ReminderRecipientState::STATUS_CANCELLED,
+            ], true)) {
+                continue;
+            }
+
+            // Suppress scheduled series while this user has an active snooze on the occurrence.
+            if ($delivery->series !== ReminderDelivery::SERIES_SNOOZE) {
+                $snooze = ReminderSnooze::activeFor((int) $task->id, (int) $user->id, $occurrenceKey);
+                if ($snooze) {
+                    $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_SUPPRESSED);
+                    continue;
+                }
+            }
+
+            [$title, $body] = $this->copy($task, $due, (string) ($user->locale ?? 'en'), $delivery);
+            if (! Notify::tryPush([$user], 'tasks', null, $title, $body, $url)) {
+                $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_PENDING);
+                $pendingLeft = true;
+
+                continue;
+            }
+
+            $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_SENT);
+            $anySent = true;
+
+            // After a successful snooze wake, clear the snooze row (coalesce complete).
+            if ($delivery->series === ReminderDelivery::SERIES_SNOOZE) {
+                ReminderSnooze::clearFor((int) $task->id, (int) $user->id, $occurrenceKey);
             }
         }
 
-        if (! $ok) {
-            // Do not stamp: failed attempt must not look successful. Retry next minute may duplicate
-            // groups that already succeeded in this pass.
+        if ($pendingLeft) {
             return 'skip';
         }
 
-        $this->stamp($rule, $key);
+        // All recipients terminal (sent and/or suppressed).
+        $this->markDelivery($delivery, ReminderDelivery::STATUS_SENT);
+        $this->mirrorLegacyStamp($delivery, $occurrenceKey);
 
-        return 'sent';
+        return $anySent || $recipients->isNotEmpty() ? 'sent' : 'noop';
     }
 
-    /** @return \Illuminate\Support\Collection<int, User> */
-    private function recipients(Task $task, int $familyId, ShareAccess $access)
+    private function mirrorLegacyStamp(ReminderDelivery $delivery, string $occurrenceKey): void
+    {
+        ReminderRule::withoutGlobalScopes()->where('id', $delivery->rule_id)->update([
+            'reminded_for' => $occurrenceKey,
+            'last_sent_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function upsertRecipient(ReminderDelivery $delivery, User $user, string $status): void
+    {
+        ReminderRecipientState::withoutGlobalScopes()->updateOrCreate(
+            [
+                'delivery_id' => $delivery->id,
+                'user_id' => $user->id,
+            ],
+            [
+                'family_id' => $delivery->family_id,
+                'status' => $status,
+                'sent_at' => $status === ReminderRecipientState::STATUS_SENT ? now() : null,
+            ],
+        );
+    }
+
+    private function markDelivery(ReminderDelivery $delivery, string $status): void
+    {
+        ReminderDelivery::withoutGlobalScopes()
+            ->where('id', $delivery->id)
+            ->where('status', ReminderDelivery::STATUS_PENDING)
+            ->update([
+                'status' => $status,
+                'sent_at' => $status === ReminderDelivery::STATUS_SENT ? now() : null,
+                'updated_at' => now(),
+            ]);
+        $delivery->status = $status;
+    }
+
+    /** @return Collection<int, User> */
+    private function recipients(Task $task, int $familyId, ShareAccess $access): Collection
     {
         $list = $task->list;
         if ($task->assigned_to) {
@@ -153,7 +295,6 @@ class TickReminders extends Command
                 return collect([$assignee]);
             }
 
-            // Assigned but left / lost list access: nobody (do not fall back to the whole list).
             return collect();
         }
 
@@ -161,7 +302,7 @@ class TickReminders extends Command
     }
 
     /** @param  array{date: \Illuminate\Support\Carbon, time: ?string}  $due */
-    private function copy(Task $task, array $due, string $locale): array
+    private function copy(Task $task, array $due, string $locale, ReminderDelivery $delivery): array
     {
         $when = $due['date']->copy()->locale($locale)->translatedFormat('M j');
         $title = strtr(Translations::get('task_reminders.push_title', $locale), [':title' => $task->title]);
@@ -170,22 +311,5 @@ class TickReminders extends Command
             : strtr(Translations::get('task_reminders.push_body', $locale), [':when' => $when]);
 
         return [$title, $body];
-    }
-
-    private function stamp(ReminderRule $rule, string $key): void
-    {
-        // Re-check ledger in WHERE so two overlapping ticks cannot both "win" after send
-        // (withoutOverlapping is the primary guard; this is belt-and-suspenders).
-        ReminderRule::withoutGlobalScopes()
-            ->where('id', $rule->id)
-            ->where(function ($q) use ($key) {
-                $q->whereNull('reminded_for')->orWhere('reminded_for', '!=', $key);
-            })
-            ->update([
-                'reminded_for' => $key,
-                'last_sent_at' => now(),
-                'updated_at' => now(),
-            ]);
-        $rule->reminded_for = $key;
     }
 }

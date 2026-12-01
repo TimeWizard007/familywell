@@ -24,9 +24,9 @@ use Modules\Tasks\Task;
  * **1. Recurring.** ReminderRule::effectiveDue() only — open → due_date; done+recurring → next_occurrence
  * + due_time. No second recurrence engine.
  *
- * **2. Delivery (P3).** Minute schedule, withoutOverlapping. Send-then-stamp via Notify::tryPush: stamp
- * reminded_for only when every locale group send returns true (or recipients empty). Does **not** claim
- * exactly-once or guaranteed at-least-once — see TickReminders docblock. Catch-up ≤ 24h after fire_at.
+ * **2. Delivery (FW-003 P2).** Minute schedule, withoutOverlapping. Materialise ledger slots, then
+ * send-then-stamp per recipient via Notify::tryPush. Mirrors reminded_for for observability. Does **not**
+ * claim exactly-once — see TickReminders docblock. Latest-only catch-up ≤ 24h per series.
  *
  * **3. Auth at delivery.** Module gates, list task, assignee membership+list access (else no fallback),
  * or Notify::accessibleUsers; PushAlert::via still honours wantsPush('tasks') for Web Push.
@@ -108,10 +108,12 @@ class TaskRemindersServiceProvider extends ServiceProvider
                 }
 
                 // FW-003 defaults: single reminder; offset 0 → notify_at_due (no duplicate pre+due).
-                ReminderRule::updateOrCreate(
+                $rule = ReminderRule::updateOrCreate(
                     ['task_id' => $task->id],
                     ReminderRule::defaultsFromOffset((int) $raw),
                 );
+                // Config rewrite invalidates pending ledger rows; next tick re-plans from the new rule.
+                DeliveryPlanner::cancelPendingForRule((int) $rule->id);
 
                 return;
             }

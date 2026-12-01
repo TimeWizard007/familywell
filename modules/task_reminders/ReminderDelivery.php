@@ -69,10 +69,13 @@ class ReminderDelivery extends Model
         return $this->hasMany(ReminderRecipientState::class, 'delivery_id');
     }
 
-    /** Stable unique key: occurrence|series|seq[|u{userId}] */
-    public static function makeKey(string $occurrenceKey, string $series, int $seq, ?int $userId = null): string
+    /**
+     * Stable unique key: taskId|occurrence|series|seq[|u{userId}].
+     * Task id is required — occurrence keys alone collide across tasks and families.
+     */
+    public static function makeKey(int $taskId, string $occurrenceKey, string $series, int $seq, ?int $userId = null): string
     {
-        $key = $occurrenceKey.'|'.$series.'|'.$seq;
+        $key = $taskId.'|'.$occurrenceKey.'|'.$series.'|'.$seq;
 
         return $userId ? $key.'|u'.$userId : $key;
     }
