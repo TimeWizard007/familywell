@@ -20,5 +20,8 @@
     "invalid_offset": "Välj en påminnelse mellan 0 och :max minuter innan (upp till 30 dagar).",
     "push_title": "Påminnelse: :title",
     "push_body": "Förfaller :when",
-    "push_body_timed": "Förfaller :when kl. :time"
+    "push_body_timed": "Förfaller :when kl. :time",
+    "invalid_snooze_duration": "Välj 5, 10, 15, 30 eller 60 minuter.",
+    "snooze_not_available": "Den här uppgiften kan inte snoozas just nu.",
+    "snooze_stale_occurrence": "Den här påminnelsen är inaktuell — uppdatera och försök igen."
 }

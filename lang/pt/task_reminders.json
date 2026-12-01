@@ -20,5 +20,8 @@
     "invalid_offset": "Escolha um lembrete entre 0 e :max minutos antes (até 30 dias).",
     "push_title": "Lembrete: :title",
     "push_body": "Prazo :when",
-    "push_body_timed": "Prazo :when às :time"
+    "push_body_timed": "Prazo :when às :time",
+    "invalid_snooze_duration": "Escolha 5, 10, 15, 30 ou 60 minutos.",
+    "snooze_not_available": "Esta tarefa não pode ser adiada agora.",
+    "snooze_stale_occurrence": "Este lembrete está desatualizado — atualize e tente novamente."
 }

@@ -17,7 +17,8 @@ use Modules\Tasks\Task;
 
 /**
  * Optional per-task reminder before due, entirely through the `task` primitive's hooks (no tasks-module
- * edits): serialize / saved / mcp.schema, plus P3 `task-reminders:tick` (Notify + ledger stamp).
+ * edits): serialize / saved / mcp.schema, plus `task-reminders:tick` (Notify + ledger stamp) and
+ * authenticated snooze endpoints (FW-003 P3).
  *
  * ## Architecture
  *
@@ -29,7 +30,9 @@ use Modules\Tasks\Task;
  * claim exactly-once — see TickReminders docblock. Latest-only catch-up ≤ 24h per series.
  *
  * **3. Auth at delivery.** Module gates, list task, assignee membership+list access (else no fallback),
- * or Notify::accessibleUsers; PushAlert::via still honours wantsPush('tasks') for Web Push.
+ * or Notify::accessibleUsers; snooze wakes re-check canView. PushAlert::via still honours wantsPush('tasks').
+ *
+ * **4. Snooze (FW-003 P3).** Per-user, session+CSRF endpoints; suppress+coalesce; never mutates due.
  *
  * Every HTTP listener self-gates on isEnabled (see important_todos).
  */
@@ -53,6 +56,12 @@ class TaskRemindersServiceProvider extends ServiceProvider
             ->name('task-reminders.')
             ->group(function () {
                 Route::patch('/settings', [ReminderSettingsController::class, 'update'])->name('settings');
+                Route::post('/tasks/{task}/snooze', [ReminderSnoozeController::class, 'store'])
+                    ->whereNumber('task')
+                    ->name('snooze.store');
+                Route::delete('/tasks/{task}/snooze', [ReminderSnoozeController::class, 'destroy'])
+                    ->whereNumber('task')
+                    ->name('snooze.destroy');
             });
 
         $hooks->listen('task.serialize', function (array $payload, Task $task) {
@@ -61,6 +70,11 @@ class TaskRemindersServiceProvider extends ServiceProvider
             }
             $payload['remind_offset_minutes'] = ReminderRule::where('task_id', $task->id)->value('offset_minutes');
             $payload['remind_send_hour'] = $this->sendHour();
+
+            $user = auth()->user();
+            if ($user) {
+                $payload['reminder_snooze'] = ReminderSnooze::payloadFor($task, $user);
+            }
 
             return $payload;
         });
@@ -83,6 +97,7 @@ class TaskRemindersServiceProvider extends ServiceProvider
             // List tasks only (project / event listless tasks are out of scope).
             if (! $task->task_list_id) {
                 ReminderRule::where('task_id', $task->id)->delete();
+                ReminderSnooze::clearAllForTask((int) $task->id);
 
                 return;
             }
@@ -91,6 +106,7 @@ class TaskRemindersServiceProvider extends ServiceProvider
                 $raw = $request->input('remind_offset_minutes');
                 if ($raw === null || $raw === '' || $raw === false) {
                     ReminderRule::where('task_id', $task->id)->delete();
+                    ReminderSnooze::clearAllForTask((int) $task->id);
 
                     return;
                 }
@@ -120,12 +136,15 @@ class TaskRemindersServiceProvider extends ServiceProvider
 
             $rule = ReminderRule::where('task_id', $task->id)->first();
             if (! $rule) {
+                ReminderSnooze::clearAllForTask((int) $task->id);
+
                 return;
             }
 
             // No due left and we are not setting a new reminder → drop the rule.
             if (! $task->due_date) {
                 $rule->delete();
+                ReminderSnooze::clearAllForTask((int) $task->id);
 
                 return;
             }
@@ -138,6 +157,9 @@ class TaskRemindersServiceProvider extends ServiceProvider
             if ($reopened || ($rule->reminded_for && $key && $rule->reminded_for !== $key)) {
                 $rule->forceFill(['reminded_for' => null, 'last_sent_at' => null])->save();
             }
+
+            // Completed non-recurring (no effective key) or due moved → drop stale snoozes.
+            ReminderSnooze::clearStaleForTask((int) $task->id, $key);
         });
     }
 

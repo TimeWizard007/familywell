@@ -20,5 +20,8 @@
     "invalid_offset": "Velg en påminnelse mellom 0 og :max minutter før (opptil 30 dager).",
     "push_title": "Påminnelse: :title",
     "push_body": "Forfaller :when",
-    "push_body_timed": "Forfaller :when kl. :time"
+    "push_body_timed": "Forfaller :when kl. :time",
+    "invalid_snooze_duration": "Velg 5, 10, 15, 30 eller 60 minutter.",
+    "snooze_not_available": "Denne oppgaven kan ikke utsettes akkurat nå.",
+    "snooze_stale_occurrence": "Denne påminnelsen er utdatert — oppdater og prøv igjen."
 }

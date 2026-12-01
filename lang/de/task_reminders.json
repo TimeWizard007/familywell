@@ -20,5 +20,8 @@
     "invalid_offset": "Wähle eine Erinnerung zwischen 0 und :max Minuten vor Fälligkeit (bis 30 Tage).",
     "push_title": "Erinnerung: :title",
     "push_body": "Fällig :when",
-    "push_body_timed": "Fällig :when um :time"
+    "push_body_timed": "Fällig :when um :time",
+    "invalid_snooze_duration": "Wähle 5, 10, 15, 30 oder 60 Minuten.",
+    "snooze_not_available": "Diese Aufgabe kann gerade nicht snoozed werden.",
+    "snooze_stale_occurrence": "Diese Erinnerung ist veraltet — bitte aktualisieren."
 }

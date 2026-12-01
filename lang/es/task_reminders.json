@@ -20,5 +20,8 @@
     "invalid_offset": "Elige un recordatorio entre 0 y :max minutos antes (hasta 30 días).",
     "push_title": "Recordatorio: :title",
     "push_body": "Vence :when",
-    "push_body_timed": "Vence :when a las :time"
+    "push_body_timed": "Vence :when a las :time",
+    "invalid_snooze_duration": "Elige 5, 10, 15, 30 o 60 minutos.",
+    "snooze_not_available": "Esta tarea no se puede posponer ahora.",
+    "snooze_stale_occurrence": "Este recordatorio está desactualizado — actualiza e inténtalo de nuevo."
 }

@@ -100,6 +100,9 @@ class TickReminders extends Command
         $task = Task::withoutGlobalScopes()->withTrashed()->with(['list.shares'])->find($rule->task_id);
         if (! $task || $task->trashed() || ! $task->task_list_id || ! $task->list) {
             DeliveryPlanner::cancelPendingForRule((int) $rule->id);
+            if ($task) {
+                ReminderSnooze::clearAllForTask((int) $task->id);
+            }
 
             return 'skip';
         }
@@ -107,6 +110,7 @@ class TickReminders extends Command
         $due = ReminderRule::effectiveDue($task);
         if (! $due) {
             DeliveryPlanner::cancelPendingForRule((int) $rule->id);
+            ReminderSnooze::clearAllForTask((int) $task->id);
 
             return 'skip';
         }
@@ -171,11 +175,18 @@ class TickReminders extends Command
         string $occurrenceKey,
         CarbonImmutable $nowUtc,
     ): string {
-        // Snooze wake: only that user.
+        // Snooze wake: only that user, and only while they still may see the list.
         if ($delivery->series === ReminderDelivery::SERIES_SNOOZE) {
             $user = User::whereKey($delivery->user_id)->first();
-            if (! $user) {
+            $stillAllowed = $user
+                && $task->list
+                && $user->families()->whereKey($familyId)->exists()
+                && $access->canView($user, $task->list);
+            if (! $stillAllowed) {
                 $this->markDelivery($delivery, ReminderDelivery::STATUS_CANCELLED);
+                if ($user) {
+                    ReminderSnooze::clearFor((int) $task->id, (int) $user->id, $occurrenceKey);
+                }
 
                 return 'skip';
             }
@@ -230,9 +241,10 @@ class TickReminders extends Command
             $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_SENT);
             $anySent = true;
 
-            // After a successful snooze wake, clear the snooze row (coalesce complete).
+            // After a successful snooze wake, drop the snooze row without cancelling this delivery
+            // (coalesce complete — stamp happens below while status is still pending).
             if ($delivery->series === ReminderDelivery::SERIES_SNOOZE) {
-                ReminderSnooze::clearFor((int) $task->id, (int) $user->id, $occurrenceKey);
+                ReminderSnooze::clearFor((int) $task->id, (int) $user->id, $occurrenceKey, cancelWake: false);
             }
         }
 

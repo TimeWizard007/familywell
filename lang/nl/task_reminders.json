@@ -20,5 +20,8 @@
     "invalid_offset": "Kies een herinnering tussen 0 en :max minuten van tevoren (max. 30 dagen).",
     "push_title": "Herinnering: :title",
     "push_body": "Deadline :when",
-    "push_body_timed": "Deadline :when om :time"
+    "push_body_timed": "Deadline :when om :time",
+    "invalid_snooze_duration": "Kies 5, 10, 15, 30 of 60 minuten.",
+    "snooze_not_available": "Deze taak kan nu niet worden uitgesteld.",
+    "snooze_stale_occurrence": "Deze herinnering is verouderd — vernieuw en probeer opnieuw."
 }

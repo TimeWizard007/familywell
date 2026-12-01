@@ -20,5 +20,8 @@
     "invalid_offset": "Pick a reminder between 0 and :max minutes before due (up to 30 days).",
     "push_title": "Reminder: :title",
     "push_body": "Due :when",
-    "push_body_timed": "Due :when at :time"
+    "push_body_timed": "Due :when at :time",
+    "invalid_snooze_duration": "Pick 5, 10, 15, 30 or 60 minutes.",
+    "snooze_not_available": "This task can’t be snoozed right now.",
+    "snooze_stale_occurrence": "This reminder is out of date — refresh and try again."
 }

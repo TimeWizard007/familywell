@@ -23,13 +23,15 @@ final class DeliveryPlanner
         $occurrenceKey = ReminderRule::occurrenceKey($due['date'], $due['time']);
         $dueInstant = self::dueInstant($due['date'], $due['time'], $sendHour, $timezone);
 
-        // Drop pending work for a previous occurrence (due moved / recurring roll).
+        // Drop pending work for a previous occurrence (due moved / recurring roll),
+        // including per-user snooze wakes so superseded occurrences cannot still buzz.
         ReminderDelivery::withoutGlobalScopes()
             ->where('rule_id', $rule->id)
             ->where('occurrence_key', '!=', $occurrenceKey)
             ->where('status', ReminderDelivery::STATUS_PENDING)
-            ->whereNull('user_id') // shared series only; snooze wakes are per-user
             ->update(['status' => ReminderDelivery::STATUS_CANCELLED, 'updated_at' => now()]);
+
+        ReminderSnooze::clearStaleForTask((int) $task->id, $occurrenceKey);
 
         $slots = self::slots($rule, $task, $dueInstant, $occurrenceKey);
         $wanted = [];

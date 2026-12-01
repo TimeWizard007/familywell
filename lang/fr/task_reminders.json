@@ -20,5 +20,8 @@
     "invalid_offset": "Choisissez un rappel entre 0 et :max minutes avant (jusqu’à 30 jours).",
     "push_title": "Rappel : :title",
     "push_body": "Échéance :when",
-    "push_body_timed": "Échéance :when à :time"
+    "push_body_timed": "Échéance :when à :time",
+    "invalid_snooze_duration": "Choisissez 5, 10, 15, 30 ou 60 minutes.",
+    "snooze_not_available": "Cette tâche ne peut pas être reportée pour le moment.",
+    "snooze_stale_occurrence": "Ce rappel est obsolète — actualisez et réessayez."
 }

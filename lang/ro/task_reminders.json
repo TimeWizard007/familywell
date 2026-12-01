@@ -24,5 +24,8 @@
     "invalid_offset": "Alege un memento între 0 și :max de minute înainte (până la 30 de zile).",
     "push_title": "Memento: :title",
     "push_body": "Scadență :when",
-    "push_body_timed": "Scadență :when la :time"
+    "push_body_timed": "Scadență :when la :time",
+    "invalid_snooze_duration": "Alege 5, 10, 15, 30 sau 60 de minute.",
+    "snooze_not_available": "Această sarcină nu poate fi amânată acum.",
+    "snooze_stale_occurrence": "Acest memento este învechit — reîmprospătează și încearcă din nou."
 }
