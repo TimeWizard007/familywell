@@ -229,6 +229,121 @@ test('task-reminder-action-authenticated', async ({ page }, info) => {
     await expectCleanLayout(page, () => shoot(page, 'task-reminder-action-authenticated', info.project.name));
 });
 
+// FW-004: the authenticated task-sheet reminder picker, at the phone and desktop projects.
+test('reminder-sheet', async ({ page }) => {
+    const listHref = await nthTaskListHref(page, 0);
+    const listId = listHref.match(/\/lists\/(\d+)/)?.[1];
+    expect(listId).toBeTruthy();
+    await page.goto(listHref);
+    await page.waitForLoadState('networkidle');
+
+    const title = `FW004 sheet ${Date.now()}`;
+    const xsrf = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value;
+    expect(xsrf, 'XSRF-TOKEN cookie').toBeTruthy();
+    const create = await page.request.post(`/m/tasks/lists/${listId}/tasks`, {
+        form: { title, due_date: '2030-06-15', due_time: '15:00', remind_offset_minutes: '15' },
+        headers: { 'X-XSRF-TOKEN': decodeURIComponent(xsrf!), Accept: 'text/html' },
+        maxRedirects: 5,
+    });
+    expect(create.ok(), `create task status ${create.status()}`).toBeTruthy();
+
+    const openTask = async () => {
+        await page.goto(listHref);
+        await page.waitForLoadState('networkidle');
+        await page.getByRole('button', { name: title }).first().click();
+        await expect(page.getByTestId('reminder-field')).toBeVisible();
+    };
+    const openPicker = async () => {
+        if (!(await page.getByTestId('reminder-picker').count())) {
+            await page.getByTestId('reminder-field').click();
+        }
+        await expect(page.getByTestId('reminder-picker')).toBeVisible();
+    };
+    const done = () => page.getByRole('button', { name: 'Done', exact: true });
+
+    await openTask();
+    await openPicker();
+    await expectCleanLayout(page);
+
+    const labels = await page.getByRole('group', { name: 'Reminder' }).getByRole('button').allTextContents();
+    expect(labels.map((s) => s.trim())).toEqual([
+        'Off',
+        'At due time',
+        '5 minutes before',
+        '15 minutes before',
+        '30 minutes before',
+        '1 hour before',
+        '2 hours before',
+        '1 day before',
+        '1 week before',
+        'Custom…',
+    ]);
+    await expect(page.getByRole('button', { name: '15 minutes before', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const heights = await page.getByTestId('reminder-picker').getByRole('button').evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().height)),
+    );
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    await expect(page.getByTestId('reminder-picker').locator('[data-scroll-x]')).toHaveCount(0);
+
+    const snoozeOrder = () =>
+        page.locator('[data-testid="reminder-snooze"] [role="group"] button').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    expect(await snoozeOrder()).toEqual(['snooze-5', 'snooze-10', 'snooze-default', 'snooze-30', 'snooze-60']);
+    await expect(page.getByTestId('snooze-default')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('snooze-cancel')).toHaveCount(0);
+
+    await page.getByTestId('reminder-advanced-toggle').click();
+    await expect(page.getByTestId('reminder-advanced-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('remind-notify-at-due')).toBeVisible();
+    await expect(page.getByTestId('remind-repeat-every')).toBeVisible();
+    await expect(page.getByTestId('remind-overdue-every')).toBeVisible();
+    await page.getByTestId('reminder-advanced-toggle').click();
+    await expect(page.getByTestId('reminder-advanced')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Custom…' }).click();
+    await page.getByTestId('reminder-custom').fill('45');
+    await page.getByTestId('reminder-custom').blur();
+    await expect(page.getByTestId('reminder-preview')).toContainText('45 minutes before');
+    await expect(page.getByRole('button', { name: 'Custom…' })).toHaveAttribute('aria-pressed', 'true');
+    await done().click();
+    await expect(page.getByTestId('reminder-field')).toContainText('45 minutes before');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    await openTask();
+    await expect(page.getByTestId('reminder-field')).toContainText('45 minutes before');
+    await openPicker();
+    await expect(page.getByRole('button', { name: 'Custom…' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('reminder-custom')).toHaveValue('45');
+
+    await page.getByRole('button', { name: '15 minutes before', exact: true }).click();
+    await page.getByTestId('snooze-30').click();
+    await expect(page.getByTestId('snooze-30')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('snooze-15')).toHaveAttribute('aria-pressed', 'false');
+    expect(await snoozeOrder()).toEqual(['snooze-5', 'snooze-10', 'snooze-15', 'snooze-30', 'snooze-60']);
+    await expect(page.getByTestId('snooze-cancel')).toBeVisible();
+    await done().click();
+    await expect(page.getByTestId('reminder-field')).toContainText('15 minutes before');
+    await expect(page.getByTestId('reminder-field')).toContainText('Snoozed');
+
+    await openPicker();
+    await page.getByTestId('snooze-cancel').click();
+    await expect(page.getByTestId('snooze-cancel')).toHaveCount(0);
+    await expect(page.getByTestId('snooze-default')).toHaveAttribute('aria-pressed', 'false');
+    await done().click();
+
+    await page.getByTestId('reminder-field').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('reminder-picker')).toBeVisible();
+    await page.getByRole('button', { name: 'Off', exact: true }).focus();
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow !== 'none')).toBe(true);
+    await done().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('reminder-picker')).toHaveCount(0);
+    await expect(page.getByTestId('reminder-field')).toBeFocused();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+});
+
 async function nthTaskListHref(page: Page, n: number) {
     await page.goto('/m/tasks');
     await page.waitForLoadState('networkidle');
