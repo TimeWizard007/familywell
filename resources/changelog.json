@@ -1,5 +1,20 @@
 [
     {
+        "version": "1.17",
+        "date": "2026-12-02",
+        "items": [
+            {
+                "module": "tasks",
+                "title": "Easier reminder choices",
+                "text": "Pick a reminder from short chips instead of a long list. Snooze stays 5, 10, 15, 30 or 60 minutes, with 15 still the usual choice, and a snooze no longer hides the reminder you set.",
+                "href": "/m/tasks"
+            }
+        ],
+        "fixes": [
+            "Snooze and the extra reminder options now follow your language."
+        ]
+    },
+    {
         "version": "1.16",
         "date": "2026-12-01",
         "items": [

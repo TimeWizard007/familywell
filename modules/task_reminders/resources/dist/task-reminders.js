@@ -7,6 +7,14 @@ const h = React.createElement;
 
 const PRESETS = [0, 5, 15, 30, 60, 120, 1440, 10080];
 const MAX = 43200;
+// Latest snooze for this page load, so the settings row can show a snooze started in the open sheet.
+const snoozeCache = {};
+let focusReminderRow = false;
+
+function snoozeFor(task) {
+    if (task && task.id != null && snoozeCache[task.id]) return snoozeCache[task.id];
+    return (task && task.reminder_snooze) || {};
+}
 const REPEAT_EVERY_PRESETS = [5, 10, 15, 30, 60, 120];
 const OVERDUE_EVERY_PRESETS = [5, 10, 15, 30, 60];
 
@@ -134,25 +142,6 @@ const CHEVRON = h(
     },
     h('path', { d: 'm9 18 6-6-6-6' }),
 );
-const CHECK = h(
-    'span',
-    { className: 'bg-primary text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full' },
-    h(
-        'svg',
-        {
-            viewBox: '0 0 24 24',
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: 3,
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-            className: 'size-3.5',
-            'aria-hidden': true,
-        },
-        h('path', { d: 'M20 6 9 17l-5-5' }),
-    ),
-);
-
 function SnoozePanel({ task, onSnooze }) {
     const t = useT();
     const snooze = task.reminder_snooze || {};
@@ -177,116 +166,82 @@ function SnoozePanel({ task, onSnooze }) {
             );
             return;
         }
+        if (task.id != null && result.json?.reminder_snooze) snoozeCache[task.id] = result.json.reminder_snooze;
         if (onSnooze && result.json?.reminder_snooze) onSnooze(result.json.reminder_snooze);
+    };
+
+    const ordered = [...durations].map(Number).sort((a, b) => a - b);
+    const current = Number(snooze.duration_minutes);
+    const snoozeChip = (m) => {
+        const isCurrent = !!snooze.active && m === current;
+        const isDefault = m === Number(def);
+        // Idle default is a stronger outline, not the filled "this snooze is on" chip.
+        const tone = isCurrent
+            ? 'border border-primary bg-accent-strong text-accent-strong-foreground hover:bg-accent-strong/90'
+            : isDefault && !snooze.active
+              ? 'border-2 border-primary bg-surface-card text-primary hover:bg-surface'
+              : 'border border-border bg-surface-card text-primary hover:bg-surface';
+        return h(
+            'button',
+            {
+                key: m,
+                type: 'button',
+                disabled: busy || !snooze.can_snooze,
+                'data-testid': !snooze.active && isDefault ? 'snooze-default' : 'snooze-' + m,
+                'aria-pressed': isCurrent,
+                onClick: () =>
+                    run(() =>
+                        snoozeRequest('POST', task.id, {
+                            minutes: m,
+                            occurrence_key: snooze.occurrence_key,
+                        }),
+                    ),
+                className:
+                    'inline-flex min-h-11 min-w-11 max-w-full items-center rounded-full px-3 text-left text-sm font-semibold whitespace-normal transition-colors focus-visible:ring-ring focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden active:opacity-80 disabled:opacity-50 ' +
+                    tone,
+            },
+            t('task_reminders.snooze_in', { minutes: m }),
+        );
     };
 
     return h(
         'section',
-        { className: 'flex flex-col gap-2', 'data-testid': 'reminder-snooze' },
+        { className: 'border-border flex flex-col gap-2 border-t pt-4', 'data-testid': 'reminder-snooze' },
         h(
             'h3',
             { className: 'text-muted-foreground px-1 font-mono text-xs font-semibold tracking-[0.12em] uppercase' },
             t('task_reminders.snooze'),
         ),
-        snooze.active
-            ? h(
-                  'div',
-                  { className: 'bg-surface-card flex flex-col gap-3 rounded-2xl border px-4 py-3' },
-                  h('p', { className: 'text-primary text-sm' }, t('task_reminders.snooze_until', { when: formatWake(snooze.until_at) })),
-                  h(
-                      'div',
-                      { className: 'flex flex-wrap gap-2' },
-                      h(
-                          'button',
-                          {
-                              type: 'button',
-                              disabled: busy || !snooze.can_cancel,
-                              'data-testid': 'snooze-cancel',
-                              onClick: () =>
-                                  run(() =>
-                                      snoozeRequest('DELETE', task.id, {
-                                          occurrence_key: snooze.occurrence_key,
-                                      }),
-                                  ),
-                              className: 'border-border text-primary min-h-11 rounded-full border px-4 text-sm font-semibold disabled:opacity-50',
-                          },
-                          t('task_reminders.snooze_cancel'),
-                      ),
-                      durations.map((m) =>
-                          h(
-                              'button',
-                              {
-                                  key: m,
-                                  type: 'button',
-                                  disabled: busy || !snooze.can_snooze,
-                                  'data-testid': 'snooze-' + m,
-                                  onClick: () =>
-                                      run(() =>
-                                          snoozeRequest('POST', task.id, {
-                                              minutes: m,
-                                              occurrence_key: snooze.occurrence_key,
-                                          }),
-                                      ),
-                                  className:
-                                      'min-h-11 rounded-full border px-3 text-sm font-semibold disabled:opacity-50 ' +
-                                      (m === snooze.duration_minutes
-                                          ? 'border-primary bg-accent-strong text-accent-strong-foreground'
-                                          : 'border-border text-primary'),
-                              },
-                              t('task_reminders.snooze_in', { minutes: m }),
-                          ),
-                      ),
-                  ),
-              )
-            : h(
-                  'div',
-                  { className: 'bg-surface-card flex flex-col gap-3 rounded-2xl border px-4 py-3' },
-                  h('p', { className: 'text-muted-foreground text-sm' }, t('task_reminders.snooze_hint')),
-                  h(
-                      'div',
-                      { className: 'flex flex-wrap gap-2' },
-                      h(
-                          'button',
-                          {
-                              type: 'button',
-                              disabled: busy || !snooze.can_snooze,
-                              'data-testid': 'snooze-default',
-                              onClick: () =>
-                                  run(() =>
-                                      snoozeRequest('POST', task.id, {
-                                          minutes: def,
-                                          occurrence_key: snooze.occurrence_key,
-                                      }),
-                                  ),
-                              className:
-                                  'border-primary bg-accent-strong text-accent-strong-foreground min-h-11 rounded-full border px-4 text-sm font-semibold disabled:opacity-50',
-                          },
-                          t('task_reminders.snooze_in', { minutes: def }),
-                      ),
-                      durations
-                          .filter((m) => m !== def)
-                          .map((m) =>
-                              h(
-                                  'button',
-                                  {
-                                      key: m,
-                                      type: 'button',
-                                      disabled: busy || !snooze.can_snooze,
-                                      'data-testid': 'snooze-' + m,
-                                      onClick: () =>
-                                          run(() =>
-                                              snoozeRequest('POST', task.id, {
-                                                  minutes: m,
-                                                  occurrence_key: snooze.occurrence_key,
-                                              }),
-                                          ),
-                                      className: 'border-border text-primary min-h-11 rounded-full border px-3 text-sm font-semibold disabled:opacity-50',
-                                  },
-                                  t('task_reminders.snooze_in', { minutes: m }),
-                              ),
-                          ),
-                  ),
-              ),
+        h(
+            'div',
+            { className: 'bg-surface-card flex flex-col gap-3 rounded-2xl border px-4 py-3' },
+            snooze.active
+                ? h('p', { className: 'text-primary text-sm font-semibold' }, t('task_reminders.snooze_until', { when: formatWake(snooze.until_at) }))
+                : h('p', { className: 'text-muted-foreground text-sm' }, t('task_reminders.snooze_hint')),
+            h(
+                'div',
+                { role: 'group', 'aria-label': t('task_reminders.snooze'), className: 'flex flex-wrap gap-2' },
+                ordered.map(snoozeChip),
+            ),
+            snooze.active &&
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        disabled: busy || !snooze.can_cancel,
+                        'data-testid': 'snooze-cancel',
+                        onClick: () =>
+                            run(() =>
+                                snoozeRequest('DELETE', task.id, {
+                                    occurrence_key: snooze.occurrence_key,
+                                }),
+                            ),
+                        className:
+                            'border-border text-primary hover:bg-surface focus-visible:ring-ring focus-visible:ring-offset-background inline-flex min-h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden active:opacity-80 disabled:opacity-50',
+                    },
+                    t('task_reminders.snooze_cancel'),
+                ),
+        ),
         error && h('p', { role: 'alert', className: 'text-destructive px-1 text-sm' }, error),
     );
 }
@@ -297,7 +252,11 @@ function ReminderPicker({ task, onPatch }) {
     const val = raw === null || raw === undefined ? null : Number(raw);
     const custom = val !== null && !PRESETS.includes(val);
     const [editing, setEditing] = React.useState(custom);
+    // Held open after a custom value is committed, so the field stays selected and Tab can leave it.
+    const [customHeld, setCustomHeld] = React.useState(custom);
     const [customMin, setCustomMin] = React.useState(custom ? String(val) : '45');
+    const customRef = React.useRef(null);
+    const focusCustom = React.useRef(false);
     const [hour, setHour] = React.useState(Number(task.remind_send_hour ?? 9));
     const [advancedOpen, setAdvancedOpen] = React.useState(
         !!(task.remind_repeat_every_minutes || task.remind_overdue_every_minutes || (task.remind_notify_at_due && val > 0)),
@@ -307,15 +266,24 @@ function ReminderPicker({ task, onPatch }) {
     const [repeatMax, setRepeatMax] = React.useState(Number(task.remind_repeat_max ?? 1));
     const [overdueEvery, setOverdueEvery] = React.useState(task.remind_overdue_every_minutes ?? '');
     const [overdueMax, setOverdueMax] = React.useState(Number(task.remind_overdue_max ?? 0));
-    const [snoozeState, setSnoozeState] = React.useState(task.reminder_snooze || null);
+    const [snoozeState, setSnoozeState] = React.useState(() => snoozeFor(task));
     const timed = !!task.dueTime;
 
     React.useEffect(() => {
-        setSnoozeState(task.reminder_snooze || null);
+        setSnoozeState(snoozeFor(task));
     }, [task.reminder_snooze]);
+
+    const showCustom = editing || customHeld || custom;
+    React.useEffect(() => {
+        if (focusCustom.current && customRef.current) {
+            focusCustom.current = false;
+            customRef.current.focus();
+        }
+    }, [showCustom]);
 
     const patchSimple = (n) => {
         setEditing(false);
+        setCustomHeld(false);
         onPatch({ remind_offset_minutes: n });
         if (n === 0) setNotifyAtDue(true);
         if (n === null) setAdvancedOpen(false);
@@ -340,22 +308,24 @@ function ReminderPicker({ task, onPatch }) {
         });
     };
 
-    const row = (n, label) => {
-        const on = n === val && !editing;
-        return h(
+    const chipCls = (on) =>
+        'inline-flex min-h-11 min-w-11 max-w-full items-center rounded-full border px-3 text-left text-sm font-semibold whitespace-normal transition-colors focus-visible:ring-ring focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden active:opacity-80 ' +
+        (on
+            ? 'border-primary bg-accent-strong text-accent-strong-foreground hover:bg-accent-strong/90'
+            : 'border-border bg-surface-card text-primary hover:bg-surface');
+
+    const choice = (key, label, on, onClick) =>
+        h(
             'button',
             {
-                key: String(n),
+                key: String(key),
                 type: 'button',
-                onClick: () => patchSimple(n),
+                onClick,
                 'aria-pressed': on,
-                className: 'flex min-h-12 w-full items-center gap-2 border-b px-4 py-3 text-left last:border-b-0',
+                className: chipCls(on),
             },
-            h('span', { className: 'text-primary shrink-0 text-base ' + (on ? 'font-bold' : '') }, label),
-            h('span', { className: 'min-w-0 flex-1' }),
-            on && CHECK,
+            label,
         );
-    };
 
     const preview = scheduleLines(t, {
         offset: val,
@@ -368,51 +338,63 @@ function ReminderPicker({ task, onPatch }) {
 
     return h(
         'div',
-        { className: 'flex flex-col gap-5', 'data-testid': 'reminder-picker' },
+        { className: 'flex flex-col gap-4', 'data-testid': 'reminder-picker' },
         h(
             'div',
-            { className: 'bg-surface-card overflow-hidden rounded-2xl border' },
-            row(null, t('task_reminders.off')),
-            PRESETS.map((n) => row(n, offsetLabel(t, n))),
-            h(
-                'button',
-                {
-                    type: 'button',
-                    onClick: () => setEditing(true),
-                    'aria-pressed': editing,
-                    className: 'flex min-h-12 w-full items-center gap-2 border-b px-4 py-3 text-left last:border-b-0',
-                },
-                h('span', { className: 'text-primary shrink-0 text-base ' + (editing ? 'font-bold' : '') }, t('task_reminders.custom')),
-                h('span', { className: 'text-muted-foreground min-w-0 flex-1 truncate text-sm' }, t('task_reminders.custom_hint')),
-                editing && CHECK,
-            ),
+            {
+                role: 'group',
+                'aria-label': t('task_reminders.remind'),
+                className: 'flex flex-wrap gap-2',
+            },
+            choice('off', t('task_reminders.off'), val === null && !editing, () => patchSimple(null)),
+            PRESETS.map((n) => choice(n, offsetLabel(t, n), n === val && !showCustom, () => patchSimple(n))),
+            choice('custom', t('task_reminders.custom'), showCustom, () => {
+                focusCustom.current = true;
+                setEditing(true);
+                setCustomHeld(true);
+            }),
         ),
-        editing &&
+        showCustom &&
             h(
                 'div',
                 { className: 'flex flex-col gap-2 px-1' },
                 h('label', { className: 'text-muted-foreground text-sm' }, t('task_reminders.custom_minutes')),
+                h('p', { className: 'text-muted-foreground text-sm' }, t('task_reminders.custom_hint')),
                 h('input', {
                     type: 'number',
                     min: 0,
                     max: MAX,
                     value: customMin,
                     'data-testid': 'reminder-custom',
+                    ref: customRef,
                     onChange: (e) => setCustomMin(e.target.value),
                     onBlur: () => {
                         const n = Math.max(0, Math.min(MAX, parseInt(customMin, 10) || 0));
                         setCustomMin(String(n));
-                        patchSimple(n);
+                        // A preset number belongs to that chip. Any other value stays in this field.
+                        setCustomHeld(!PRESETS.includes(n));
+                        setEditing(false);
+                        onPatch({ remind_offset_minutes: n });
+                        if (n === 0) setNotifyAtDue(true);
                     },
-                    className: 'border-border bg-surface-card text-primary rounded-xl border px-3 py-2 text-base',
+                    className:
+                        'border-border bg-surface-card text-primary focus-visible:ring-ring focus-visible:ring-offset-background min-h-11 rounded-xl border px-3 text-base focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden',
                 }),
             ),
         val !== null &&
             h(
                 'div',
-                { className: 'bg-surface-card rounded-2xl border px-4 py-3', 'data-testid': 'reminder-preview' },
-                h('p', { className: 'text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase' }, t('task_reminders.preview')),
-                preview.map((line, i) => h('p', { key: i, className: 'text-primary text-sm' }, line)),
+                { className: 'bg-surface-card flex flex-col gap-1.5 rounded-2xl border px-4 py-3', 'data-testid': 'reminder-preview' },
+                h(
+                    'p',
+                    { className: 'text-muted-foreground font-mono text-xs font-semibold tracking-[0.12em] uppercase' },
+                    t('task_reminders.preview'),
+                ),
+                h(
+                    'div',
+                    { className: 'flex flex-col gap-0.5' },
+                    preview.map((line, i) => h('p', { key: i, className: 'text-primary text-sm leading-5' }, line)),
+                ),
             ),
         val !== null &&
             h(
@@ -425,7 +407,8 @@ function ReminderPicker({ task, onPatch }) {
                         'data-testid': 'reminder-advanced-toggle',
                         'aria-expanded': advancedOpen,
                         onClick: () => setAdvancedOpen((o) => !o),
-                        className: 'bg-surface-card flex min-h-12 w-full items-center gap-2 px-4 py-3 text-left',
+                        className:
+                            'bg-surface-card hover:bg-surface focus-visible:ring-ring focus-visible:ring-offset-background flex min-h-11 w-full items-center gap-2 px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden',
                     },
                     h('span', { className: 'text-primary min-w-0 flex-1 text-base font-semibold' }, t('task_reminders.advanced')),
                     h('span', { className: 'text-muted-foreground text-sm' }, advancedOpen ? '▾' : '▸'),
@@ -490,7 +473,7 @@ function ReminderPicker({ task, onPatch }) {
                                                 setRepeatMax(n);
                                                 patchAdvanced({ repeatMax: n });
                                             },
-                                            className: 'border-border bg-surface text-primary w-20 rounded-xl border px-2 py-2 text-base',
+                                            className: 'border-border bg-surface text-primary min-h-11 w-20 rounded-xl border px-2 text-base',
                                         }),
                                     ),
                             ),
@@ -532,7 +515,7 @@ function ReminderPicker({ task, onPatch }) {
                                             setOverdueMax(n);
                                             patchAdvanced({ overdueMax: n });
                                         },
-                                        className: 'border-border bg-surface text-primary w-20 rounded-xl border px-2 py-2 text-base',
+                                        className: 'border-border bg-surface text-primary min-h-11 w-20 rounded-xl border px-2 text-base',
                                     }),
                                 ),
                         ),
@@ -564,7 +547,7 @@ function ReminderPicker({ task, onPatch }) {
                                 onPatch({ remind_send_hour: next });
                                 saveHour(next);
                             },
-                            className: 'border-border bg-surface text-primary rounded-lg border px-2 py-1.5 text-base font-semibold',
+                            className: 'border-border bg-surface text-primary min-h-11 rounded-lg border px-2 text-base font-semibold',
                         },
                         Array.from({ length: 24 }, (_, i) => h('option', { key: i, value: i }, padHour(i))),
                     ),
@@ -577,6 +560,31 @@ function ReminderPicker({ task, onPatch }) {
     );
 }
 
+function ReminderRow({ className, onPush, body }) {
+    const t = useT();
+    const ref = React.useRef(null);
+    React.useEffect(() => {
+        if (!focusReminderRow) return;
+        focusReminderRow = false;
+        const node = ref.current;
+        setTimeout(() => node?.focus(), 0);
+    }, []);
+    return h(
+        'button',
+        {
+            type: 'button',
+            ref,
+            'data-testid': 'reminder-field',
+            className,
+            onClick: () => {
+                focusReminderRow = true;
+                onPush({ aside: t('task_reminders.remind'), render: (ctx) => h(ReminderPicker, ctx) });
+            },
+        },
+        ...body,
+    );
+}
+
 function ReminderField(props) {
     const t = useT();
     const task = props.task || {};
@@ -584,7 +592,7 @@ function ReminderField(props) {
     const raw = task.remind_offset_minutes;
     const val = raw === null || raw === undefined ? null : Number(raw);
     const [local, setLocal] = React.useState(val);
-    const snooze = task.reminder_snooze || {};
+    const snooze = snoozeFor(task);
 
     React.useEffect(() => {
         setLocal(val);
@@ -595,30 +603,32 @@ function ReminderField(props) {
         if (onPatch) onPatch({ remind_offset_minutes: n });
     }
 
-    const valueLabel =
-        snooze.active && snooze.until_at
-            ? t('task_reminders.snooze_short', { when: formatWake(snooze.until_at) })
-            : offsetLabel(t, local);
+    const reminderLabel = offsetLabel(t, local);
+    const snoozeLine =
+        snooze.active && snooze.until_at ? t('task_reminders.snooze_short', { when: formatWake(snooze.until_at) }) : null;
+    const valueLabel = snoozeLine
+        ? h(
+              'span',
+              { className: 'flex min-w-0 max-w-[62%] flex-col items-end text-right' },
+              h('span', { className: 'text-primary text-base font-semibold whitespace-normal' }, reminderLabel),
+              h('span', { className: 'text-muted-foreground text-xs whitespace-normal' }, snoozeLine),
+          )
+        : reminderLabel;
 
     if (props.variant === 'row') {
         const body = [
             BELL('text-primary size-5 shrink-0'),
             h('span', { key: 'k', className: 'text-primary min-w-0 flex-1 truncate text-[17px]' }, t('task_reminders.remind')),
-            h('span', { key: 'v', className: 'text-primary shrink-0 text-base font-semibold' }, valueLabel),
+            h(
+                'span',
+                { key: 'v', className: snoozeLine ? 'min-w-0' : 'text-primary shrink-0 text-base font-semibold' },
+                valueLabel,
+            ),
             CHEVRON,
         ];
         const cls = 'order-2 relative flex min-h-14 w-full items-center gap-3.5 border-b px-4 py-3 text-left last:border-b-0';
         if (props.push) {
-            return h(
-                'button',
-                {
-                    type: 'button',
-                    'data-testid': 'reminder-field',
-                    className: cls,
-                    onClick: () => props.push({ aside: t('task_reminders.remind'), render: (ctx) => h(ReminderPicker, ctx) }),
-                },
-                ...body,
-            );
+            return h(ReminderRow, { className: cls, onPush: props.push, body });
         }
         return h(
             'label',
