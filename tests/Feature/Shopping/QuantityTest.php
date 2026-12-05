@@ -11,6 +11,9 @@ use Modules\Shopping\ShoppingUnit;
 
 use function Pest\Laravel\actingAs;
 
+require_once __DIR__.'/helpers.php';
+require_once __DIR__.'/../Mcp/helpers.php';
+
 it('keeps a legacy quantity and does not invent an amount for it', function () {
     [, $users] = shoppingFamily();
     actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week', 'store' => 'Lidl']);

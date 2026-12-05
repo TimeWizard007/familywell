@@ -16,6 +16,8 @@ use Modules\Shopping\ShoppingShopDepartment;
 
 use function Pest\Laravel\actingAs;
 
+require_once __DIR__.'/helpers.php';
+
 it('keeps a department inside its family', function () {
     [$family, $users] = shoppingFamily(1);
     $created = actingAs($users[0])->postJson('/m/shopping/departments', [
