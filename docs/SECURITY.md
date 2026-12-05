@@ -113,6 +113,18 @@ These are product limits in upstream FamilyWell, not introduced by invite-only r
 
 This fork does not add multi-family creation or switching.
 
+## Shopping units
+
+A custom shopping unit is a row in `shopping_units`, stamped with `family_id` through `BelongsToFamily`. The add and edit endpoints also reject a unit whose `family_id` is not the active family, because route binding runs before that scope is applied. An item can store only a built-in unit key or a slug from its own family. Another family's slug is rejected. Names are unique per family after NFC and Unicode case-folding, including while archived, and the same name in another family is a different row. Normalization fails if the intl extension is missing. Archiving a unit does not move it to another family and does not remove it from items that already use it. There is no delete endpoint, so a unit that items reference cannot be removed.
+
+The quantity text and the optional amount are the same family's item. They follow the list's existing share role: someone who can edit the list can edit the item. No new role is introduced.
+
+## Shopping departments
+
+A family department is a row in `shopping_departments`, stamped with `family_id` through `BelongsToFamily`. The update endpoint also rejects a department whose `family_id` is not the active family, because route binding runs before that scope is applied. Names are unique per family after Unicode case-folding, including while archived. The same name in another family is a different row. Shop aisle routes keep the same family check they already had.
+
+Archiving a department does not move it to another family and does not change the slug stored on an item. There is no delete endpoint, so a department that items or shop aisles reference cannot be removed. The fallback slug `other` cannot be renamed, archived, or removed from a shop. Someone who can edit a list can still set an item's department string, including a slug the catalog does not know. That string is not looked up in another family's catalog.
+
 ## Network
 
 This file does not describe a hosting network or a reverse proxy. The upstream Compose file in this repository publishes Postgres and Redis on `127.0.0.1` only. That is the self-host recipe, not a statement about any other install.

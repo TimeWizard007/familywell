@@ -10,6 +10,7 @@ use App\Support\Tenancy\CurrentFamily;
 use App\Support\Trash\Trash;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Notifications\Notify;
+use Modules\Shopping\Quantity;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
 use Modules\Shopping\ShoppingShop;
@@ -36,9 +37,8 @@ class ShoppingData
     public static function addItem(User $user, ShoppingList $list, array $data): array
     {
         $dup = ShoppingItem::activeDuplicate($list, $data['name']);
-        $item = $list->items()->create([
+        $item = $list->items()->make([
             'name' => $data['name'],
-            'quantity' => $data['quantity'] ?? null,
             'note' => $data['note'] ?? null,
             // For whom / by when: the Classic editor's fields (ShoppingController::storeItem), set by Add details.
             'assigned_to' => $data['assigned_to'] ?? null,
@@ -47,6 +47,7 @@ class ShoppingData
             'alt_stores' => $data['alt_stores'] ?? null,
             'created_by' => $user->id,
         ]);
+        Quantity::saveItem($item, $data);
         ShoppingShop::ensure($data['store'] ?? null);
         foreach ($data['alt_stores'] ?? [] as $alt) {
             ShoppingShop::ensure($alt);
@@ -83,6 +84,9 @@ class ShoppingData
             'list_id' => $i->shopping_list_id,
             'name' => $i->name,
             'quantity' => $i->quantity,
+            'quantity_mode' => $i->quantity_mode,
+            'quantity_amount' => $i->quantity_amount,
+            'quantity_unit' => $i->quantity_unit,
             'note' => $i->note,
             'aisle' => $i->department,
             'store' => $i->store,

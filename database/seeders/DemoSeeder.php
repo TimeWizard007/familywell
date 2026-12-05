@@ -35,9 +35,11 @@ use Modules\Notifications\PushAlert;
 use Modules\Projects\Project;
 use Modules\Projects\ProjectLink;
 use Modules\Recipes\Recipe;
+use Modules\Shopping\DepartmentCatalog;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
 use Modules\Shopping\ShoppingShop;
+use Modules\Shopping\ShoppingUnit;
 use Modules\Spending\Spend;
 use Modules\Spending\SpendCategory;
 use Modules\Spending\SpendEvent;
@@ -277,6 +279,9 @@ class DemoSeeder extends Seeder
                 ]);
             }
         }
+
+        ShoppingUnit::place('Crate', false);
+        DepartmentCatalog::ensureBuiltins((int) CurrentFamily::id());
     }
 
     // ---- Spending ------------------------------------------------------------------------------------

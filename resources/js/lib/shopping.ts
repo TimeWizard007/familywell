@@ -151,18 +151,138 @@ export const setVoiceLang = (code: string): void => {
     }
 };
 
-// "Bump" for the duplicate-item warning: the next quantity for an item already on the list. Leading
-// number +1 ("2" -> "3", "1 gallon" -> "2 gallon"); empty means one, so it becomes "2"; free text with no
-// leading number ("some") can't be bumped and returns null (the button is hidden).
+// A leading number, keeping a dot or comma decimal and the rest of the text ("3 zgrzewki", "1,50 kg").
+// Unnumbered text does not match. The separator and the number of decimal places stay as typed.
+const QUANTITY_NUMBER = /^(\d+)(?:([.,])(\d+))?([\s\S]*)$/;
+
+/** True when plus/minus can change the quantity: empty, or a leading integer or decimal. */
+export const quantitySteppable = (q: string | null | undefined): boolean => {
+    const cur = (q ?? '').trim();
+    return cur === '' || QUANTITY_NUMBER.test(cur);
+};
+
+/** The leading number as typed ("1,50"), or null when the text does not start with a digit. */
+export const quantityNumber = (q: string | null | undefined): string | null => {
+    const cur = (q ?? '').trim();
+    const m = /^(\d+(?:[.,]\d+)?)/.exec(cur);
+    return m ? m[1] : null;
+};
+
+/**
+ * Move a quantity by `delta` without throwing away the words after the number.
+ * "3 zgrzewki" + 1 is "4 zgrzewki". "1,5 kg" + 1 is "2,5 kg". "a few" and "kilka" come back unchanged.
+ * An empty field starts at 0, so +1 writes "1" and -1 writes "0". The result is never negative.
+ * A value this cannot read safely (too many decimal places, an unsafe integer) is left unchanged.
+ */
+export const stepQuantity = (q: string | null | undefined, delta: number): string => {
+    const original = q ?? '';
+    const cur = original.trim();
+    if (cur === '') return String(Math.max(0, delta));
+    const m = QUANTITY_NUMBER.exec(cur);
+    if (!m) return original;
+    const scale = m[3]?.length ?? 0;
+    if (scale > 6) return original;
+    const factor = 10 ** scale;
+    const current = Number(m[1]) * factor + (m[3] ? Number(m[3]) : 0);
+    if (!Number.isSafeInteger(current)) return original;
+    const next = current + delta * factor;
+    if (!Number.isSafeInteger(next)) return original;
+    const clamped = Math.max(0, next);
+    const rest = m[4] ?? '';
+    if (!m[2]) return String(clamped) + rest;
+    const whole = Math.trunc(clamped / factor);
+    const fraction = String(clamped % factor).padStart(scale, '0');
+    return `${whole}${m[2]}${fraction}${rest}`;
+};
+
+// "Bump" for the duplicate-item warning: the next quantity for an item already on the list.
+// Empty means one, so it becomes "2". Free text with no leading number ("some", "kilka") cannot be
+// bumped and returns null (the button is hidden). Numbered text uses the same step as the sheet.
 export const bumpQuantity = (q: string | null | undefined): string | null => {
     const cur = (q ?? '').trim();
     if (cur === '') return '2';
-    const m = /^(\d+)(.*)$/.exec(cur);
-    return m ? String(Number(m[1]) + 1) + m[2] : null;
+    const next = stepQuantity(cur, 1);
+    return next === cur ? null : next;
+};
+
+/** Voice review shows a blank quantity as one. The first tap writes that count; it does not go below 1. */
+export const stepVoiceQuantity = (q: string | null | undefined, delta: number): string => {
+    if ((q ?? '').trim() === '') return String(Math.max(1, 1 + delta));
+    return stepQuantity(q, delta);
 };
 
 // Mirror of ShoppingItem::normalizeName (PHP): lower-case, whitespace collapsed, surrounding punctuation
 // dropped. Used only to find the existing row the server's duplicate warning refers to (for "Bump").
+// Built-in unit keys. The key is also the symbol stored in the legacy quantity string.
+export const BUILTIN_UNIT_KEYS = ['pcs', 'pkg', 'multipack', 'kg', 'g', 'l', 'ml', 'bottle', 'can', 'jar', 'carton', 'bunch', 'roll', 'pair'] as const;
+
+/** Canonical amount ("1,50" → "1.50"). Null when empty or not a safe decimal. No float. */
+export const parseAmount = (raw: string | null | undefined): string | null => {
+    const cur = (raw ?? '').trim();
+    const m = /^(\d{1,12})(?:[.,](\d{1,6}))?$/.exec(cur);
+    if (!m) return null;
+    const whole = m[1].replace(/^0+(?=\d)/, '');
+    return m[2] ? `${whole}.${m[2]}` : whole;
+};
+
+/** Move a structured amount by one whole unit. "1.10" + 1 is "2.10". An empty field starts at 0. */
+export const stepAmount = (raw: string | null | undefined, delta: number): string => {
+    const cur = (raw ?? '').trim();
+    if (cur === '') return String(Math.max(0, delta));
+    const canonical = parseAmount(cur);
+    if (!canonical) return cur;
+    const m = /^(\d+)(?:\.(\d+))?$/.exec(canonical);
+    if (!m) return cur;
+    const scale = m[2]?.length ?? 0;
+    const factor = 10 ** scale;
+    const current = Number(m[1]) * factor + (m[2] ? Number(m[2]) : 0);
+    if (!Number.isSafeInteger(current)) return cur;
+    const next = current + delta * factor;
+    if (!Number.isSafeInteger(next)) return cur;
+    const clamped = Math.max(0, next);
+    if (!m[2]) return String(clamped);
+    const whole = Math.trunc(clamped / factor);
+    const fraction = String(clamped % factor).padStart(scale, '0');
+    return `${whole}.${fraction}`;
+};
+
+export const composeQuantity = (amount: string, suffix: string | null): string => {
+    const canonical = parseAmount(amount);
+    if (!canonical) return '';
+    return suffix ? `${canonical} ${suffix}` : canonical;
+};
+
+export const unitSuffix = (unit: string | null, units: { slug: string; name: string }[]): string | null => {
+    if (!unit) return null;
+    if ((BUILTIN_UNIT_KEYS as readonly string[]).includes(unit)) return unit;
+    return units.find((u) => u.slug === unit)?.name ?? unit;
+};
+
+export type QuantityState = {
+    quantity: string | null;
+    quantityMode?: string | null;
+    quantityAmount?: string | null;
+    quantityUnit?: string | null;
+};
+
+/** Next quantity for the duplicate warning. Structured items step the amount. Free text uses bumpQuantity. */
+export const bumpItem = (
+    item: QuantityState,
+    units: { slug: string; name: string }[] = [],
+): { quantity: string; payload: Record<string, unknown> } | null => {
+    if (item.quantityMode === 'structured' && item.quantityAmount) {
+        const next = stepAmount(item.quantityAmount, 1);
+        const preview = composeQuantity(next, unitSuffix(item.quantityUnit ?? null, units));
+        if (!preview) return null;
+        return {
+            quantity: preview,
+            payload: { quantity_mode: 'structured', quantity_amount: next, quantity_unit: item.quantityUnit ?? null },
+        };
+    }
+    const next = bumpQuantity(item.quantity);
+    return next === null ? null : { quantity: next, payload: { quantity: next } };
+};
+
 export const normalizeItemName = (name: string): string =>
     name
         .trim()

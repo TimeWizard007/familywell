@@ -1,20 +1,10 @@
 import { AudioLines, ClipboardPaste, Loader2, Mic, Minus, Plus, X } from 'lucide-react';
 
 import { useT } from '@/lib/i18n';
+import { quantityNumber, stepVoiceQuantity } from '@/lib/shopping';
 
 export type ReviewItem = { name: string; quantity: string; department: string; note: string; on_list?: boolean };
 export type ReviewGroup = { slug: string; name: string; entries: { it: ReviewItem; idx: number }[] };
-
-// The stepper's number: the quantity's leading number ("5", "2 kg" -> 2), empty = 1. Free text with no number ("a few")
-// has none, so that row gets no stepper (its quantity stays as said).
-const leadingNumber = (q: string): number | null => {
-    const cur = q.trim();
-    if (cur === '') return 1;
-    const m = /^(\d+)/.exec(cur);
-    return m ? Number(m[1]) : null;
-};
-// The same quantity with its leading number set to n ("2 kg" -> "3 kg"); empty becomes plain "n".
-const withNumber = (q: string, n: number): string => (/^\d+/.test(q.trim()) ? q.trim().replace(/^\d+/, String(n)) : String(n));
 
 // S3 "Here's what I heard" (design gNFrL, the Voice Sheet): a white sheet over the dimmed list. What you said in a quote
 // box, the items by aisle in one card with a −/+ stepper each, anything already on the list flagged in yellow with a
@@ -90,7 +80,7 @@ export function VoiceReview({
                                 </h3>
                                 {g.entries.map(({ it, idx }) => {
                                     const dup = it.on_list ? existing(it) : null;
-                                    const n = leadingNumber(it.quantity);
+                                    const n = quantityNumber(it.quantity);
                                     return (
                                         // A duplicate is the design's yellow row (fixed ink on sun-soft, in either theme).
                                         <div key={idx} className={`flex items-center gap-2 px-4 py-2.5 ${dup ? 'bg-sun-soft text-ink' : ''}`}>
@@ -117,22 +107,22 @@ export function VoiceReview({
                                                     {t('shopping.bump_to', { n: dup.bump })}
                                                 </button>
                                             ) : (
-                                                n !== null && (
-                                                    <span className="bg-muted flex h-10 shrink-0 items-center rounded-full">
+                                                (n !== null || it.quantity.trim() === '') && (
+                                                    <span className="bg-muted flex min-h-11 shrink-0 items-center rounded-full">
                                                         <button
                                                             type="button"
-                                                            onClick={() => onQuantity(idx, withNumber(it.quantity, Math.max(1, n - 1)))}
+                                                            onClick={() => onQuantity(idx, stepVoiceQuantity(it.quantity, -1))}
                                                             aria-label={t('shopping.decrease')}
-                                                            className="flex size-10 items-center justify-center"
+                                                            className="focus-visible:ring-ring focus-visible:ring-offset-background flex size-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden"
                                                         >
                                                             <Minus className="size-4" />
                                                         </button>
-                                                        <span className="min-w-4 text-center font-semibold tabular-nums">{n}</span>
+                                                        <span className="min-w-4 text-center font-semibold tabular-nums">{n ?? '1'}</span>
                                                         <button
                                                             type="button"
-                                                            onClick={() => onQuantity(idx, withNumber(it.quantity, n + 1))}
+                                                            onClick={() => onQuantity(idx, stepVoiceQuantity(it.quantity, 1))}
                                                             aria-label={t('shopping.increase')}
-                                                            className="flex size-10 items-center justify-center"
+                                                            className="focus-visible:ring-ring focus-visible:ring-offset-background flex size-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden"
                                                         >
                                                             <Plus className="size-4" />
                                                         </button>

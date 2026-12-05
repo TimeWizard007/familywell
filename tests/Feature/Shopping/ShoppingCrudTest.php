@@ -2,7 +2,6 @@
 
 use App\Models\Family;
 use App\Models\User;
-use App\Support\Modules\ModuleRegistry;
 use App\Support\Sharing\ShareAccess;
 use App\Support\Translations;
 use Modules\Shopping\ShoppingAisle;
@@ -13,20 +12,7 @@ use Modules\Shopping\StoreTemplates;
 
 use function Pest\Laravel\actingAs;
 
-// A family with the shopping module installed, enabled, and active in session.
-function shoppingFamily(int $members = 2): array
-{
-    $users = User::factory()->count($members)->create();
-    $family = Family::factory()->create(['owner_id' => $users[0]->id]);
-    foreach ($users as $i => $u) {
-        $family->members()->attach($u, ['role' => $i === 0 ? 'admin' : 'member']);
-    }
-    session(['active_family_id' => $family->id]);
-    test()->artisan('modules:migrate')->assertExitCode(0);
-    app(ModuleRegistry::class)->enable('shopping', $family->id);
-
-    return [$family, $users];
-}
+require_once __DIR__.'/helpers.php';
 
 it('404s when the module is not enabled', function () {
     $user = User::factory()->create();
@@ -114,6 +100,38 @@ it('scopes aisles to the family (another family cannot touch them)', function ()
     // A user from a different family gets a 404 on the family-scoped aisle model binding.
     [, $others] = shoppingFamily();
     actingAs($others[0])->deleteJson("/m/shopping/aisles/{$aisleId}")->assertNotFound();
+});
+
+it('keeps a custom shop department and a free-text quantity when an item is edited', function () {
+    [, $users] = shoppingFamily(1);
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Zakupy', 'store' => 'Biedronka'])->assertRedirect();
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    $created = actingAs($users[0])->postJson("/m/shopping/lists/{$list->id}/aisles", [
+        'name' => 'Napoje gazowane',
+        'icon' => 'cup-soda',
+    ])->assertOk();
+    $slug = collect($created->json('aisles'))->firstWhere('name', 'Napoje gazowane')['slug'];
+    expect($created->json('aisles'))->not->toBeEmpty()
+        ->and($slug)->not->toBe('other');
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Cola',
+        'quantity' => '3 zgrzewki',
+        'department' => $slug,
+        'store' => 'Biedronka',
+    ])->assertRedirect();
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first();
+    expect($item->quantity)->toBe('3 zgrzewki')->and($item->department)->toBe($slug);
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
+        'name' => 'Cola',
+        'quantity' => '4 zgrzewki',
+        'department' => $slug,
+    ])->assertRedirect();
+    expect($item->fresh()->quantity)->toBe('4 zgrzewki')
+        ->and($item->fresh()->department)->toBe($slug)
+        ->and(ShoppingAisle::withoutGlobalScopes()->where('slug', $slug)->value('name'))->toBe('Napoje gazowane');
 });
 
 it('creates a list, adds an item, toggles it, and deletes it', function () {

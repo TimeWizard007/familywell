@@ -1,0 +1,503 @@
+<?php
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Modules\Shopping\Quantity;
+use Modules\Shopping\ShoppingItem;
+use Modules\Shopping\ShoppingList;
+use Modules\Shopping\ShoppingUnit;
+
+use function Pest\Laravel\actingAs;
+
+require_once __DIR__.'/helpers.php';
+require_once __DIR__.'/../Mcp/helpers.php';
+
+it('keeps a legacy quantity and does not invent an amount for it', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week', 'store' => 'Lidl']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Cola', 'quantity' => '3 zgrzewki',
+    ])->assertRedirect();
+
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first();
+    expect($item->quantity)->toBe('3 zgrzewki')
+        ->and($item->quantity_amount)->toBeNull()
+        ->and($item->quantity_unit)->toBeNull()
+        ->and($item->quantity_mode)->toBeNull();
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", ['name' => 'Cola zero'])->assertRedirect();
+    expect($item->fresh()->quantity)->toBe('3 zgrzewki')->and($item->fresh()->quantity_mode)->toBeNull();
+});
+
+it('stores a decimal amount without a float and keeps a comma or a dot', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Flour',
+        'quantity_mode' => 'structured',
+        'quantity_amount' => '1,50',
+        'quantity_unit' => 'kg',
+    ])->assertRedirect();
+
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Flour')->first();
+    expect($item->quantity_amount)->toBe('1.50')
+        ->and($item->quantity)->toBe('1.50 kg')
+        ->and($item->quantity_unit)->toBe('kg')
+        ->and($item->quantity_mode)->toBe('structured')
+        ->and(Quantity::step('1.10', 1))->toBe('2.10')
+        ->and(Quantity::step('0.10', -1))->toBe('0.00')
+        ->and(Quantity::canonicalAmount('1.5'))->toBe('1.5');
+});
+
+it('stores a quantity with no unit, zero, and rejects a negative or unreadable amount', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    $post = fn (array $extra) => actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", ['name' => 'Eggs', ...$extra]);
+
+    $post(['quantity_mode' => 'structured', 'quantity_amount' => '2'])->assertRedirect();
+    $plain = ShoppingItem::withoutGlobalScopes()->where('name', 'Eggs')->first();
+    expect($plain->quantity)->toBe('2')->and($plain->quantity_unit)->toBeNull();
+
+    actingAs($users[0])->patch("/m/shopping/items/{$plain->id}", [
+        'quantity_mode' => 'structured', 'quantity_amount' => '0',
+    ])->assertRedirect();
+    expect($plain->fresh()->quantity)->toBe('0')->and($plain->fresh()->quantity_amount)->toBe('0');
+
+    actingAs($users[0])->patch("/m/shopping/items/{$plain->id}", [
+        'quantity_mode' => 'structured', 'quantity_amount' => '',
+    ])->assertRedirect();
+    expect($plain->fresh()->quantity)->toBeNull()->and($plain->fresh()->quantity_mode)->toBeNull();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Bad', 'quantity_mode' => 'structured', 'quantity_amount' => '-1',
+    ])->assertSessionHasErrors('quantity_amount');
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Bad', 'quantity_mode' => 'structured', 'quantity_amount' => '1.2.3',
+    ])->assertSessionHasErrors('quantity_amount');
+    expect(ShoppingItem::withoutGlobalScopes()->where('name', 'Bad')->exists())->toBeFalse();
+});
+
+it('switches between free text and a structured amount without parsing the old words', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Milk', 'quantity' => 'kilka',
+    ])->assertRedirect();
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Milk')->first();
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
+        'quantity_mode' => 'structured', 'quantity_amount' => '2', 'quantity_unit' => 'pcs',
+    ])->assertRedirect();
+    expect($item->fresh()->quantity)->toBe('2 pcs')->and($item->fresh()->quantity_amount)->toBe('2');
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
+        'quantity_mode' => 'text', 'quantity' => 'a few',
+    ])->assertRedirect();
+    expect($item->fresh()->quantity)->toBe('a few')
+        ->and($item->fresh()->quantity_mode)->toBeNull()
+        ->and($item->fresh()->quantity_amount)->toBeNull()
+        ->and($item->fresh()->quantity_unit)->toBeNull();
+});
+
+it('clears structured fields when an older client writes only the quantity string', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Rice', 'quantity_mode' => 'structured', 'quantity_amount' => '1', 'quantity_unit' => 'kg',
+    ])->assertRedirect();
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Rice')->first();
+
+    $item->update(['quantity' => 'a few']);
+    expect($item->fresh()->quantity)->toBe('a few')
+        ->and($item->fresh()->quantity_amount)->toBeNull()
+        ->and($item->fresh()->quantity_unit)->toBeNull()
+        ->and($item->fresh()->quantity_mode)->toBeNull();
+});
+
+it('renames and archives a family unit without changing its slug', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    $created = actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'zgrzewki'])->assertOk();
+    expect($created->json('slug'))->toBe('zgrzewki');
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'zgrzewki',
+    ])->assertRedirect();
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first();
+    expect($item->quantity)->toBe('3 zgrzewki');
+
+    $unit = ShoppingUnit::withoutGlobalScopes()->where('slug', 'zgrzewki')->first();
+    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['name' => 'zgrzewka'])->assertOk();
+    expect($unit->fresh()->slug)->toBe('zgrzewki')->and($item->fresh()->quantity)->toBe('3 zgrzewka');
+
+    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['archived' => true])->assertOk();
+    expect($item->fresh()->quantity_unit)->toBe('zgrzewki')->and($item->fresh()->quantity)->toBe('3 zgrzewka');
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
+        'quantity_mode' => 'structured', 'quantity_amount' => '4', 'quantity_unit' => 'zgrzewki',
+    ])->assertRedirect();
+    expect($item->fresh()->quantity)->toBe('4 zgrzewka');
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Water', 'quantity_mode' => 'structured', 'quantity_amount' => '1', 'quantity_unit' => 'zgrzewki',
+    ])->assertSessionHasErrors('quantity_unit');
+});
+
+it('does not let another family read or use a custom unit', function () {
+    [, $usersA] = shoppingFamily();
+    actingAs($usersA[0])->postJson('/m/shopping/units', ['name' => 'opakowanie'])->assertOk();
+    $unit = ShoppingUnit::withoutGlobalScopes()->where('slug', 'opakowanie')->first();
+
+    [, $usersB] = shoppingFamily();
+    actingAs($usersB[0])->patchJson("/m/shopping/units/{$unit->id}", ['name' => 'stolen'])->assertNotFound();
+    expect($unit->fresh()->name)->toBe('opakowanie');
+
+    actingAs($usersB[0])->post('/m/shopping/lists', ['name' => 'Theirs']);
+    $list = ShoppingList::withoutGlobalScopes()->where('name', 'Theirs')->first();
+    actingAs($usersB[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Soap', 'quantity_mode' => 'structured', 'quantity_amount' => '1', 'quantity_unit' => 'opakowanie',
+    ])->assertSessionHasErrors('quantity_unit');
+});
+
+it('copies structured quantity when a list is duplicated', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Flour', 'quantity_mode' => 'structured', 'quantity_amount' => '1.5', 'quantity_unit' => 'kg',
+    ])->assertRedirect();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/duplicate")->assertRedirect();
+    $copy = ShoppingItem::withoutGlobalScopes()->where('name', 'Flour')->where('shopping_list_id', '!=', $list->id)->first();
+    expect($copy->quantity)->toBe('1.5 kg')
+        ->and($copy->quantity_amount)->toBe('1.5')
+        ->and($copy->quantity_unit)->toBe('kg')
+        ->and($copy->quantity_mode)->toBe('structured');
+});
+
+it('keeps an invite.5 quantity string when the structured columns are added', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Old']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    Schema::dropIfExists('shopping_units');
+    Schema::table('shopping_items', function (Blueprint $table) {
+        $table->dropColumn(['quantity_amount', 'quantity_unit', 'quantity_mode']);
+    });
+    $id = DB::table('shopping_items')->insertGetId([
+        'family_id' => $list->family_id,
+        'shopping_list_id' => $list->id,
+        'name' => 'Cola',
+        'quantity' => '3 zgrzewki',
+        'department' => 'other',
+        'bought' => 0,
+        'position' => 0,
+        'created_by' => $users[0]->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $migration = require base_path('modules/shopping/database/migrations/2026_12_05_120000_add_structured_quantity.php');
+    $migration->up();
+
+    $row = DB::table('shopping_items')->where('id', $id)->first();
+    expect($row->quantity)->toBe('3 zgrzewki')
+        ->and($row->quantity_amount)->toBeNull()
+        ->and($row->quantity_unit)->toBeNull()
+        ->and($row->quantity_mode)->toBeNull()
+        ->and(Schema::hasTable('shopping_units'))->toBeTrue();
+});
+
+it('accepts structured quantity over MCP and still accepts a quantity string alone', function () {
+    [, , $token] = shoppingToken();
+    [, $list] = mcpTool($token, 'shopping_create_list', ['name' => 'Groceries']);
+
+    [$err, $text] = mcpTool($token, 'shopping_add_item', ['list_id' => $list['id'], 'name' => 'Milk', 'quantity' => 'a few']);
+    expect($err)->toBeFalse()
+        ->and($text['quantity'])->toBe('a few')
+        ->and($text['quantity_mode'])->toBeNull()
+        ->and($text['quantity_amount'])->toBeNull();
+
+    [$err, $item] = mcpTool($token, 'shopping_add_item', [
+        'list_id' => $list['id'], 'name' => 'Flour', 'quantity_mode' => 'structured', 'quantity_amount' => '1,5', 'quantity_unit' => 'kg',
+    ]);
+    expect($err)->toBeFalse()
+        ->and($item['quantity'])->toBe('1.5 kg')
+        ->and($item['quantity_amount'])->toBe('1.5')
+        ->and($item['quantity_unit'])->toBe('kg')
+        ->and($item['quantity_mode'])->toBe('structured');
+
+    [$err, $noted] = mcpTool($token, 'shopping_update_item', ['item_id' => $item['id'], 'note' => 'cold']);
+    expect($err)->toBeFalse()
+        ->and($noted['note'])->toBe('cold')
+        ->and($noted['quantity'])->toBe('1.5 kg')
+        ->and($noted['quantity_mode'])->toBe('structured')
+        ->and($noted['quantity_amount'])->toBe('1.5')
+        ->and($noted['quantity_unit'])->toBe('kg');
+
+    [$err, $upd] = mcpTool($token, 'shopping_update_item', ['item_id' => $item['id'], 'quantity' => 'some']);
+    expect($err)->toBeFalse()
+        ->and($upd['quantity'])->toBe('some')
+        ->and($upd['quantity_mode'])->toBeNull()
+        ->and($upd['quantity_amount'])->toBeNull()
+        ->and($upd['quantity_unit'])->toBeNull();
+});
+
+it('keeps one custom unit per normalized name inside a family', function () {
+    [$familyA, $usersA] = shoppingFamily();
+    $first = actingAs($usersA[0])->postJson('/m/shopping/units', ['name' => '  Źdźbła   źdźbła  '])->assertOk();
+    expect($first->json('name'))->toBe('Źdźbła źdźbła')
+        ->and($first->json('reused'))->toBeFalse()
+        ->and($first->json('slug'))->not->toBe('');
+
+    actingAs($usersA[0])->postJson('/m/shopping/units', ['name' => 'źdźbła ŹDŹBŁA'])->assertStatus(422)->assertJsonValidationErrors('name');
+    $again = actingAs($usersA[0])->postJson('/m/shopping/units', ['name' => '  źdźbła   źdźbła ', 'reuse' => true])->assertOk();
+    expect($again->json('slug'))->toBe($first->json('slug'))
+        ->and($again->json('reused'))->toBeTrue()
+        ->and($again->json('name'))->toBe('Źdźbła źdźbła');
+    expect(ShoppingUnit::withoutGlobalScopes()->where('family_id', $familyA->id)->count())->toBe(1);
+
+    [$familyB, $usersB] = shoppingFamily();
+    actingAs($usersB[0])->postJson('/m/shopping/units', ['name' => 'Źdźbła źdźbła'])->assertOk();
+    expect(ShoppingUnit::withoutGlobalScopes()->where('name_key', 'źdźbła źdźbła')->count())->toBe(2)
+        ->and(ShoppingUnit::withoutGlobalScopes()->where('family_id', $familyB->id)->count())->toBe(1);
+
+    if (class_exists(Normalizer::class)) {
+        $composed = "a\u{0308}";
+        actingAs($usersB[0])->postJson('/m/shopping/units', ['name' => 'ä'])->assertOk();
+        actingAs($usersB[0])->postJson('/m/shopping/units', ['name' => $composed, 'reuse' => true])->assertOk()->assertJsonPath('reused', true);
+    }
+});
+
+it('rejects a custom unit that matches a built-in symbol or a shipped label', function () {
+    [, $users] = shoppingFamily();
+    foreach (['KG', 'pcs', 'Kilograms', 'Kilogrammes', 'No unit'] as $name) {
+        actingAs($users[0])->postJson('/m/shopping/units', ['name' => $name])->assertStatus(422)->assertJsonValidationErrors('name');
+    }
+    expect(ShoppingUnit::withoutGlobalScopes()->count())->toBe(0);
+});
+
+it('reserves an archived name and refuses a rename onto another unit', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'zgrzewki'])->assertOk();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'butelki'])->assertOk();
+    $zgrzewki = ShoppingUnit::withoutGlobalScopes()->where('slug', 'zgrzewki')->first();
+    $butelki = ShoppingUnit::withoutGlobalScopes()->where('slug', 'butelki')->first();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'butelki',
+    ])->assertRedirect();
+
+    actingAs($users[0])->patchJson("/m/shopping/units/{$butelki->id}", ['name' => '  Zgrzewki '])->assertStatus(422);
+    expect($butelki->fresh()->slug)->toBe('butelki')->and($butelki->fresh()->name)->toBe('butelki');
+    expect(ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first()->quantity)->toBe('3 butelki');
+
+    actingAs($users[0])->patchJson("/m/shopping/units/{$zgrzewki->id}", ['archived' => true])->assertOk();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Zgrzewki'])->assertStatus(422);
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Zgrzewki', 'reuse' => true])->assertStatus(422);
+    actingAs($users[0])->patchJson("/m/shopping/units/{$butelki->id}", ['name' => 'zgrzewki'])->assertStatus(422);
+    expect(ShoppingUnit::withoutGlobalScopes()->count())->toBe(2);
+
+    actingAs($users[0])->patchJson("/m/shopping/units/{$zgrzewki->id}", ['archived' => false])->assertOk();
+    expect($zgrzewki->fresh()->archived_at)->toBeNull()->and($zgrzewki->fresh()->slug)->toBe('zgrzewki');
+});
+
+it('rewrites the quantity string when a rename only changes case or spacing', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Zgrzewki'])->assertOk();
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'zgrzewki',
+    ])->assertRedirect();
+
+    $unit = ShoppingUnit::withoutGlobalScopes()->where('slug', 'zgrzewki')->first();
+    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['name' => '  zgrzewki  '])->assertOk();
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first();
+    expect($unit->fresh()->slug)->toBe('zgrzewki')
+        ->and($unit->fresh()->name)->toBe('zgrzewki')
+        ->and($unit->fresh()->name_key)->toBe('zgrzewki')
+        ->and($item->quantity)->toBe('3 zgrzewki')
+        ->and($item->quantity_unit)->toBe('zgrzewki');
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", ['note' => 'cold'])->assertRedirect();
+    expect($item->fresh()->note)->toBe('cold')
+        ->and($item->fresh()->quantity)->toBe('3 zgrzewki')
+        ->and($item->fresh()->quantity_amount)->toBe('3')
+        ->and($item->fresh()->quantity_mode)->toBe('structured');
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
+        'quantity_mode' => 'structured', 'quantity_amount' => '4', 'quantity_unit' => 'zgrzewki',
+    ])->assertRedirect();
+    expect($item->fresh()->quantity)->toBe('4 zgrzewki');
+});
+
+it('stores the widest safe decimal and rejects one that does not fit', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    $name = str_repeat('ą', 40);
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => $name])->assertOk();
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Rice', 'quantity_mode' => 'structured', 'quantity_amount' => '999999999999.999999', 'quantity_unit' => ShoppingUnit::withoutGlobalScopes()->first()->slug,
+    ])->assertRedirect();
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Rice')->first();
+    expect($item->quantity_amount)->toBe('999999999999.999999')
+        ->and(mb_strlen($item->quantity))->toBe(60);
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Too big', 'quantity_mode' => 'structured', 'quantity_amount' => '1000000000000', 'quantity_unit' => 'kg',
+    ])->assertSessionHasErrors('quantity_amount');
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Too fine', 'quantity_mode' => 'structured', 'quantity_amount' => '1.1234567', 'quantity_unit' => 'kg',
+    ])->assertSessionHasErrors('quantity_amount');
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => str_repeat('b', 41)])->assertStatus(422);
+    expect(ShoppingItem::withoutGlobalScopes()->whereIn('name', ['Too big', 'Too fine'])->count())->toBe(0);
+});
+
+it('reuses the unit that won a concurrent create', function () {
+    [$family, $users] = shoppingFamily();
+    $inserted = false;
+    ShoppingUnit::creating(function (ShoppingUnit $unit) use (&$inserted, $family) {
+        if ($inserted || $unit->name_key !== 'zgrzewki') {
+            return;
+        }
+        $inserted = true;
+        ShoppingUnit::withoutEvents(function () use ($family) {
+            $winner = new ShoppingUnit(['slug' => 'winner', 'name' => 'zgrzewki', 'name_key' => 'zgrzewki']);
+            $winner->family_id = $family->id;
+            $winner->save();
+        });
+    });
+
+    $created = actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'zgrzewki', 'reuse' => true])->assertOk();
+    expect($created->json('slug'))->toBe('winner')->and($created->json('reused'))->toBeTrue();
+    expect(ShoppingUnit::withoutGlobalScopes()->where('family_id', $family->id)->count())->toBe(1);
+
+    expect(function () use ($family) {
+        $dup = new ShoppingUnit(['slug' => 'other', 'name' => 'zgrzewki', 'name_key' => 'zgrzewki']);
+        $dup->family_id = $family->id;
+        $dup->save();
+    })->toThrow(UniqueConstraintViolationException::class);
+});
+
+it('keeps both rows when a later migration meets duplicate labels', function () {
+    [$family, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    Schema::table('shopping_units', function (Blueprint $table) {
+        $table->dropUnique(['family_id', 'name_key']);
+        $table->dropColumn('name_key');
+    });
+    $now = now();
+    DB::table('shopping_units')->insert([
+        ['family_id' => $family->id, 'slug' => 'zgrzewki', 'name' => 'zgrzewki', 'created_at' => $now, 'updated_at' => $now],
+        ['family_id' => $family->id, 'slug' => 'zgrzewki-2', 'name' => 'zgrzewki', 'created_at' => $now, 'updated_at' => $now],
+    ]);
+    DB::table('shopping_items')->insert([
+        'family_id' => $family->id,
+        'shopping_list_id' => $list->id,
+        'name' => 'Cola',
+        'quantity' => '3 zgrzewki',
+        'quantity_amount' => '3',
+        'quantity_unit' => 'zgrzewki-2',
+        'quantity_mode' => 'structured',
+        'department' => 'other',
+        'bought' => 0,
+        'position' => 0,
+        'created_by' => $users[0]->id,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    $before = DB::table('shopping_items')->count();
+    $migration = require base_path('modules/shopping/database/migrations/2026_12_05_130000_unique_shopping_unit_names.php');
+    $migration->up();
+
+    $units = DB::table('shopping_units')->where('family_id', $family->id)->orderBy('id')->get();
+    expect($units)->toHaveCount(2)
+        ->and($units[0]->slug)->toBe('zgrzewki')
+        ->and($units[0]->name)->toBe('zgrzewki')
+        ->and($units[1]->slug)->toBe('zgrzewki-2')
+        ->and($units[1]->name_key)->not->toBe($units[0]->name_key);
+    $item = DB::table('shopping_items')->where('quantity_unit', 'zgrzewki-2')->first();
+    expect($item->quantity)->toBe('3 '.$units[1]->name)
+        ->and($item->quantity_mode)->toBe('structured')
+        ->and(mb_strlen($item->quantity))->toBeLessThanOrEqual(60)
+        ->and(mb_strlen($units[1]->name))->toBeLessThanOrEqual(40)
+        ->and(DB::table('shopping_items')->count())->toBe($before);
+});
+
+it('shortens only a duplicate 40 character name and keeps the quantity string in step', function () {
+    [$family, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    $long = str_repeat('N', 40);
+    $amount = '123456789012.123456';
+
+    Schema::table('shopping_units', function (Blueprint $table) {
+        $table->dropUnique(['family_id', 'name_key']);
+        $table->dropColumn('name_key');
+    });
+    $now = now();
+    DB::table('shopping_units')->insert([
+        ['family_id' => $family->id, 'slug' => 'crate', 'name' => $long, 'created_at' => $now, 'updated_at' => $now],
+        ['family_id' => $family->id, 'slug' => 'crate-2', 'name' => $long, 'created_at' => $now, 'updated_at' => $now],
+    ]);
+    DB::table('shopping_items')->insert([
+        'family_id' => $family->id,
+        'shopping_list_id' => $list->id,
+        'name' => 'Water',
+        'quantity' => $amount.' '.$long,
+        'quantity_amount' => $amount,
+        'quantity_unit' => 'crate-2',
+        'quantity_mode' => 'structured',
+        'department' => 'other',
+        'bought' => 0,
+        'position' => 0,
+        'created_by' => $users[0]->id,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    $migration = require base_path('modules/shopping/database/migrations/2026_12_05_130000_unique_shopping_unit_names.php');
+    $migration->up();
+
+    $units = DB::table('shopping_units')->where('family_id', $family->id)->orderBy('id')->get();
+    $item = DB::table('shopping_items')->where('quantity_unit', 'crate-2')->first();
+    expect($units)->toHaveCount(2)
+        ->and($units[0]->slug)->toBe('crate')
+        ->and($units[0]->name)->toBe($long)
+        ->and($units[1]->slug)->toBe('crate-2')
+        ->and(mb_strlen($units[1]->name))->toBeLessThanOrEqual(40)
+        ->and($units[1]->name)->not->toBe($units[0]->name)
+        ->and($units[1]->name_key)->not->toBe($units[0]->name_key)
+        ->and($item->quantity_unit)->toBe('crate-2')
+        ->and($item->quantity_amount)->toBe($amount)
+        ->and($item->quantity)->toBe($amount.' '.$units[1]->name)
+        ->and(mb_strlen($item->quantity))->toBeLessThanOrEqual(60)
+        ->and($item->quantity_mode)->toBe('structured');
+});
+
+it('lists custom units from shopping settings', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Crate'])->assertOk();
+    actingAs($users[0])->get('/m/shopping/settings/units')->assertOk()->assertInertia(fn ($page) => $page
+        ->component('shopping/units')
+        ->has('units', 1)
+        ->where('units.0.name', 'Crate'));
+    actingAs($users[0])->get('/m/shopping/settings')->assertOk()->assertInertia(fn ($page) => $page->where('unitCount', 1));
+});

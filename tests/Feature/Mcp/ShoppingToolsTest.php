@@ -6,13 +6,7 @@ use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
 use Modules\Shopping\ShoppingShop;
 
-function shoppingToken(int $members = 2): array
-{
-    [$family, $users] = mcpFamily(['shopping'], $members);
-    $token = mcpConnect($users[0], $family->id, ['shopping' => 'write'])['access_token'];
-
-    return [$family, $users, $token];
-}
+require_once __DIR__.'/helpers.php';
 
 it('creates a list, adds items, warns on a duplicate, and reads them back', function () {
     [, , $token] = shoppingToken();

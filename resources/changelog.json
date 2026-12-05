@@ -1,5 +1,18 @@
 [
     {
+        "version": "1.18",
+        "date": "2026-12-05",
+        "items": [
+            {
+                "module": "shopping",
+                "title": "Clearer shopping quantities",
+                "text": "The plus and minus buttons keep what you wrote, so 3 packs stays 4 packs. Pick an amount and a unit, or write the quantity in your own words. Pick a department from your family's list. Each shop keeps its own order.",
+                "href": "/m/shopping"
+            }
+        ],
+        "fixes": []
+    },
+    {
         "version": "1.17",
         "date": "2026-12-02",
         "items": [

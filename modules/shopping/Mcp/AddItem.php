@@ -25,7 +25,10 @@ class AddItem extends Tool
         return [
             'list_id' => $schema->integer()->description('Shopping list id, from shopping_list_shopping_lists.')->required(),
             'name' => $schema->string()->description('What to buy, e.g. "Milk".')->required(),
-            'quantity' => $schema->string()->description('Free text, e.g. "2", "1 kg", "a bunch".'),
+            'quantity' => $schema->string()->description('Free text, e.g. "2", "1 kg", "a bunch". Omit quantity_mode to store it as text and leave structured fields empty.'),
+            'quantity_mode' => $schema->string()->description('structured stores quantity_amount and quantity_unit and rewrites quantity. text stores quantity and clears structured fields. Omit for the free-text quantity.'),
+            'quantity_amount' => $schema->string()->description('Decimal amount when quantity_mode is structured. Comma or dot, e.g. "1,5".'),
+            'quantity_unit' => $schema->string()->description('Stable unit key when quantity_mode is structured: pcs, pkg, multipack, kg, g, l, ml, bottle, can, jar, carton, bunch, roll, pair, or a family custom unit slug. Omit for no unit.')->nullable(),
             'note' => $schema->string()->description('Short note, e.g. "lactose-free".'),
             'store' => $schema->string()->description('Primary shop to buy it at, e.g. "Lidl". Omit to inherit the list\'s shop.'),
             'alt_stores' => $schema->array()->items($schema->string())->description('Other shops that also sell it, e.g. ["Kaufland", "Mega Image"].'),
@@ -38,6 +41,9 @@ class AddItem extends Tool
             'list_id' => ['required', 'integer'],
             'name' => ['required', 'string', 'max:255'],
             'quantity' => ['nullable', 'string', 'max:60'],
+            'quantity_mode' => ['nullable', 'in:structured,text'],
+            'quantity_amount' => ['nullable', 'string', 'max:24'],
+            'quantity_unit' => ['nullable', 'string', 'max:60'],
             'note' => ['nullable', 'string', 'max:255'],
             // Same rules as the web add sheet (ShoppingController::storeItem / storeShopItem).
             'store' => ['nullable', 'string', 'max:120'],

@@ -62,6 +62,14 @@ On this fork, `tests.yml` and `lint.yml` still run on push and pull request to `
 | Product environment variables | [configuration.md](configuration.md) |
 | Installing the producer image | [self-hosting.md](self-hosting.md) |
 
+## Shopping quantities
+
+This fork keeps a shopping item's quantity as one text string and adds an optional amount and unit beside it. Old rows are not parsed. Custom units belong to one family. A name is unique inside that family after NFC and Unicode case folding, and the intl extension is required. The contract is [DECISIONS.md](DECISIONS.md) D13. The producer does not have these columns.
+
+## Shopping departments
+
+A department belongs to the family: one name, one icon, one stable slug. Each shop still has its own walk order and its own set of departments. A shop aisle that still shows the family name inherits a family rename. A shop aisle whose name was already changed keeps that label. An item keeps the aisle slug it already stored. The same slug in two shops is one department only when the stored name and icon also match. The contract is [DECISIONS.md](DECISIONS.md) D14. The producer keeps departments only as per-shop aisle rows.
+
 ## Known upstream limitations
 
 Creating a second family from the web app, and switching the active family in the web UI, are not implemented upstream. Membership in more than one family is possible through invitations. Details: [SECURITY.md](SECURITY.md) and [DECISIONS.md](DECISIONS.md).

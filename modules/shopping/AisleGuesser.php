@@ -50,7 +50,10 @@ class AisleGuesser
 
         $touchedFamilies = [];
         foreach ($groups as $store => $group) {
-            $aisles = ShoppingAisle::resolve($store ?: null, $group[0]->family_id);
+            $aisles = array_values(array_filter(
+                ShoppingAisle::resolve($store ?: null, $group[0]->family_id),
+                fn (array $a) => empty($a['archived']),
+            ));
             $criteria = array_column($aisles, 'name', 'slug');
             unset($criteria['other']);
             if ($criteria === []) {

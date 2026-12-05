@@ -1,7 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Calendar, Check, ChevronLeft, Minus, Plus, Settings, ShoppingCart, Store, Trash2, X } from 'lucide-react';
+import { Calendar, Check, ChevronLeft, Plus, Settings, ShoppingCart, Store, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { DepartmentChips } from '@/components/shopping/department-chips';
+import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
 import { ShopLogo } from '@/components/shopping/shop-logo';
 import { createPortal } from 'react-dom';
 
@@ -18,7 +20,7 @@ import { useAddAction } from '@/lib/add-action';
 import { useT } from '@/lib/i18n';
 import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
-import { aisleIcon } from '@/lib/shopping';
+import { aisleIcon, composeQuantity, unitSuffix } from '@/lib/shopping';
 import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
 import { type BreadcrumbItem } from '@/types';
 
@@ -27,6 +29,9 @@ type Item = {
     id: number;
     name: string;
     quantity: string | null;
+    quantityMode: string | null;
+    quantityAmount: string | null;
+    quantityUnit: string | null;
     department: string;
     bought: boolean;
     note: string | null;
@@ -38,7 +43,7 @@ type Item = {
 };
 type Shop = { id: number; name: string; icon: string; color: string; logo?: string | null };
 type ListRef = { id: number; name: string };
-type Draft = { name: string; quantity: string; department: string; note: string; due_date: string; shops: string[]; list_id: number | null };
+type Draft = { name: string; department: string; note: string; due_date: string; shops: string[]; list_id: number | null } & QuantityDraft;
 
 export default function ShopDetail({
     shop: serverShop,
@@ -48,6 +53,7 @@ export default function ShopDetail({
     lists = [],
     defaultListId = null,
     virtual = false,
+    units = [],
 }: {
     shop: Shop;
     aisles: Aisle[];
@@ -58,8 +64,11 @@ export default function ShopDetail({
     // The "No shop" bucket reuses this page in `virtual` mode: no real shop entity, so rename, aisle
     // editing and add-at-shop are hidden and items render as one flat list. The title is localised here.
     virtual?: boolean;
+    units?: CustomUnit[];
 }) {
     const t = useT();
+    const [createdUnits, setCreatedUnits] = useState<CustomUnit[]>([]);
+    const allUnits = [...units, ...createdUnits.filter((c) => !units.some((u) => u.slug === c.slug))];
     // Optimistic rename: shadow the server shop with the pending name so the title/breadcrumb flip on
     // Enter, not after the round trip. Cleared on settle; the reloaded prop is then authoritative.
     const nameOpt = useOptimistic<string>();
@@ -97,7 +106,10 @@ export default function ShopDetail({
     const [editingId, setEditingId] = useState<number | null>(null);
     const emptyDraft = (): Draft => ({
         name: '',
+        quantityMode: 'structured',
         quantity: '',
+        amount: '',
+        unit: null,
         department: aisles[0]?.slug ?? 'other',
         note: '',
         due_date: '',
@@ -116,7 +128,9 @@ export default function ShopDetail({
         const shopsSel = [...new Set([i.store, ...i.altStores].filter(Boolean) as string[])];
         setDraft({
             name: i.name,
-            quantity: i.quantity ?? '',
+            ...(i.quantityMode === 'structured'
+                ? { quantityMode: 'structured' as const, quantity: i.quantity ?? '', amount: i.quantityAmount ?? '', unit: i.quantityUnit }
+                : { quantityMode: 'text' as const, quantity: i.quantity ?? '', amount: '', unit: null }),
             department: i.department,
             note: i.note ?? '',
             due_date: i.dueDate ?? '',
@@ -131,9 +145,13 @@ export default function ShopDetail({
 
     const buildPayload = (d: Draft) => {
         const shopsUniq = [...new Set(d.shops)];
+        const quantity =
+            d.quantityMode === 'structured' && d.amount.trim()
+                ? { quantity_mode: 'structured' as const, quantity_amount: d.amount, quantity_unit: d.unit }
+                : { quantity_mode: 'text' as const, quantity: d.quantityMode === 'text' && d.quantity.trim() ? d.quantity : null };
         return {
             name: d.name.trim(),
-            quantity: d.quantity || null,
+            ...quantity,
             department: d.department,
             note: d.note || null,
             due_date: d.due_date || null,
@@ -178,6 +196,7 @@ export default function ShopDetail({
             return;
         }
         if (!draft.name.trim()) return;
+        if (draft.quantityMode === 'structured' && draft.amount.trim() && !composeQuantity(draft.amount, unitSuffix(draft.unit, allUnits))) return;
         const t = setTimeout(() => patchItem(editingId), 500);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,12 +208,6 @@ export default function ShopDetail({
         removedOpt.set(id, true);
         void save('delete', route('shopping.items.destroy', id)).then(() => removedOpt.clear(id));
     };
-    const bump = (delta: number) =>
-        setDraft((d) => {
-            const n = parseInt(d.quantity, 10);
-            return { ...d, quantity: String(Math.max(0, (isNaN(n) ? 0 : n) + delta)) };
-        });
-
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [aislesOpen, setAislesOpen] = useState(false);
     const [name, setName] = useState(shop.name);
@@ -227,7 +240,6 @@ export default function ShopDetail({
               .filter((g) => g.items.length > 0);
     const remaining = toBuy.length;
 
-    const departmentOptions = aisles.map((a) => ({ value: a.slug, label: a.name, icon: aisleIcon(a.icon) }));
     const shopOptions = [...new Set([...shops, ...draft.shops].filter(Boolean))].map((s) => ({ value: s, label: s, icon: Store }));
 
     return (
@@ -410,7 +422,11 @@ export default function ShopDetail({
                             </Button>
                         </DuplicateWarning>
                     ) : (
-                        <Button className="w-full" disabled={!draft.name.trim() || adding} onClick={() => addItem()}>
+                        <Button
+                            className="w-full"
+                            disabled={!draft.name.trim() || adding || (draft.quantityMode === 'structured' && !!draft.amount.trim() && !composeQuantity(draft.amount, unitSuffix(draft.unit, allUnits)))}
+                            onClick={() => addItem()}
+                        >
                             <Plus className="size-4" /> {t('shopping.add_item')}
                         </Button>
                     )
@@ -428,31 +444,16 @@ export default function ShopDetail({
                     </div>
 
                     <div className="grid gap-2">
-                        <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{t('shopping.quantity')}</Label>
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => bump(-1)}
-                                aria-label={t('shopping.decrease')}
-                                className="border-border text-primary flex size-9 items-center justify-center rounded-lg border"
-                            >
-                                <Minus className="size-4" />
-                            </button>
-                            <Input
-                                value={draft.quantity}
-                                onChange={(e) => setDraft((d) => ({ ...d, quantity: e.target.value }))}
-                                placeholder={t('shopping.quantity_placeholder')}
-                                className="text-center"
-                            />
-                            <button
-                                type="button"
-                                onClick={() => bump(1)}
-                                aria-label={t('shopping.increase')}
-                                className="border-border text-primary flex size-9 items-center justify-center rounded-lg border"
-                            >
-                                <Plus className="size-4" />
-                            </button>
-                        </div>
+                        <Label htmlFor="item-quantity" className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
+                            {t('shopping.quantity')}
+                        </Label>
+                        <QuantityEditor
+                            id="item-quantity"
+                            value={draft}
+                            units={allUnits}
+                            onChange={(next) => setDraft((d) => ({ ...d, ...next }))}
+                            onUnitCreated={(unit) => setCreatedUnits((prev) => [...prev, unit])}
+                        />
                     </div>
 
                     {!editingId && lists.length > 0 && (
@@ -486,11 +487,11 @@ export default function ShopDetail({
                         <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
                             {t('shopping.department_label')}
                         </Label>
-                        <Picker
-                            placeholder={t('shopping.pick_department')}
-                            options={departmentOptions}
-                            selected={[draft.department]}
-                            onChange={(next) => setDraft((d) => ({ ...d, department: next[0] ?? 'other' }))}
+                        <DepartmentChips
+                            aisles={aisles}
+                            selected={draft.department}
+                            onSelect={(slug) => setDraft((d) => ({ ...d, department: slug }))}
+                            resetKey={editingId}
                         />
                     </div>
 
