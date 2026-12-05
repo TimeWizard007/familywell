@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Archive, ArrowDownUp, CircleCheck, Copy, MapPin, Mic, Sparkles, Store, Sun, Timer, Trash2, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowDownUp, CircleCheck, Copy, LayoutList, MapPin, Mic, Scale, Sparkles, Store, Sun, Timer, Trash2, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { SettingsGroup, SettingsPage, SettingsRow, SettingsSwitch } from '@/components/settings-ui';
@@ -29,11 +29,15 @@ export default function ShoppingSettings({
     shops,
     archived,
     aiEnabled,
+    unitCount,
+    departmentCount,
 }: {
     settings: Settings;
     shops: string[];
     archived: number;
     aiEnabled: boolean;
+    unitCount: number;
+    departmentCount: number;
 }) {
     const t = useT();
     const [s, setS] = useState(settings);
@@ -68,6 +72,14 @@ export default function ShoppingSettings({
             <SettingsPage back={{ href: '/m/shopping', label: t('nav.shopping') }} title={t('shopping.shopping_settings')}>
                 <SettingsGroup label={t('shopping.s_shops')}>
                     <SettingsRow icon={Store} title={t('shopping.your_shops')} value={String(shops.length)} href="/m/shopping/settings/shops" />
+                </SettingsGroup>
+
+                <SettingsGroup label={t('shopping.s_departments')}>
+                    <SettingsRow icon={LayoutList} title={t('shopping.departments_title')} value={String(departmentCount)} href="/m/shopping/settings/departments" testId="shopping-departments-link" />
+                </SettingsGroup>
+
+                <SettingsGroup label={t('shopping.s_quantity')}>
+                    <SettingsRow icon={Scale} title={t('shopping.units_title')} value={String(unitCount)} href="/m/shopping/settings/units" testId="shopping-units-link" />
                 </SettingsGroup>
 
                 <SettingsGroup label={t('shopping.s_new_lists')}>

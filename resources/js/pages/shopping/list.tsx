@@ -9,7 +9,6 @@ import {
     Loader2,
     Lock,
     Mic,
-    Minus,
     MoreHorizontal,
     Plus,
     ShoppingBasket,
@@ -29,7 +28,9 @@ import { MemberAvatar } from '@/components/member-avatar';
 import { Picker } from '@/components/picker';
 import { SettingsSwitch } from '@/components/settings-ui';
 import { ShareSheet, type ShareState } from '@/components/share-sheet';
+import { DepartmentChips } from '@/components/shopping/department-chips';
 import { ListSettingsSheet, type ListDefaults, type ListPrefs } from '@/components/shopping/list-settings-sheet';
+import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
 import { IOS, VoiceListening } from '@/components/shopping/voice-listening';
 import { VoiceMicIntro } from '@/components/shopping/voice-mic-intro';
 import { VoiceReview } from '@/components/shopping/voice-review';
@@ -43,7 +44,7 @@ import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
 import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
-import { aisleIcon, bumpQuantity, getVoiceLang, normalizeItemName, setVoiceLang } from '@/lib/shopping';
+import { aisleIcon, bumpItem, composeQuantity, getVoiceLang, normalizeItemName, setVoiceLang, unitSuffix } from '@/lib/shopping';
 import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
 import { type BreadcrumbItem } from '@/types';
 
@@ -52,6 +53,9 @@ type Item = {
     id: number;
     name: string;
     quantity: string | null;
+    quantityMode: string | null;
+    quantityAmount: string | null;
+    quantityUnit: string | null;
     department: string;
     bought: boolean;
     note: string | null;
@@ -64,15 +68,19 @@ type List = ListPrefs & { archived: boolean };
 
 type Draft = {
     name: string;
-    quantity: string;
     department: string;
     assigned_to: number | null;
     note: string;
     due_date: string;
     store: string;
     alt_stores: string[];
-};
-const emptyDraft: Draft = { name: '', quantity: '', department: 'other', assigned_to: null, note: '', due_date: '', store: '', alt_stores: [] };
+} & QuantityDraft;
+const emptyQuantity: QuantityDraft = { quantityMode: 'structured', quantity: '', amount: '', unit: null };
+const emptyDraft: Draft = { name: '', ...emptyQuantity, department: 'other', assigned_to: null, note: '', due_date: '', store: '', alt_stores: [] };
+const quantityOf = (item: Item): QuantityDraft =>
+    item.quantityMode === 'structured'
+        ? { quantityMode: 'structured', quantity: item.quantity ?? '', amount: item.quantityAmount ?? '', unit: item.quantityUnit }
+        : { quantityMode: 'text', quantity: item.quantity ?? '', amount: '', unit: null };
 const FOCUS_ALL = '__all__'; // focus-mode sentinel: show every shop's items in one run
 
 function AssigneeBadge({ member }: { member?: Member }) {
@@ -129,6 +137,7 @@ export default function ListDetail({
     shops = [],
     shopLogos = {},
     defaults,
+    units = [],
 }: {
     list: List;
     items: Item[];
@@ -140,8 +149,11 @@ export default function ListDetail({
     shops?: string[];
     shopLogos?: Record<string, string | null>;
     defaults: ListDefaults;
+    units?: CustomUnit[];
 }) {
     const t = useT();
+    const [createdUnits, setCreatedUnits] = useState<CustomUnit[]>([]);
+    const allUnits = [...units, ...createdUnits.filter((c) => !units.some((u) => u.slug === c.slug))];
     // Optimistic list fields: rename / visibility / edit-drawer saves render instantly by shadowing the
     // server `list` with the pending patch, so every existing `list.*` read below is optimistic for free.
     // Cleared on settle (success or error), at which point the reloaded prop is authoritative again.
@@ -378,7 +390,7 @@ export default function ListDetail({
         skipAutosave.current = true;
         setDraft({
             name: item.name,
-            quantity: item.quantity ?? '',
+            ...quantityOf(item),
             department: item.department,
             assigned_to: item.assignedTo,
             note: item.note ?? '',
@@ -388,7 +400,27 @@ export default function ListDetail({
         });
         setEditingId(item.id);
     };
-    const buildPayload = (d: Draft) => ({ ...d, name: d.name.trim(), due_date: d.due_date || null, store: d.store || null });
+    const quantityPayload = (d: QuantityDraft) => {
+        if (d.quantityMode === 'structured' && d.amount.trim() !== '') {
+            return { quantity_mode: 'structured' as const, quantity_amount: d.amount, quantity_unit: d.unit };
+        }
+        if (d.quantityMode === 'structured') return { quantity_mode: 'text' as const, quantity: null };
+        return { quantity_mode: 'text' as const, quantity: d.quantity.trim() ? d.quantity : null };
+    };
+    const quantityPreview = (d: QuantityDraft) => {
+        if (d.quantityMode === 'structured') return composeQuantity(d.amount, unitSuffix(d.unit, allUnits)) || null;
+        return d.quantity.trim() || null;
+    };
+    const buildPayload = (d: Draft) => ({
+        name: d.name.trim(),
+        department: d.department,
+        assigned_to: d.assigned_to,
+        note: d.note,
+        due_date: d.due_date || null,
+        store: d.store || null,
+        alt_stores: d.alt_stores,
+        ...quantityPayload(d),
+    });
     // Saves fields of an existing item, overlaying them on the row right away (see `edited`). `fields` is the same
     // change in the Item's own (camelCase) shape; the payload is what the controller takes.
     const saveItem = (id: number, payload: Record<string, unknown>, fields: Partial<Item>) => {
@@ -399,7 +431,10 @@ export default function ListDetail({
         const p = buildPayload(draft);
         saveItem(id, p, {
             name: p.name,
-            quantity: p.quantity || null,
+            quantity: quantityPreview(draft),
+            quantityMode: draft.quantityMode === 'structured' && draft.amount.trim() ? 'structured' : null,
+            quantityAmount: draft.quantityMode === 'structured' ? draft.amount || null : null,
+            quantityUnit: draft.quantityMode === 'structured' ? draft.unit : null,
             department: p.department,
             assignedTo: p.assigned_to,
             note: p.note || null,
@@ -440,10 +475,15 @@ export default function ListDetail({
     // "Bump": +1 on the existing item instead of adding a second row. The match is by the same normalized
     // name the server used; if the quantity is free text that can't be bumped the option isn't offered.
     const dupItem = dupWarning ? liveItems.find((i) => !isBought(i) && normalizeItemName(i.name) === normalizeItemName(draft.name)) : undefined;
-    const dupBump = dupItem ? bumpQuantity(dupItem.quantity) : null;
+    const dupBump = dupItem ? bumpItem(dupItem, allUnits) : null;
     const bumpExisting = () => {
-        if (!dupItem || dupBump === null) return;
-        saveItem(dupItem.id, { quantity: dupBump }, { quantity: dupBump });
+        if (!dupItem || !dupBump) return;
+        saveItem(dupItem.id, dupBump.payload, {
+            quantity: dupBump.quantity,
+            quantityMode: dupItem.quantityMode === 'structured' ? 'structured' : null,
+            quantityAmount: typeof dupBump.payload.quantity_amount === 'string' ? dupBump.payload.quantity_amount : null,
+            quantityUnit: dupItem.quantityMode === 'structured' ? dupItem.quantityUnit : null,
+        });
         setEditingId(null);
     };
     useEffect(() => setDupWarning(null), [draft.name, editingId]);
@@ -457,6 +497,7 @@ export default function ListDetail({
             return;
         }
         if (!draft.name.trim()) return;
+        if (draft.quantityMode === 'structured' && draft.amount.trim() && !quantityPreview(draft)) return;
         const t = setTimeout(() => patchItem(editingId), 500);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -466,13 +507,6 @@ export default function ListDetail({
     // Plus any store typed via the "+" this session and the current draft store, so a brand-new store
     // shows as a selected chip immediately (it becomes a real family store once the item is saved).
     const chipStores = [...new Set([...storeOptions, ...extraStores, draft.store].filter(Boolean))];
-
-    // Numeric stepper that no-ops on free-text quantities like "1 gallon".
-    const bump = (delta: number) =>
-        setDraft((d) => {
-            const n = parseInt(d.quantity, 10);
-            return { ...d, quantity: String(Math.max(0, (isNaN(n) ? 0 : n) + delta)) };
-        });
 
     const openVoice = (from: 'voice' | 'paste' = 'voice') => {
         setTranscript('');
@@ -1120,7 +1154,8 @@ export default function ListDetail({
                                 adding={addingAllState}
                                 existing={(it) => {
                                     const cur = reviewDup(it);
-                                    return cur ? { quantity: cur.quantity || null, bump: bumpQuantity(cur.quantity) } : null;
+                                    const next = cur ? bumpItem(cur, allUnits) : null;
+                                    return cur ? { quantity: cur.quantity || null, bump: next?.quantity ?? null } : null;
                                 }}
                                 onName={(idx, name) => setParsed((p) => p.map((x, i) => (i === idx ? { ...x, name } : x)))}
                                 onQuantity={(idx, quantity) => setParsed((p) => p.map((x, i) => (i === idx ? { ...x, quantity } : x)))}
@@ -1128,8 +1163,15 @@ export default function ListDetail({
                                 onBump={(idx) => {
                                     // One-tap fix (design S3): +1 on the row already on the list, and this one isn't added.
                                     const cur = reviewDup(parsed[idx]);
-                                    const next = cur ? bumpQuantity(cur.quantity) : null;
-                                    if (cur && next !== null) saveItem(cur.id, { quantity: next }, { quantity: next });
+                                    const next = cur ? bumpItem(cur, allUnits) : null;
+                                    if (cur && next) {
+                                        saveItem(cur.id, next.payload, {
+                                            quantity: next.quantity,
+                                            quantityMode: cur.quantityMode === 'structured' ? 'structured' : null,
+                                            quantityAmount: typeof next.payload.quantity_amount === 'string' ? next.payload.quantity_amount : null,
+                                            quantityUnit: cur.quantityMode === 'structured' ? cur.quantityUnit : null,
+                                        });
+                                    }
                                     setParsed((p) => p.filter((_, i) => i !== idx));
                                 }}
                                 onClose={closeVoice}
@@ -1174,9 +1216,9 @@ export default function ListDetail({
                             <Button size="sm" disabled={adding} onClick={() => addItem(true)}>
                                 {t('shopping.add_anyway')}
                             </Button>
-                            {dupBump !== null && (
+                            {dupBump && (
                                 <Button size="sm" variant="outline" onClick={bumpExisting}>
-                                    {t('shopping.bump_to', { n: dupBump })}
+                                    {t('shopping.bump_to', { n: dupBump.quantity })}
                                 </Button>
                             )}
                             <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>
@@ -1184,7 +1226,7 @@ export default function ListDetail({
                             </Button>
                         </DuplicateWarning>
                     ) : (
-                        <Button className="w-full" disabled={!draft.name.trim() || adding} onClick={() => addItem()}>
+                        <Button className="w-full" disabled={!draft.name.trim() || adding || (draft.quantityMode === 'structured' && !!draft.amount.trim() && !quantityPreview(draft))} onClick={() => addItem()}>
                             <Plus className="size-4" /> {t('shopping.add_item')}
                         </Button>
                     )
@@ -1202,31 +1244,16 @@ export default function ListDetail({
                     </div>
 
                     <div className="grid gap-2">
-                        <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{t('shopping.quantity')}</Label>
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => bump(-1)}
-                                aria-label={t('shopping.decrease')}
-                                className="border-border text-primary flex size-9 items-center justify-center rounded-lg border"
-                            >
-                                <Minus className="size-4" />
-                            </button>
-                            <Input
-                                value={draft.quantity}
-                                onChange={(e) => setDraft((d) => ({ ...d, quantity: e.target.value }))}
-                                placeholder={t('shopping.quantity_placeholder')}
-                                className="text-center"
-                            />
-                            <button
-                                type="button"
-                                onClick={() => bump(1)}
-                                aria-label={t('shopping.increase')}
-                                className="border-border text-primary flex size-9 items-center justify-center rounded-lg border"
-                            >
-                                <Plus className="size-4" />
-                            </button>
-                        </div>
+                        <Label htmlFor="item-quantity" className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
+                            {t('shopping.quantity')}
+                        </Label>
+                        <QuantityEditor
+                            id="item-quantity"
+                            value={draft}
+                            units={allUnits}
+                            onChange={(next) => setDraft((d) => ({ ...d, ...next }))}
+                            onUnitCreated={(unit) => setCreatedUnits((prev) => [...prev, unit])}
+                        />
                     </div>
 
                     {/* Shops: one searchable multi-pick. The first selected is the item's primary store
@@ -1251,16 +1278,16 @@ export default function ListDetail({
                         />
                     </div>
 
-                    {/* Department: single pick, from the primary shop's departments. */}
+                    {/* Department: the primary shop's aisles, in walk order. */}
                     <div className="grid gap-2">
                         <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
                             {t('shopping.department_label')}
                         </Label>
-                        <Picker
-                            placeholder={t('shopping.pick_department')}
-                            options={aislesFor(draft.store || list.store).map((a) => ({ value: a.slug, label: a.name, icon: aisleIcon(a.icon) }))}
-                            selected={[draft.department]}
-                            onChange={(next) => setDraft((d) => ({ ...d, department: next[0] ?? 'other' }))}
+                        <DepartmentChips
+                            aisles={aislesFor(draft.store || list.store)}
+                            selected={draft.department}
+                            onSelect={(slug) => setDraft((d) => ({ ...d, department: slug }))}
+                            resetKey={editingId}
                         />
                     </div>
 

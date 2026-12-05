@@ -116,6 +116,38 @@ it('scopes aisles to the family (another family cannot touch them)', function ()
     actingAs($others[0])->deleteJson("/m/shopping/aisles/{$aisleId}")->assertNotFound();
 });
 
+it('keeps a custom shop department and a free-text quantity when an item is edited', function () {
+    [, $users] = shoppingFamily(1);
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Zakupy', 'store' => 'Biedronka'])->assertRedirect();
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    $created = actingAs($users[0])->postJson("/m/shopping/lists/{$list->id}/aisles", [
+        'name' => 'Napoje gazowane',
+        'icon' => 'cup-soda',
+    ])->assertOk();
+    $slug = collect($created->json('aisles'))->firstWhere('name', 'Napoje gazowane')['slug'];
+    expect($created->json('aisles'))->not->toBeEmpty()
+        ->and($slug)->not->toBe('other');
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Cola',
+        'quantity' => '3 zgrzewki',
+        'department' => $slug,
+        'store' => 'Biedronka',
+    ])->assertRedirect();
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first();
+    expect($item->quantity)->toBe('3 zgrzewki')->and($item->department)->toBe($slug);
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
+        'name' => 'Cola',
+        'quantity' => '4 zgrzewki',
+        'department' => $slug,
+    ])->assertRedirect();
+    expect($item->fresh()->quantity)->toBe('4 zgrzewki')
+        ->and($item->fresh()->department)->toBe($slug)
+        ->and(ShoppingAisle::withoutGlobalScopes()->where('slug', $slug)->value('name'))->toBe('Napoje gazowane');
+});
+
 it('creates a list, adds an item, toggles it, and deletes it', function () {
     [, $users] = shoppingFamily();
 

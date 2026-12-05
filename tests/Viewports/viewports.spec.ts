@@ -27,6 +27,8 @@ const PAGES: [string, string][] = [
     ['shopping-shops', '/m/shopping/shops'],
     ['shopping-settings', '/m/shopping/settings'],
     ['shopping-your-shops', '/m/shopping/settings/shops'],
+    ['shopping-units', '/m/shopping/settings/units'],
+    ['shopping-departments', '/m/shopping/settings/departments'],
     ['spending', '/m/spending'],
     ['spending-settings', '/m/spending/settings'],
     ['tasks', '/m/tasks'],
@@ -342,6 +344,140 @@ test('reminder-sheet', async ({ page }) => {
     await expect(page.getByTestId('reminder-field')).toBeFocused();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+});
+
+test('shopping-item-sheet', async ({ page }, info) => {
+    const xsrfOf = async () => decodeURIComponent((await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value ?? '');
+    await page.goto('/m/shopping');
+    await page.waitForLoadState('networkidle');
+    const xsrf = await xsrfOf();
+    expect(xsrf, 'XSRF-TOKEN cookie').toBeTruthy();
+
+    const title = `FW005 list ${info.project.name} ${Date.now()}`;
+    const store = `FW005 shop ${info.project.name} ${Date.now()}`;
+    const created = await page.request.post('/m/shopping/lists', {
+        form: { name: title, store },
+        headers: { 'X-XSRF-TOKEN': xsrf, Accept: 'text/html' },
+        maxRedirects: 5,
+    });
+    expect(created.ok(), `create list status ${created.status()}`).toBeTruthy();
+    const listId = created.url().match(/\/lists\/(\d+)/)?.[1];
+    expect(listId).toBeTruthy();
+
+    const addAisle = async (name: string) => {
+        const res = await page.request.post(`/m/shopping/lists/${listId}/aisles`, {
+            data: { name, icon: 'cup-soda', store },
+            headers: { 'X-XSRF-TOKEN': await xsrfOf(), Accept: 'application/json' },
+        });
+        expect(res.ok(), `aisle ${name} status ${res.status()}`).toBeTruthy();
+        return res.json();
+    };
+    const first = await addAisle('Napoje gazowane');
+    const slug = (first.aisles as { name: string; slug: string }[]).find((a) => a.name === 'Napoje gazowane')?.slug;
+    expect(slug).toBeTruthy();
+
+    const item = await page.request.post(`/m/shopping/lists/${listId}/items`, {
+        form: { name: 'Cola', quantity: '3 zgrzewki', department: slug!, store },
+        headers: { 'X-XSRF-TOKEN': await xsrfOf(), Accept: 'text/html' },
+        maxRedirects: 5,
+    });
+    expect(item.ok(), `create item status ${item.status()}`).toBeTruthy();
+
+    const openAdd = async () => {
+        await page.goto(`/m/shopping/lists/${listId}`);
+        await page.waitForLoadState('networkidle');
+        await page.getByRole('button', { name: 'Add item…' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.getByTestId('department-selected')).toBeVisible();
+    };
+    const noPageOverflow = async () => {
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    };
+
+    await openAdd();
+    await expect(page.getByTestId('department-search')).toHaveCount(0);
+    await page.getByTestId('department-selected').click();
+    const chip = page.getByTestId(`department-${slug}`);
+    await expect(chip).toBeVisible();
+    await expect(chip).toContainText('Napoje gazowane');
+    await expect(page.getByTestId('department-chips').locator('[data-scroll-x]')).toHaveCount(0);
+    expect(await page.getByTestId('department-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+    const box = await page.getByTestId('quantity-increase').boundingBox();
+    expect(box && box.width >= 44 && box.height >= 44).toBe(true);
+    await page.getByTestId('quantity-mode-text').click();
+
+    const quantity = page.getByTestId('quantity-input');
+    await quantity.fill('3 zgrzewki');
+    await page.getByTestId('quantity-increase').click();
+    await expect(quantity).toHaveValue('4 zgrzewki');
+    await page.getByTestId('quantity-decrease').click();
+    await expect(quantity).toHaveValue('3 zgrzewki');
+    await quantity.fill('1,5 kg');
+    await page.getByTestId('quantity-increase').click();
+    await expect(quantity).toHaveValue('2,5 kg');
+    await quantity.fill('1.5 kg');
+    await page.getByTestId('quantity-decrease').click();
+    await expect(quantity).toHaveValue('0.5 kg');
+    await quantity.fill('kilka');
+    await expect(page.getByTestId('quantity-increase')).toBeDisabled();
+    await expect(quantity).toHaveValue('kilka');
+    await quantity.fill('');
+    await page.getByTestId('quantity-increase').click();
+    await expect(quantity).toHaveValue('1');
+    await page.getByTestId('quantity-decrease').click();
+    await expect(quantity).toHaveValue('0');
+
+    await quantity.focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('quantity-increase')).toBeFocused();
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow !== 'none')).toBe(true);
+    await chip.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(chip).toBeFocused();
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow !== 'none')).toBe(true);
+    await noPageOverflow();
+
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /Cola/ }).click();
+    await expect(quantity).toHaveValue('3 zgrzewki');
+    await page.getByTestId('department-selected').click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+
+    const widths = info.project.name === 'mobile' ? [320, 360, 390, 430] : [1280];
+    for (const width of widths) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(chip).toBeVisible();
+        await noPageOverflow();
+    }
+
+    for (let i = 0; i < 4; i++) await addAisle(`Dział ${i} z bardzo długą nazwą`);
+    await openAdd();
+    await page.getByTestId('department-selected').click();
+    await expect(page.getByTestId('department-search')).toBeVisible();
+    expect(await page.getByTestId('department-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+    await page.getByTestId('department-search').fill('Napoje');
+    await expect(chip).toBeVisible();
+    await expect(page.getByTestId('department-produce')).toHaveCount(0);
+    await noPageOverflow();
+
+    await page.getByTestId('quantity-amount').fill('1,5');
+    await page.getByTestId('quantity-increase').click();
+    await expect(page.getByTestId('quantity-amount')).toHaveValue('2.5');
+    await page.getByTestId('quantity-unit').click();
+    await page.getByTestId('unit-kg').click();
+    await expect(page.getByTestId('quantity-preview')).toContainText('2.5 kg');
+    const unitName = `zgrzewki-${info.project.name}`;
+    await page.getByTestId('unit-custom-name').fill(unitName);
+    await page.getByTestId('unit-custom-add').click();
+    await expect(page.getByTestId(`unit-${unitName}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('quantity-preview')).toContainText(`2.5 ${unitName}`);
+    expect(await page.getByTestId('quantity-unit-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+    await page.getByTestId('unit-kg').focus();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow !== 'none')).toBe(true);
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 800 });
+    await noPageOverflow();
 });
 
 async function nthTaskListHref(page: Page, n: number) {

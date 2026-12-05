@@ -14,3 +14,5 @@ caddy
 # Build/test artefacts that would only bloat the layer.
 .phpunit.cache
 database/database.sqlite
+# Pest disk fakes. They are created as another user and are not part of the image.
+storage/framework/testing

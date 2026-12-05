@@ -16,7 +16,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -39,6 +38,8 @@ class ShoppingController extends Controller
             'archived' => ShoppingList::whereNotNull('archived_at')->count(),
             'aiEnabled' => AisleGuesser::configured(),
             'lists' => $accessible->count(),
+            'unitCount' => ShoppingUnit::whereNull('archived_at')->count(),
+            'departmentCount' => $this->departmentCount(),
         ]);
     }
 
@@ -74,6 +75,28 @@ class ShoppingController extends Controller
                 'lists' => $perShop[$s->name] ?? 0,
                 'isDefault' => $default !== null && mb_strtolower($default) === mb_strtolower($s->name),
             ])->values(),
+        ]);
+    }
+
+    // Family custom units: list, create, rename, archive, and restore. Built-in units are not rows.
+    public function quantityUnits(): Response
+    {
+        return Inertia::render('shopping/units', [
+            'units' => ShoppingUnit::orderBy('name')->orderBy('id')->get()->map(fn (ShoppingUnit $u) => [
+                'id' => $u->id,
+                'slug' => $u->slug,
+                'name' => $u->name,
+                'archived' => $u->archived_at !== null,
+            ])->values(),
+        ]);
+    }
+
+    public function departments(): Response
+    {
+        DepartmentCatalog::ensureBuiltins((int) CurrentFamily::id());
+
+        return Inertia::render('shopping/departments', [
+            'departments' => $this->departmentPayload(),
         ]);
     }
 
@@ -145,6 +168,7 @@ class ShoppingController extends Controller
             'shops' => ShoppingShop::orderBy('name')->pluck('name')->values(),
             'lists' => $editable->map(fn (ShoppingList $l) => ['id' => $l->id, 'name' => $l->name])->values(),
             'defaultListId' => $defaultList?->id,
+            'units' => $this->customUnits(),
         ]);
     }
 
@@ -175,6 +199,7 @@ class ShoppingController extends Controller
             'shops' => ShoppingShop::orderBy('name')->pluck('name')->values(),
             'lists' => $editable->map(fn (ShoppingList $l) => ['id' => $l->id, 'name' => $l->name])->values(),
             'defaultListId' => $defaultList?->id,
+            'units' => $this->customUnits(),
         ]);
     }
 
@@ -185,6 +210,9 @@ class ShoppingController extends Controller
             'id' => $i->id,
             'name' => $i->name,
             'quantity' => $i->quantity,
+            'quantityMode' => $i->quantity_mode,
+            'quantityAmount' => $i->quantity_amount,
+            'quantityUnit' => $i->quantity_unit,
             'department' => $i->department,
             'bought' => $i->bought,
             'note' => $i->note,
@@ -262,6 +290,9 @@ class ShoppingController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'quantity' => ['nullable', 'string', 'max:60'],
+            'quantity_mode' => ['nullable', 'in:structured,text'],
+            'quantity_amount' => ['nullable', 'string', 'max:24'],
+            'quantity_unit' => ['nullable', 'string', 'max:60'],
             'department' => ['nullable', 'string', 'max:60'],
             'note' => ['nullable', 'string', 'max:255'],
             'due_date' => ['nullable', 'date'],
@@ -284,9 +315,8 @@ class ShoppingController extends Controller
             return back();
         }
 
-        $list->items()->create([
+        $item = $list->items()->make([
             'name' => $data['name'],
-            'quantity' => $data['quantity'] ?? null,
             'department' => $data['department'] ?? 'other',
             'note' => $data['note'] ?? null,
             'due_date' => $data['due_date'] ?? null,
@@ -294,6 +324,7 @@ class ShoppingController extends Controller
             'alt_stores' => $data['alt_stores'] ?? null,
             'created_by' => $user->id,
         ]);
+        Quantity::saveItem($item, $data);
         ShoppingShop::ensure($shop->name);
         foreach ($data['alt_stores'] ?? [] as $alt) {
             ShoppingShop::ensure($alt);
@@ -361,6 +392,7 @@ class ShoppingController extends Controller
             'templates' => array_map(fn ($o) => $o + ['names' => $names($o['key'])], StoreTemplates::options()),
             'suggested' => StoreTemplates::guess($shop->name, $shop->brand),
             'pick' => $request->boolean('pick'),
+            'available' => $this->departmentsNotOnShop($shop->name),
         ]);
     }
 
@@ -376,16 +408,18 @@ class ShoppingController extends Controller
     public function storeShopAisle(Request $request, ShoppingShop $shop): JsonResponse
     {
         $this->ownShop($shop);
-        $data = $request->validate(['name' => ['required', 'string', 'max:60'], 'icon' => ['required', 'string', 'max:40']]);
-        $this->materializeAisles($shop->name);
-        ShoppingAisle::create([
-            'shop_id' => $shop->id,
-            'store' => $shop->name,
-            'slug' => $this->uniqueSlug($shop->name, $data['name']),
-            'name' => $data['name'],
-            'icon' => $data['icon'],
-            'position' => (int) $this->aisleRows($shop->name)->max('position') + 1,
+        $data = $request->validate([
+            'name' => ['required_without:slug', 'nullable', 'string', 'max:60'],
+            'icon' => ['required_without:slug', 'nullable', 'string', 'max:40'],
+            'slug' => ['sometimes', 'nullable', 'string', 'max:60'],
         ]);
+        $this->materializeAisles($shop->name);
+        if (! empty($data['slug'])) {
+            $dept = ShoppingDepartment::where('slug', $data['slug'])->whereNull('archived_at')->firstOrFail();
+            $this->attachDepartment($shop->name, $dept, $shop->id);
+        } else {
+            $this->placeAisle($shop->name, (string) $data['name'], (string) $data['icon'], $shop->id);
+        }
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
         return response()->json(['aisles' => $this->aisleListJson($shop->name)]);
@@ -398,6 +432,7 @@ class ShoppingController extends Controller
         foreach (array_values($data['slugs']) as $i => $slug) {
             ShoppingAisle::where('store', $shop->name)->where('slug', $slug)->update(['position' => $i]);
         }
+        DepartmentCatalog::syncShop((int) CurrentFamily::id(), $shop->name);
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
         return response()->json(['aisles' => $this->aisleListJson($shop->name)]);
@@ -410,8 +445,12 @@ class ShoppingController extends Controller
         ShoppingAisle::where('store', $shop->name)->delete();
         $shop->update(['template' => $data['template']]);
         foreach (StoreTemplates::TEMPLATES[$data['template']] as $i => [$slug, $name, $icon]) {
-            ShoppingAisle::create(['shop_id' => $shop->id, 'store' => $shop->name, 'slug' => $slug, 'name' => $name, 'icon' => $icon, 'position' => $i]);
+            $aisle = ShoppingAisle::create(['store' => $shop->name, 'slug' => $slug, 'name' => $name, 'icon' => $icon, 'position' => $i]);
+            $aisle->shop_id = $shop->id;
+            $aisle->save();
+            DepartmentCatalog::adopt($aisle);
         }
+        DepartmentCatalog::syncShop((int) CurrentFamily::id(), $shop->name);
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
         return response()->json(['aisles' => $this->aisleListJson($shop->name)]);
@@ -552,6 +591,9 @@ class ShoppingController extends Controller
             $copy->items()->create([
                 'name' => $item->name,
                 'quantity' => $item->quantity,
+                'quantity_amount' => $item->quantity_amount,
+                'quantity_unit' => $item->quantity_unit,
+                'quantity_mode' => $item->quantity_mode,
                 'department' => $item->department,
                 'note' => $item->note,
                 'assigned_to' => $item->assigned_to,
@@ -655,6 +697,9 @@ class ShoppingController extends Controller
                 'id' => $i->id,
                 'name' => $i->name,
                 'quantity' => $i->quantity,
+                'quantityMode' => $i->quantity_mode,
+                'quantityAmount' => $i->quantity_amount,
+                'quantityUnit' => $i->quantity_unit,
                 'department' => $i->department,
                 'bought' => $i->bought,
                 'note' => $i->note,
@@ -668,6 +713,7 @@ class ShoppingController extends Controller
             // item's department chips. Grouping is store -> aisle now that items can span shops.
             'aislesByStore' => $aislesByStore,
             'defaultAisles' => $this->resolveAisles(null),
+            'units' => $this->customUnits(),
         ]);
     }
 
@@ -740,6 +786,9 @@ class ShoppingController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'quantity' => ['nullable', 'string', 'max:60'],
+            'quantity_mode' => ['nullable', 'in:structured,text'],
+            'quantity_amount' => ['nullable', 'string', 'max:24'],
+            'quantity_unit' => ['nullable', 'string', 'max:60'],
             // Aisles are per-shop and dynamic now, so accept any slug; the client only offers the
             // shop's aisles, and the list groups unknown slugs under a catch-all "Other".
             'department' => ['nullable', 'string', 'max:60'],
@@ -756,9 +805,8 @@ class ShoppingController extends Controller
             return back();
         }
 
-        $list->items()->create([
+        $item = $list->items()->make([
             'name' => $data['name'],
-            'quantity' => $data['quantity'] ?? null,
             'department' => $data['department'] ?? 'other',
             'note' => $data['note'] ?? null,
             'assigned_to' => $data['assigned_to'] ?? null,
@@ -767,6 +815,7 @@ class ShoppingController extends Controller
             'alt_stores' => $data['alt_stores'] ?? null,
             'created_by' => $request->user()->id,
         ]);
+        Quantity::saveItem($item, $data);
 
         // Promote any newly-typed store name to a shop so it shows in the Shops list.
         ShoppingShop::ensure($data['store'] ?? null);
@@ -849,12 +898,15 @@ class ShoppingController extends Controller
         $wasBought = $item->bought; // captured before the update so we can spot the not-bought -> bought edge
 
         // No body => a plain check/uncheck toggle (the common case, one tap in the list).
-        if (! $request->hasAny(['name', 'quantity', 'department', 'note', 'assigned_to', 'due_date', 'bought', 'store', 'alt_stores'])) {
+        if (! $request->hasAny(['name', 'quantity', 'quantity_mode', 'quantity_amount', 'quantity_unit', 'department', 'note', 'assigned_to', 'due_date', 'bought', 'store', 'alt_stores'])) {
             $item->update(['bought' => ! $item->bought]);
         } else {
             $data = $request->validate([
                 'name' => ['sometimes', 'string', 'max:255'],
                 'quantity' => ['sometimes', 'nullable', 'string', 'max:60'],
+                'quantity_mode' => ['sometimes', 'nullable', 'in:structured,text'],
+                'quantity_amount' => ['sometimes', 'nullable', 'string', 'max:24'],
+                'quantity_unit' => ['sometimes', 'nullable', 'string', 'max:60'],
                 'department' => ['sometimes', 'string', 'max:60'],
                 'note' => ['sometimes', 'nullable', 'string', 'max:255'],
                 'assigned_to' => ['sometimes', 'nullable', 'integer'],
@@ -864,7 +916,8 @@ class ShoppingController extends Controller
                 'alt_stores' => ['sometimes', 'nullable', 'array'],
                 'alt_stores.*' => ['string', 'max:120'],
             ]);
-            $item->update($data);
+            $item->fill(array_intersect_key($data, array_flip(['name', 'department', 'note', 'assigned_to', 'due_date', 'bought', 'store', 'alt_stores'])));
+            Quantity::saveItem($item, $data);
             // Promote any newly-typed store name to a shop so it shows in the Shops list.
             ShoppingShop::ensure($data['store'] ?? null);
             foreach ($data['alt_stores'] ?? [] as $alt) {
@@ -927,7 +980,10 @@ class ShoppingController extends Controller
 
     private function aisleSlugs(?string $store): array
     {
-        return array_column($this->resolveAisles($store), 'slug');
+        return array_column(
+            array_filter($this->resolveAisles($store), fn (array $a) => empty($a['archived'])),
+            'slug',
+        );
     }
 
     // Persist the default set for a shop that only has the virtual fallback, so its aisles become
@@ -938,21 +994,9 @@ class ShoppingController extends Controller
             return;
         }
         foreach (StoreTemplates::default() as $i => [$slug, $name, $icon]) {
-            ShoppingAisle::create(['store' => (string) $store, 'slug' => $slug, 'name' => $name, 'icon' => $icon, 'position' => $i]);
+            $aisle = ShoppingAisle::create(['store' => (string) $store, 'slug' => $slug, 'name' => $name, 'icon' => $icon, 'position' => $i]);
+            DepartmentCatalog::adopt($aisle);
         }
-    }
-
-    private function uniqueSlug(?string $store, string $name): string
-    {
-        $base = Str::slug($name) ?: 'aisle';
-        $slug = $base;
-        $taken = $this->aisleRows($store)->pluck('slug')->all();
-        $n = 2;
-        while (in_array($slug, $taken, true)) {
-            $slug = $base.'-'.$n++;
-        }
-
-        return $slug;
     }
 
     private function aisleListJson(?string $store): array
@@ -989,14 +1033,7 @@ class ShoppingController extends Controller
         $data = $request->validate(['name' => ['required', 'string', 'max:60'], 'icon' => ['required', 'string', 'max:40']]);
         $store = $this->aisleStore($request, $list);
         $this->materializeAisles($store);
-
-        ShoppingAisle::create([
-            'store' => (string) $store,
-            'slug' => $this->uniqueSlug($store, $data['name']),
-            'name' => $data['name'],
-            'icon' => $data['icon'],
-            'position' => (int) $this->aisleRows($store)->max('position') + 1,
-        ]);
+        $this->placeAisle($store, $data['name'], $data['icon']);
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
         return response()->json(['aisles' => $this->aisleListJson($store)]);
@@ -1017,6 +1054,10 @@ class ShoppingController extends Controller
         if (($data['name'] ?? null) === StoreTemplates::displayName($aisle->slug, $aisle->name)) {
             unset($data['name']);
         }
+        $fallback = $aisle->slug === DepartmentCatalog::FALLBACK || $aisle->catalog_slug === DepartmentCatalog::FALLBACK;
+        if ($fallback && (isset($data['name']) || isset($data['icon']))) {
+            throw ValidationException::withMessages(['name' => Translations::get('shopping.department_protected')]);
+        }
         $aisle->update($data);
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
@@ -1026,8 +1067,13 @@ class ShoppingController extends Controller
     public function destroyAisle(Request $request, ShoppingAisle $aisle): JsonResponse
     {
         abort_unless((int) $aisle->family_id === (int) CurrentFamily::id(), 404);
+        if ($aisle->slug === DepartmentCatalog::FALLBACK || $aisle->catalog_slug === DepartmentCatalog::FALLBACK) {
+            throw ValidationException::withMessages(['aisle' => Translations::get('shopping.department_protected')]);
+        }
         $store = $aisle->store;
+        $familyId = (int) $aisle->family_id;
         $aisle->delete();
+        DepartmentCatalog::syncShop($familyId, (string) $store);
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
         return response()->json(['aisles' => $this->aisleListJson($store)]);
@@ -1043,6 +1089,7 @@ class ShoppingController extends Controller
         foreach (array_values($data['slugs']) as $i => $slug) {
             ShoppingAisle::where('store', (string) $store)->where('slug', $slug)->update(['position' => $i]);
         }
+        DepartmentCatalog::syncShop((int) CurrentFamily::id(), (string) $store);
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
         return response()->json(['aisles' => $this->aisleListJson($store)]);
@@ -1057,10 +1104,186 @@ class ShoppingController extends Controller
 
         ShoppingAisle::where('store', (string) $store)->delete();
         foreach (StoreTemplates::TEMPLATES[$data['template']] as $i => [$slug, $name, $icon]) {
-            ShoppingAisle::create(['store' => (string) $store, 'slug' => $slug, 'name' => $name, 'icon' => $icon, 'position' => $i]);
+            $aisle = ShoppingAisle::create(['store' => (string) $store, 'slug' => $slug, 'name' => $name, 'icon' => $icon, 'position' => $i]);
+            DepartmentCatalog::adopt($aisle);
         }
+        DepartmentCatalog::syncShop((int) CurrentFamily::id(), (string) $store);
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
         return response()->json(['aisles' => $this->aisleListJson($store)]);
+    }
+
+    /** @return list<array{slug: string, name: string, archived: bool}> */
+    private function customUnits(): array
+    {
+        return ShoppingUnit::orderBy('name')->orderBy('id')->get()
+            ->map(fn (ShoppingUnit $u) => ['slug' => $u->slug, 'name' => $u->name, 'archived' => $u->archived_at !== null])
+            ->values()->all();
+    }
+
+    public function storeUnit(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'reuse' => ['sometimes', 'boolean'],
+        ]);
+        $unit = ShoppingUnit::place($data['name'], $request->boolean('reuse'));
+        Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+
+        return response()->json([
+            'id' => $unit->id,
+            'slug' => $unit->slug,
+            'name' => $unit->name,
+            'archived' => $unit->archived_at !== null,
+            'reused' => ! $unit->wasRecentlyCreated,
+        ]);
+    }
+
+    public function updateUnit(Request $request, ShoppingUnit $unit): JsonResponse
+    {
+        abort_unless((int) $unit->family_id === (int) CurrentFamily::id(), 404);
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:80'],
+            'archived' => ['sometimes', 'boolean'],
+        ]);
+        if (array_key_exists('name', $data)) {
+            $unit->renameTo($data['name']);
+        }
+        if (array_key_exists('archived', $data)) {
+            $unit->archived_at = $data['archived'] ? ($unit->archived_at ?? now()) : null;
+            $unit->save();
+        }
+        Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+
+        return response()->json([
+            'id' => $unit->id,
+            'slug' => $unit->slug,
+            'name' => $unit->name,
+            'archived' => $unit->archived_at !== null,
+        ]);
+    }
+
+    public function storeDepartment(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'icon' => ['required', 'string', 'max:40'],
+        ]);
+        if (! in_array($data['icon'], DepartmentCatalog::ICONS, true)) {
+            throw ValidationException::withMessages(['icon' => Translations::get('shopping.department_icon_invalid')]);
+        }
+        $dept = DepartmentCatalog::provision((int) CurrentFamily::id(), $data['name'], $data['icon'], false);
+        Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+
+        return response()->json($this->departmentJson($dept));
+    }
+
+    public function updateDepartment(Request $request, ShoppingDepartment $department): JsonResponse
+    {
+        abort_unless((int) $department->family_id === (int) CurrentFamily::id(), 404);
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:80'],
+            'icon' => ['sometimes', 'string', 'max:40'],
+            'archived' => ['sometimes', 'boolean'],
+        ]);
+        if (array_key_exists('name', $data) && $data['name'] !== StoreTemplates::displayName($department->slug, $department->name)) {
+            $department->renameTo($data['name']);
+        }
+        if (array_key_exists('icon', $data)) {
+            $department->changeIcon($data['icon']);
+        }
+        if (array_key_exists('archived', $data)) {
+            $data['archived'] ? $department->archive() : $department->restore();
+        }
+        Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+
+        return response()->json($this->departmentJson($department->fresh()));
+    }
+
+    public function reorderDepartments(Request $request): JsonResponse
+    {
+        $slugs = $request->validate(['slugs' => ['required', 'array'], 'slugs.*' => ['string']])['slugs'];
+        DepartmentCatalog::reorder((int) CurrentFamily::id(), $slugs);
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function placeAisle(?string $store, string $name, string $icon, ?int $shopId = null): void
+    {
+        $dept = DepartmentCatalog::provision((int) CurrentFamily::id(), $name, $icon, true);
+        $this->attachDepartment($store, $dept, $shopId);
+    }
+
+    private function attachDepartment(?string $store, ShoppingDepartment $dept, ?int $shopId = null): void
+    {
+        $familyId = (int) $dept->family_id;
+        $store = (string) $store;
+        $taken = ShoppingAisle::where('store', $store)
+            ->where(fn ($q) => $q->where('slug', $dept->slug)->orWhere('catalog_slug', $dept->slug))
+            ->exists();
+        if ($taken) {
+            throw ValidationException::withMessages(['name' => Translations::get('shopping.department_on_shop')]);
+        }
+        $position = (int) $this->aisleRows($store)->max('position') + 1;
+        $aisle = ShoppingAisle::create([
+            'store' => $store,
+            'slug' => $dept->slug,
+            'name' => $dept->name,
+            'icon' => $dept->icon,
+            'position' => $position,
+            'catalog_slug' => $dept->slug,
+        ]);
+        if ($shopId) {
+            $aisle->shop_id = $shopId;
+            $aisle->save();
+        }
+        DepartmentCatalog::rememberShop($familyId, $store, $dept->slug, $position);
+    }
+
+    private function departmentCount(): int
+    {
+        DepartmentCatalog::ensureBuiltins((int) CurrentFamily::id());
+
+        return ShoppingDepartment::whereNull('archived_at')->count();
+    }
+
+    /** @return Collection<int, array{id: int, slug: string, name: string, label: string, icon: string, archived: bool, position: int}> */
+    private function departmentPayload()
+    {
+        return ShoppingDepartment::orderBy('position')->orderBy('id')->get()->map(fn (ShoppingDepartment $d) => $this->departmentJson($d))->values();
+    }
+
+    /** @return array{id: int, slug: string, name: string, label: string, icon: string, archived: bool, position: int} */
+    private function departmentJson(ShoppingDepartment $d): array
+    {
+        return [
+            'id' => $d->id,
+            'slug' => $d->slug,
+            'name' => $d->name,
+            'label' => StoreTemplates::displayName($d->slug, $d->name),
+            'icon' => $d->icon,
+            'archived' => $d->archived_at !== null,
+            'position' => (int) $d->position,
+        ];
+    }
+
+    /** @return list<array{slug: string, name: string, icon: string}> */
+    private function departmentsNotOnShop(string $store): array
+    {
+        DepartmentCatalog::ensureBuiltins((int) CurrentFamily::id());
+        $present = ShoppingAisle::where('store', $store)->get()
+            ->flatMap(fn (ShoppingAisle $a) => [$a->slug, $a->catalog_slug])
+            ->filter()
+            ->all();
+
+        return ShoppingDepartment::whereNull('archived_at')
+            ->where('slug', '!=', DepartmentCatalog::FALLBACK)
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get()
+            ->reject(fn (ShoppingDepartment $d) => in_array($d->slug, $present, true))
+            ->map(fn (ShoppingDepartment $d) => ['slug' => $d->slug, 'name' => StoreTemplates::displayName($d->slug, $d->name), 'icon' => $d->icon])
+            ->values()
+            ->all();
     }
 }

@@ -50,10 +50,40 @@ Keep these apart:
 | Kind | Current value |
 |---|---|
 | Upstream git tag | `v1.3.0` (`8d9bb3a`). The matching producer image does not contain invite-only registration. |
-| In-app "What's new" | `resources/changelog.json` version `1.16`, dated 2026-12-01 (snooze + more reminder options). Prior release notes: `1.15` (due time + reminders). |
-| Fork image tag | Proposed `v1.3.0-invite.4` (this release). Prior preferred: `v1.3.0-invite.3`. |
+| In-app "What's new" | `resources/changelog.json` version `1.18`, dated 2026-12-05 (shopping quantities and departments). Prior entry: `1.17`. |
+| Fork image tag | Proposed `v1.3.0-invite.6` for this shopping change. Not tagged by the validation that wrote this paragraph. Last published tag in this series is `v1.3.0-invite.5`. |
 
 Which image a given install runs is outside this repository.
+
+## Shopping quantity migration
+
+`modules/shopping/database/migrations/2026_12_05_120000_add_structured_quantity.php` adds nullable columns on `shopping_items` and creates `shopping_units`. It does not read or rewrite existing quantity text. `docker/start.sh` already runs module migrations on container start, so an image that contains this migration applies it on first boot.
+
+A second migration adds `shopping_units.name_key` and a unique `(family_id, name_key)`. On an empty `shopping_units` table, which is what an invite.5 database has after the first migration, it does not read or rewrite `shopping_items`. If duplicate labels are already stored, later rows keep their slug. The display name is shortened only far enough to stay unique and within 40 characters. Structured quantity text is rewritten to that name. If the text would pass 60 characters, the migration stops. Rows are not deleted.
+
+The app requires the `intl` extension for that normalization. The Dockerfile installs it. A name is not stored without NFC.
+
+Rolling the migrations back, newest first, drops `name_key` and then drops the structured columns and `shopping_units`. The quantity text remains. Amounts and custom units are not reconstructed from that text. Dropping `name_key` does not merge names that the repair already separated. Do not roll this back on a database that should keep structured amounts. Taking a producer tree that omits the migration files does not remove columns that were already added; it only stops the migrations from existing in that checkout. The sqlite test that drops the new columns and re-runs the first migration checks that old text survives that file. It is not a substitute for migrating a real invite.5 PostgreSQL database.
+
+## Shopping department migration
+
+`modules/shopping/database/migrations/2026_12_05_140000_add_department_catalog.php` adds `shopping_departments`, `shopping_shop_departments`, and a nullable `shopping_aisles.catalog_slug`. It links existing aisle rows to the catalog. It does not rewrite `shopping_items.department` and it does not delete aisle rows. An exact template row, or the same slug with the same name and icon, shares one family department. A slug whose name or icon differs stays on its own aisle and gets a separate department. The slug `other` stays the single fallback.
+
+Rolling it back drops the two tables and `catalog_slug`. Item department strings and aisle rows remain. The links are not rebuilt from those strings. Do not roll this back on a database that should keep the catalog. A sqlite test that drops the tables is not a substitute for migrating a real invite.5 PostgreSQL database. The quantity migrations stay independent of this one.
+
+## Rollback of the shopping changes
+
+This rollback is not lossless. It removes the catalog links, the custom-unit rows, `name_key`, and the three structured quantity columns. Quantity text, aisle rows, and item department strings remain. They are not parsed back into amounts, units, or catalog links. Shop-specific labels that lived only on `shopping_aisles.name` remain. A family rename that had been copied onto an inherited aisle remains as that aisle's stored name.
+
+Run these only when the migration files are in the tree, newest first:
+
+```bash
+php artisan migrate:rollback --path=modules/shopping/database/migrations/2026_12_05_140000_add_department_catalog.php --force
+php artisan migrate:rollback --path=modules/shopping/database/migrations/2026_12_05_130000_unique_shopping_unit_names.php --force
+php artisan migrate:rollback --path=modules/shopping/database/migrations/2026_12_05_120000_add_structured_quantity.php --force
+```
+
+A checkout that does not contain the files does not perform this rollback. After a real rollback, new structured amounts and the department catalog are gone. Re-running the migrations rebuilds catalog links from aisle rows, not from item strings, and leaves existing quantity text as free text.
 
 ## Local build, not a release
 

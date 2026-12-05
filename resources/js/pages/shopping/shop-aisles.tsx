@@ -28,11 +28,12 @@ import { cn } from '@/lib/utils';
 type Aisle = { id: number; slug: string; name: string; icon: string; items: number };
 type Template = { key: string; label: string; names: string[] };
 type Shop = { id: number; name: string; logo: string | null; template: string };
+type CatalogDepartment = { slug: string; name: string; icon: string };
 
 const TEMPLATE_ICON: Record<string, LucideIcon> = { grocery: ShoppingBasket, bricolage: Hammer, pharmacy: Pill, blank: SquareDashed };
 
 // JSON calls to the existing aisle endpoints (they answer with the shop's aisles). CSRF from the XSRF cookie.
-async function call(method: string, url: string, body?: object): Promise<{ aisles?: Omit<Aisle, 'items'>[] } | null> {
+async function call(method: string, url: string, body?: object): Promise<{ aisles?: Omit<Aisle, 'items'>[]; error?: string }> {
     const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
     const r = await fetch(url, {
         method,
@@ -40,7 +41,9 @@ async function call(method: string, url: string, body?: object): Promise<{ aisle
         credentials: 'same-origin',
         body: body ? JSON.stringify(body) : undefined,
     });
-    return r.ok ? r.json() : null;
+    const payload = (await r.json().catch(() => null)) as { aisles?: Omit<Aisle, 'items'>[]; message?: string; errors?: { name?: string[]; aisle?: string[] } } | null;
+    if (!r.ok) return { error: payload?.errors?.name?.[0] ?? payload?.errors?.aisle?.[0] ?? payload?.message ?? '' };
+    return payload ?? {};
 }
 
 // A shop's aisles (design S1f): where it started from (tap to switch, S1g), its aisles in walking order (drag),
@@ -52,15 +55,19 @@ export default function ShopAisles({
     templates,
     suggested,
     pick,
+    available,
 }: {
     shop: Shop;
     aisles: Aisle[];
     templates: Template[];
     suggested: string;
     pick: boolean;
+    available: CatalogDepartment[];
 }) {
     const t = useT();
     const [aisles, setAisles] = useState(initial);
+    const [extra, setExtra] = useState(available);
+    const [notice, setNotice] = useState('');
     const [template, setTemplate] = useState(shop.template);
     const [choosing, setChoosing] = useState(pick);
     const [chosen, setChosen] = useState(pick ? suggested : shop.template);
@@ -97,19 +104,40 @@ export default function ShopAisles({
     };
     const saveAisle = async () => {
         const n = name.trim();
-        if (!n || !editing) return;
+        if (!n || !editing || (editing !== 'new' && editing.slug === 'other')) return;
+        setNotice('');
         const r =
             editing === 'new'
                 ? await call('POST', base, { name: n, icon: 'basket' })
                 : await call('PATCH', `/m/shopping/aisles/${editing.id}`, { name: n });
-        if (r?.aisles) setAisles(withCounts(r.aisles));
-        setEditing(null);
+        if (r?.aisles) {
+            setAisles(withCounts(r.aisles));
+            setExtra((prev) => prev.filter((d) => !r.aisles?.some((a) => a.slug === d.slug)));
+            setEditing(null);
+            return;
+        }
+        setNotice(r?.error || t('shopping.department_exists'));
+    };
+    const addExisting = async (dept: CatalogDepartment) => {
+        setNotice('');
+        const r = await call('POST', base, { slug: dept.slug });
+        if (r?.aisles) {
+            setAisles(withCounts(r.aisles));
+            setExtra((prev) => prev.filter((d) => d.slug !== dept.slug));
+            return;
+        }
+        setNotice(r?.error || t('shopping.department_on_shop'));
     };
     const removeAisle = async () => {
-        if (!editing || editing === 'new') return;
+        if (!editing || editing === 'new' || editing.slug === 'other') return;
+        setNotice('');
         const r = await call('DELETE', `/m/shopping/aisles/${editing.id}`);
-        if (r?.aisles) setAisles(withCounts(r.aisles));
-        setEditing(null);
+        if (r?.aisles) {
+            setAisles(withCounts(r.aisles));
+            setEditing(null);
+            return;
+        }
+        setNotice(r?.error || t('shopping.department_protected'));
     };
     const open = (a: Aisle | 'new') => {
         setName(a === 'new' ? '' : a.name);
@@ -152,7 +180,37 @@ export default function ShopAisles({
                         </button>
                     </div>
                     <p className="text-muted-foreground px-2 text-sm">{t('shopping.aisles_hint')}</p>
+                    {notice && (
+                        <p role="alert" className="text-destructive px-2 text-sm">
+                            {notice}
+                        </p>
+                    )}
                 </div>
+
+                {extra.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                        <h2 className={eyebrow}>{t('shopping.departments_also')}</h2>
+                        <p className="text-muted-foreground px-2 text-sm">{t('shopping.departments_also_sub')}</p>
+                        <div className="flex flex-col gap-2">
+                            {extra.map((dept) => {
+                                const Icon = aisleIcon(dept.icon);
+                                return (
+                                    <button
+                                        key={dept.slug}
+                                        type="button"
+                                        data-testid={`shop-add-${dept.slug}`}
+                                        onClick={() => void addExisting(dept)}
+                                        className="bg-surface-card flex min-h-11 items-center gap-3 rounded-2xl border px-3 text-left"
+                                    >
+                                        <Icon className="text-primary size-5 shrink-0" aria-hidden />
+                                        <span className="text-primary min-w-0 flex-1 break-words text-base font-semibold">{dept.name}</span>
+                                        <Plus className="text-primary size-5 shrink-0" aria-hidden />
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
             </SettingsPage>
 
             {/* S1g: the starting set of aisles. Suggested from the shop's name; using one replaces the aisles. */}
@@ -229,7 +287,7 @@ export default function ShopAisles({
                     <button
                         type="button"
                         onClick={saveAisle}
-                        disabled={!name.trim()}
+                        disabled={!name.trim() || (editing !== 'new' && editing?.slug === 'other')}
                         className="bg-accent-strong text-accent-strong-foreground border-primary w-full rounded-full border-2 py-3.5 text-lg font-bold disabled:opacity-60"
                     >
                         {t('common.save')}
@@ -243,9 +301,16 @@ export default function ShopAisles({
                         onKeyDown={(e) => e.key === 'Enter' && saveAisle()}
                         aria-label={t('shopping.aisle_name')}
                         autoComplete="off"
+                        readOnly={editing !== 'new' && editing?.slug === 'other'}
                         className="text-base"
                     />
-                    {editing && editing !== 'new' && (
+                    {editing && editing !== 'new' && editing.slug === 'other' && <p className="text-muted-foreground text-sm">{t('shopping.department_protected')}</p>}
+                    {notice && (
+                        <p role="alert" className="text-destructive text-sm">
+                            {notice}
+                        </p>
+                    )}
+                    {editing && editing !== 'new' && editing.slug !== 'other' && (
                         <button
                             type="button"
                             onClick={removeAisle}

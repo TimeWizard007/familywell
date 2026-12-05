@@ -62,6 +62,19 @@ The most likely files, because that is where `fe0b9ddc` changed them:
 - `resources/changelog.json`
 - tests under `tests/Feature/Auth/` and `tests/Pest.php`
 
+Shopping quantities are a fork change (see [DECISIONS.md](DECISIONS.md) D13). The family department catalog is D14. A producer merge can also conflict in:
+
+- `modules/shopping/ShoppingItem.php`, `ShoppingAisle.php`, `ShoppingController.php`, `ShoppingServiceProvider.php`, `AisleGuesser.php`, `Quantity.php`, `ShoppingUnit.php`, `DepartmentCatalog.php`, `ShoppingDepartment.php`, `ShoppingShopDepartment.php`
+- `modules/shopping/Mcp/AddItem.php`, `UpdateItem.php`, `ShoppingData.php`
+- `modules/shopping/database/migrations/` (the quantity and department migrations are additive; do not drop them to take the producer's copy of the folder)
+- `resources/js/lib/shopping.ts`, `resources/js/pages/shopping/list.tsx`, `resources/js/pages/shopping/shop.tsx`, `resources/js/pages/shopping/settings.tsx`, `resources/js/pages/shopping/units.tsx`, `resources/js/pages/shopping/departments.tsx`, `resources/js/pages/shopping/shop-aisles.tsx`
+- `resources/js/components/shopping/quantity-stepper.tsx`, `quantity-editor.tsx`, `department-chips.tsx`, `resources/js/components/aisle-editor.tsx`
+- `lang/*/shopping.json`
+- `tests/Feature/Shopping/`, `tests/Viewports/viewports.spec.ts`
+- `database/seeders/DemoSeeder.php` (one demo custom unit, and the grocery departments)
+
+Keep the legacy `quantity` string, the rule that an older client clears structured fields, family-scoped custom units, NFC via intl, and the unique normalized name. Keep the unit-then-item lock when a custom unit is renamed or written onto a structured item. Keep `shopping_items.department` as the aisle slug, `shopping_aisles` as the shop walk order, and the family catalog beside them. A shop label that still equals the family name is inherited; a label the shop already changed is an override. Do not take a producer version of those files that deletes the new columns or treats two shops' same slug as one department.
+
 On a conflict, keep our gate:
 
 - a new account only through `FamilyInviteController::openForEmail()`,

@@ -272,6 +272,8 @@ class ShoppingServiceProvider extends ServiceProvider
                 Route::get('/settings', [ShoppingController::class, 'settings'])->name('settings');
                 Route::patch('/settings', [ShoppingController::class, 'updateSettings'])->name('settings.update');
                 Route::get('/settings/shops', [ShoppingController::class, 'yourShops'])->name('settings.shops');
+                Route::get('/settings/units', [ShoppingController::class, 'quantityUnits'])->name('settings.units');
+                Route::get('/settings/departments', [ShoppingController::class, 'departments'])->name('settings.departments');
                 Route::post('/shops/reorder', [ShoppingController::class, 'reorderShops'])->name('shops.reorder');
 
                 // Shops: the family's stores as first-class pages (aggregated cross-list view + aisles).
@@ -297,6 +299,11 @@ class ShoppingServiceProvider extends ServiceProvider
                 Route::post('/lists/{list}/items/bulk', [ShoppingController::class, 'storeItems'])->name('items.bulk');
                 Route::post('/lists/{list}/parse', [ShoppingController::class, 'parseVoice'])->middleware('throttle:20,1')->name('parse');
                 Route::post('/lists/{list}/paste', [ShoppingController::class, 'parsePaste'])->middleware('throttle:20,1')->name('paste');
+                Route::post('/units', [ShoppingController::class, 'storeUnit'])->name('units.store');
+                Route::patch('/units/{unit}', [ShoppingController::class, 'updateUnit'])->name('units.update');
+                Route::post('/departments/reorder', [ShoppingController::class, 'reorderDepartments'])->name('departments.reorder');
+                Route::post('/departments', [ShoppingController::class, 'storeDepartment'])->name('departments.store');
+                Route::patch('/departments/{department}', [ShoppingController::class, 'updateDepartment'])->name('departments.update');
                 Route::patch('/items/{item}', [ShoppingController::class, 'updateItem'])->name('items.update');
                 Route::delete('/items/{item}', [ShoppingController::class, 'destroyItem'])->name('items.destroy');
 

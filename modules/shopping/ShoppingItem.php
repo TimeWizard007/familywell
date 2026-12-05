@@ -22,7 +22,11 @@ class ShoppingItem extends Model
 
     protected $table = 'shopping_items';
 
-    protected $fillable = ['shopping_list_id', 'name', 'quantity', 'department', 'bought', 'note', 'assigned_to', 'due_date', 'position', 'created_by', 'store', 'alt_stores'];
+    protected $fillable = ['shopping_list_id', 'name', 'quantity', 'quantity_amount', 'quantity_unit', 'quantity_mode', 'department', 'bought', 'note', 'assigned_to', 'due_date', 'position', 'created_by', 'store', 'alt_stores'];
+
+    // Set to "structured" before a save that keeps the amount and unit in step with the quantity string.
+    // A save that changes only `quantity` is an older client, and the hook clears the structured columns.
+    public ?string $quantityIntent = null;
 
     protected $casts = ['bought' => 'boolean', 'alt_stores' => 'array', 'due_date' => 'date', 'bought_at' => 'datetime'];
 
@@ -40,6 +44,19 @@ class ShoppingItem extends Model
             if ($item->isDirty('bought')) {
                 $item->bought_at = $item->bought ? now() : null;
             }
+            // A structured write sets the mode in this same save, or says so with quantityIntent.
+            // Anything else that changes the legacy string drops the structured columns, so an older
+            // client cannot leave an amount that no longer matches the text.
+            $keepsStructure = $item->quantityIntent === Quantity::STRUCTURED
+                || ($item->quantity_mode === Quantity::STRUCTURED && $item->isDirty('quantity_mode'));
+            if (! $keepsStructure && $item->isDirty('quantity')) {
+                $item->quantity_amount = null;
+                $item->quantity_unit = null;
+                $item->quantity_mode = null;
+            }
+        });
+        static::saved(function (self $item) {
+            $item->quantityIntent = null;
         });
     }
 

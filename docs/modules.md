@@ -89,6 +89,20 @@ Simple path: one offset preset (or custom minutes). Advanced options (same edito
 
 **Ledger growth / retention:** rows are created lazily per planned fire identity (and per-user snooze wakes). Indexes cover `(status, fire_at)` and `(task_id, occurrence_key)`. There is **no automated prune/retention job** in this release — completed/cancelled/sent history accumulates. Operators should monitor table growth after upgrade; automated pruning remains deferred.
 
+## Shopping quantities
+
+A shopping item's `quantity` is still a nullable string. Optional columns `quantity_amount`, `quantity_unit`, and `quantity_mode` describe an amount and a unit when the family used that form. Existing rows stay free text: the migration does not parse them.
+
+`quantity_mode=structured` rewrites `quantity` from the amount and the unit symbol (or the custom unit's name). Sending `quantity` without that mode stores the text and clears the new columns, so an older client cannot leave a stale amount. A save that does not mention quantity leaves the text and the structured columns alone. Built-in keys (`pcs`, `pkg`, `multipack`, `kg`, `g`, `l`, `ml`, `bottle`, `can`, `jar`, `carton`, `bunch`, `roll`, `pair`) are code, not rows. Custom units live in `shopping_units`, one family at a time. The normalized name is unique in that family, including archived names. Normalization is NFC plus Unicode case folding, and it fails if intl is missing. The item editor reuses an active match. Settings reports a duplicate instead of creating a second row. Renaming keeps the slug, locks the unit and then the structured items, and refreshes the stored text when the new string still fits in 60 characters. A structured item write with a custom unit takes that same lock order. Archiving hides the unit from new items and leaves items that already use it. Restore brings it back under the same slug. There is no delete. Shopping settings lists these units. There is no shopping import or export. Voice, paste, quick add, recipes, and inventory still write the text only. The item editor's department control is the family catalog in the next section.
+
+This is a fork addition. The producer tree does not have these columns. See [DECISIONS.md](DECISIONS.md).
+
+## Shopping departments
+
+`shopping_items.department` is still the aisle slug. `shopping_departments` is the family's name, icon, default order, and archive flag. `shopping_aisles.catalog_slug` points a shop row at that department. `shopping_shop_departments` is the shop's own order. A shop with no aisle rows still uses the grocery set and does not pick up another shop's custom departments.
+
+The normalized name is unique in the family, including archived names, with the same NFC rule as a custom unit. Settings reports a duplicate. Adding the same name to a shop reuses the active department. Rename keeps the slug. A shop aisle that still shows the family name inherits the new name. A shop aisle whose name was already changed keeps that label. Archive hides it from new items, voice, paste, the shop's extra-department list, and automatic sorting. Items that already use it keep the slug, and the shop row stays in the walk order. Restore keeps the slug and offers the department again. There is no delete. The fallback `other` cannot be renamed, archived, or removed. Shopping settings lists the departments. Each shop's aisle page is still where that shop's order is changed. `shopping_shop_departments` is rebuilt from `catalog_slug` when that order changes. See [DECISIONS.md](DECISIONS.md) D14.
+
 ## Frontend
 
 A module may ship a prebuilt frontend bundle (referenced by `frontend` in the manifest) that the core loads when the module is enabled. Backend-only modules set `frontend` to `""`. The core frontend (shared UI, layouts, design system) lives in `resources/js`; follow its existing components and the design tokens in [docs/design/tokens.md](design/tokens.md) so new module UI stays consistent.

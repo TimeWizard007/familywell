@@ -180,20 +180,23 @@ export function AisleEditor({
                     <div className="flex flex-col gap-2">
                         {aisles.map((a, idx) => {
                             const Icon = aisleIcon(a.icon);
+                            const locked = a.slug === 'other';
                             return (
                                 <div key={a.id} className="border-border flex items-center gap-2 rounded-xl border p-2">
                                     <button
                                         type="button"
-                                        onClick={() => setPicker(a.id)}
+                                        onClick={() => !locked && setPicker(a.id)}
                                         aria-label={t('shopping.change_icon')}
-                                        className="bg-accent-subtle text-primary flex size-9 shrink-0 items-center justify-center rounded-lg"
+                                        disabled={locked}
+                                        className="bg-accent-subtle text-primary flex size-9 shrink-0 items-center justify-center rounded-lg disabled:opacity-70"
                                     >
                                         <Icon className="size-4.5" />
                                     </button>
                                     <input
                                         value={a.name}
-                                        onChange={(e) => editNameLocal(a.id, e.target.value)}
-                                        onBlur={() => renameAisle(a)}
+                                        onChange={(e) => !locked && editNameLocal(a.id, e.target.value)}
+                                        onBlur={() => !locked && renameAisle(a)}
+                                        readOnly={locked}
                                         aria-label={t('shopping.department_name')}
                                         className="text-primary min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
                                     />
@@ -215,14 +218,16 @@ export function AisleEditor({
                                     >
                                         <ChevronDown className="size-4" />
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => removeAisle(a)}
-                                        aria-label={t('shopping.delete_department')}
-                                        className="text-muted-foreground hover:text-destructive flex size-7 items-center justify-center rounded-lg"
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </button>
+                                    {!locked && (
+                                        <button
+                                            type="button"
+                                            onClick={() => removeAisle(a)}
+                                            aria-label={t('shopping.delete_department')}
+                                            className="text-muted-foreground hover:text-destructive flex size-7 items-center justify-center rounded-lg"
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </button>
+                                    )}
                                 </div>
                             );
                         })}
