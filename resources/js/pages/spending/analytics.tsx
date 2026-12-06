@@ -1,18 +1,32 @@
+import { CategoryIcon } from '@/components/category-icon';
 import { Bar, TrendCurve, useCountUp } from '@/components/charts';
 import { Picker } from '@/components/picker';
 import AppLayout from '@/layouts/app-layout';
-import { catColor as catColorOf, catLabel as catLabelOf, categoryMap, type CategoryDef, type CategoryMap } from '@/lib/categories';
+import { catColor as catColorOf, catIconName, catLabel as catLabelOf, categoryMap, type CategoryDef, type CategoryMap } from '@/lib/categories';
 import { appLocale, useT, type TFn } from '@/lib/i18n';
 import { currencyOptions, money } from '@/lib/money';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Banknote } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 
-type Cat = { key: string; amount: number; pct: number };
+type Cat = { key: string; amount: number; count: number; pct: number };
 type Day = { date: string; amount: number };
 // One individual expense in the drilled-down category (amounts already in display cents).
-type Entry = { id: number; amount: number; note: string | null; category: string; store: string | null; date: string; list: string; list_id: number };
+type Entry = {
+    id: number;
+    amount: number;
+    originalAmount?: number;
+    originalCurrency?: string;
+    payer?: string | null;
+    note: string | null;
+    category: string;
+    store: string | null;
+    date: string;
+    list: string;
+    list_id: number;
+};
 // byShop row: key is the store name, or NO_SHOP for spends without one.
 type Shop = { key: string; amount: number; pct: number };
 const NO_SHOP = '__none'; // mirrors SpendingController::NO_SHOP
@@ -31,6 +45,7 @@ type Props = {
     activeCategory: string | null;
     activeShop: string | null;
     entries: Entry[];
+    entriesNext?: number | null;
 };
 type Granularity = Props['granularity'];
 
@@ -86,6 +101,7 @@ export default function Analytics({
     activeCategory,
     activeShop,
     entries,
+    entriesNext = null,
 }: Props) {
     const t = useT();
     // Resolve a category key to its colour/label via the family's category list.
@@ -103,12 +119,23 @@ export default function Analytics({
 
     // Navigating reloads the page with new query params; Inertia keeps scroll and swaps the props.
     // The active category/shop ride along so switching period/currency keeps the drill-down filters.
-    const reload = (params: Record<string, string>) =>
+    const entryPage = useRef(1);
+    const [shownEntries, setShownEntries] = useState(entries);
+    useEffect(() => {
+        setShownEntries((current) => {
+            if (entryPage.current <= 1) return entries;
+            const ids = new Set(current.map((entry) => entry.id));
+            return [...current, ...entries.filter((entry) => !ids.has(entry.id))];
+        });
+    }, [entries]);
+    const reload = (params: Record<string, string>, append = false) => {
+        if (!append) entryPage.current = 1;
         router.get(
             route('spending.analytics'),
             { period, currency, from: range.from, to: range.to, category: activeCategory ?? '', shop: activeShop ?? '', ...params },
-            { preserveScroll: true, preserveState: true },
+            { preserveScroll: true, preserveState: true, ...(append ? { only: ['entries', 'entriesNext'] } : {}) },
         );
+    };
 
     // Tapping a category/shop filters to it; tapping the active one again clears back to all.
     const toggleCategory = (key: string) => reload({ category: key === activeCategory ? '' : key });
@@ -231,10 +258,17 @@ export default function Analytics({
                                         active ? 'bg-surface ring-primary/40 ring-1' : 'hover:bg-surface'
                                     }`}
                                 >
-                                    <div className="flex items-baseline justify-between gap-3 text-sm">
-                                        <span className={active ? 'text-primary font-semibold' : 'text-primary'}>{catLabel(t, c.key)}</span>
-                                        <span className="text-muted-foreground font-mono tabular-nums">
-                                            {money(c.amount, currency)} · {c.pct}%
+                                    <div className="flex items-center justify-between gap-3 text-sm">
+                                        <span className={`flex min-w-0 items-center gap-2 ${active ? 'text-primary font-semibold' : 'text-primary'}`}>
+                                            <CategoryIcon icon={catIconName(catMap, c.key)} className="size-4 shrink-0" style={{ color: catColor(c.key) }} />
+                                            <span className="truncate">{catLabel(t, c.key)}</span>
+                                            <span className="text-muted-foreground shrink-0 text-xs font-normal tabular-nums">
+                                                {c.count} {t(c.count === 1 ? 'spending.spend_one' : 'spending.spend_other')}
+                                            </span>
+                                        </span>
+                                        <span className="text-muted-foreground shrink-0 font-mono tabular-nums">
+                                            {money(c.amount, currency)}
+                                            {c.amount > 0 ? ` · ${c.pct}%` : ''}
                                         </span>
                                     </div>
                                     <Bar pct={c.pct} color={catColor(c.key)} index={i} />
@@ -306,7 +340,7 @@ export default function Analytics({
                             <p className="text-muted-foreground py-4 text-center text-sm">{t('spending.category_empty')}</p>
                         ) : (
                             <ul className="flex flex-col divide-y">
-                                {entries.map((e) => (
+                                {shownEntries.map((e) => (
                                     <li key={e.id}>
                                         {/* Whole row links to its parent list's detail page. -mx-2/px-2 gives the
                                             pressable target a subtle hover/active tint without breaking the divider. */}
@@ -320,15 +354,35 @@ export default function Analytics({
                                                     <div className="text-muted-foreground truncate text-xs">
                                                         {e.list} · {shortDate(e.date)}
                                                         {e.store ? ` · ${e.store}` : ''}
+                                                        {e.payer ? ` · ${e.payer}` : ''}
                                                     </div>
                                                     <div className="text-primary truncate text-sm">{e.note || catLabel(t, e.category)}</div>
                                                 </div>
                                             </div>
-                                            <span className="text-primary shrink-0 font-mono text-sm tabular-nums">{money(e.amount, currency)}</span>
+                                            <span className="shrink-0 text-right">
+                                                <span className="text-primary block font-mono text-sm tabular-nums">
+                                                    {money(e.originalAmount ?? e.amount, e.originalCurrency ?? currency)}
+                                                </span>
+                                                {e.originalCurrency && e.originalCurrency !== currency && (
+                                                    <span className="text-muted-foreground block font-mono text-xs tabular-nums">{money(e.amount, currency)}</span>
+                                                )}
+                                            </span>
                                         </Link>
                                     </li>
                                 ))}
                             </ul>
+                        )}
+                        {entriesNext && (
+                            <button
+                                type="button"
+                                className="min-h-11 text-sm"
+                                onClick={() => {
+                                    entryPage.current = entriesNext;
+                                    reload({ entries_page: String(entriesNext) }, true);
+                                }}
+                            >
+                                {t('spending.show_more')}
+                            </button>
                         )}
                     </div>
                 )}

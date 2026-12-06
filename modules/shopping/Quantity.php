@@ -32,6 +32,12 @@ class Quantity
         'bunch' => 'bunch',
         'roll' => 'roll',
         'pair' => 'pair',
+        'bag' => 'bag',
+        'sachet' => 'sachet',
+        'tray' => 'tray',
+        'tube' => 'tube',
+        'set' => 'set',
+        'portion' => 'portion',
     ];
 
     public static function isBuiltin(string $key): bool
@@ -80,6 +86,88 @@ class Quantity
         $fraction = str_pad((string) ($next % $factor), $scale, '0', STR_PAD_LEFT);
 
         return $whole.'.'.$fraction;
+    }
+
+    /**
+     * The same step as the item editor, for a legacy quantity string. An unreadable phrase is returned unchanged.
+     */
+    public static function stepText(?string $quantity, int $delta): string
+    {
+        $original = (string) $quantity;
+        $cur = trim($original);
+        if ($cur === '') {
+            return (string) max(0, $delta);
+        }
+        if (! preg_match('/^(\d+)(?:([.,])(\d+))?([\s\S]*)$/u', $cur, $m)) {
+            return $original;
+        }
+        $scale = isset($m[3]) && $m[3] !== '' ? strlen($m[3]) : 0;
+        if ($scale > 6) {
+            return $original;
+        }
+        $factor = 10 ** $scale;
+        $current = ((int) $m[1]) * $factor + ($scale > 0 ? (int) $m[3] : 0);
+        $next = max(0, $current + $delta * $factor);
+        $rest = $m[4] ?? '';
+        if (! isset($m[2]) || $m[2] === '') {
+            return $next.$rest;
+        }
+        $whole = intdiv($next, $factor);
+        $fraction = str_pad((string) ($next % $factor), $scale, '0', STR_PAD_LEFT);
+
+        return $whole.$m[2].$fraction.$rest;
+    }
+
+    /**
+     * Apply +1 or -1 to the stored quantity under a row lock.
+     * The client sends only the direction. Two devices that both read "1" therefore become "3", not "2".
+     */
+    public static function applyStep(ShoppingItem $item, int $delta): void
+    {
+        if (! in_array($delta, [-1, 1], true)) {
+            throw ValidationException::withMessages(['quantity_step' => Translations::get('shopping.quantity_fixed')]);
+        }
+        DB::transaction(function () use ($item, $delta) {
+            $locked = ShoppingItem::withoutGlobalScope('family')->whereKey($item->id)->lockForUpdate()->first();
+            if (! $locked || (int) $locked->family_id !== (int) $item->family_id) {
+                abort(404);
+            }
+            if ($locked->quantity_mode === self::STRUCTURED) {
+                $before = (string) ($locked->quantity_amount ?? '');
+                $after = self::step($before, $delta);
+                if ($after === $before) {
+                    throw ValidationException::withMessages(['quantity_step' => Translations::get('shopping.quantity_fixed')]);
+                }
+                $locked->quantityIntent = self::STRUCTURED;
+                $locked->quantity_amount = $after;
+                $locked->quantity_mode = self::STRUCTURED;
+                $locked->quantity = self::compose($after, self::storedSuffix($locked));
+                $locked->save();
+
+                return;
+            }
+            $before = (string) ($locked->quantity ?? '');
+            $after = self::stepText($before, $delta);
+            if ($after === $before) {
+                throw ValidationException::withMessages(['quantity_step' => Translations::get('shopping.quantity_fixed')]);
+            }
+            $locked->quantity = $after;
+            $locked->save();
+        });
+    }
+
+    private static function storedSuffix(ShoppingItem $item): string
+    {
+        $key = (string) ($item->quantity_unit ?? '');
+        if ($key === '' || isset(self::BUILTIN[$key])) {
+            return self::BUILTIN[$key] ?? '';
+        }
+        $unit = ShoppingUnit::withoutGlobalScope('family')
+            ->where('family_id', $item->family_id)
+            ->where('slug', $key)
+            ->first();
+
+        return $unit?->name ?? $key;
     }
 
     public static function compose(string $amount, ?string $suffix): string

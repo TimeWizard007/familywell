@@ -63,7 +63,7 @@ class UpdateExpense extends Tool
             'spent_at' => $has('date') ? $request->get('date') : $spend->spent_at->toDateString(),
             // Only touched when passed (absent keeps the current override; null = follow the list again).
             ...($has('count_in_monthly') ? ['count_in_monthly' => $request->get('count_in_monthly')] : []),
-        ], $event->spendRules(), ['payer_key.in' => 'paid_by / payer must be one of this list\'s participants: '.implode(', ', array_keys($event->participantNames())).'.']);
+        ], $event->spendRules($spend->category), ['payer_key.in' => 'paid_by / payer must be one of this list\'s participants: '.implode(', ', array_keys($event->participantNames())).'.']);
 
         $spend->update($event->spendColumns($data));
         SpendData::changed();

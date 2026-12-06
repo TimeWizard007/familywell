@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -277,6 +278,44 @@ it('keeps one custom unit per normalized name inside a family', function () {
         actingAs($usersB[0])->postJson('/m/shopping/units', ['name' => 'ä'])->assertOk();
         actingAs($usersB[0])->postJson('/m/shopping/units', ['name' => $composed, 'reuse' => true])->assertOk()->assertJsonPath('reused', true);
     }
+});
+
+it('adds the grocery units and keeps a custom unit that already uses one of those names', function () {
+    [$family, $users] = shoppingFamily();
+    CurrentFamily::set($family->id);
+    expect(array_keys(Quantity::BUILTIN))->toContain('bag', 'sachet', 'tray', 'tube', 'set', 'portion');
+
+    $unit = new ShoppingUnit([
+        'slug' => 'bags-shop',
+        'name' => 'Bags',
+        'name_key' => Quantity::nameKey(Quantity::displayName('Bags')),
+    ]);
+    $unit->family_id = $family->id;
+    $unit->save();
+
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Bags'])->assertStatus(422)->assertJsonValidationErrors('name');
+    expect(ShoppingUnit::withoutGlobalScopes()->where('family_id', $family->id)->count())->toBe(1)
+        ->and(ShoppingUnit::withoutGlobalScopes()->first()->slug)->toBe('bags-shop')
+        ->and(ShoppingUnit::withoutGlobalScopes()->first()->name)->toBe('Bags');
+
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Rice',
+        'quantity_mode' => 'structured',
+        'quantity_amount' => '2',
+        'quantity_unit' => 'bags-shop',
+    ])->assertRedirect();
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Flour',
+        'quantity_mode' => 'structured',
+        'quantity_amount' => '1',
+        'quantity_unit' => 'bag',
+    ])->assertRedirect();
+
+    expect(ShoppingItem::withoutGlobalScopes()->where('name', 'Rice')->value('quantity_unit'))->toBe('bags-shop')
+        ->and(ShoppingItem::withoutGlobalScopes()->where('name', 'Rice')->value('quantity'))->toBe('2 Bags')
+        ->and(ShoppingItem::withoutGlobalScopes()->where('name', 'Flour')->value('quantity'))->toBe('1 bag');
 });
 
 it('rejects a custom unit that matches a built-in symbol or a shipped label', function () {

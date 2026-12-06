@@ -12,14 +12,24 @@ class StoreTemplates
     /** @var array<string, list<array{0:string,1:string,2:string}>> */
     public const TEMPLATES = [
         'grocery' => [
-            ['produce', 'Produce', 'carrot'],
+            ['produce', 'Fruit & Vegetables', 'carrot'],
             ['dairy', 'Dairy & Eggs', 'milk'],
             ['bakery', 'Bakery', 'croissant'],
-            ['pantry', 'Pantry', 'package'],
-            ['household', 'Household', 'spray-can'],
-            ['frozen', 'Frozen', 'snowflake'],
-            ['meat', 'Meat', 'beef'],
+            ['meat', 'Meat & Cold Cuts', 'beef'],
+            ['fish', 'Fish & Seafood', 'fish'],
+            ['pantry', 'Dry Goods', 'package'],
+            ['canned', 'Canned & Preserved Foods', 'box'],
+            ['ready', 'Ready Meals', 'cookie'],
+            ['spices', 'Spices & Sauces', 'leaf'],
+            ['sweets', 'Sweets & Snacks', 'candy'],
             ['beverages', 'Beverages', 'cup-soda'],
+            ['coffee', 'Coffee & Tea', 'coffee'],
+            ['frozen', 'Frozen Foods', 'snowflake'],
+            ['baby', 'Baby & Children', 'baby'],
+            ['personal-care', 'Personal Care & Cosmetics', 'sparkles'],
+            ['household', 'Household Cleaning', 'spray-can'],
+            ['supplies', 'Household Supplies', 'home'],
+            ['pet', 'Pet Supplies', 'dog'],
             ['other', 'Other', 'basket'],
         ],
         'bricolage' => [
@@ -43,6 +53,20 @@ class StoreTemplates
         'blank' => [
             ['other', 'Other', 'basket'],
         ],
+    ];
+
+    /**
+     * English names that older templates stored for a slug. A row that still has one of these is the
+     * built-in department, shown with the current translation. A name the family typed is not in this list.
+     *
+     * @var array<string, list<string>>
+     */
+    public const LEGACY_NAMES = [
+        'produce' => ['Produce'],
+        'meat' => ['Meat'],
+        'pantry' => ['Pantry'],
+        'frozen' => ['Frozen'],
+        'household' => ['Household'],
     ];
 
     // Shown in the editor's "Start from a template" picker.
@@ -96,19 +120,112 @@ class StoreTemplates
     }
 
     /**
-     * The name to SHOW for an aisle. Aisles are stored per family as plain text (applying a template
-     * or the first edit copies the English names into rows), so we can't translate by rewriting data:
-     * a family may have renamed them. Instead, a name that is still exactly the built-in English one for
-     * its slug is shown in the viewer's language (shopping.aisle_<slug>); anything the family typed is
-     * left alone. Stored values and slugs never change, so the item `department` keys stay stable.
+     * English labels that still mean the built-in department for this slug, including older template names.
+     * A name the family typed is shown as stored. The slug on the item does not change.
      */
-    public static function displayName(string $slug, string $name): string
+    public static function builtinNames(string $slug): array
     {
-        static $english = null;
-        $english ??= collect(self::TEMPLATES)->flatten(1)->mapWithKeys(fn ($a) => [$a[0] => $a[1]])->all();
+        $names = [];
+        foreach (self::TEMPLATES as $rows) {
+            foreach ($rows as [$templateSlug, $templateName]) {
+                if ($templateSlug === $slug) {
+                    $names[$templateName] = true;
+                }
+            }
+        }
+        foreach (self::LEGACY_NAMES[$slug] ?? [] as $legacy) {
+            $names[$legacy] = true;
+        }
 
-        return ($english[$slug] ?? null) === $name
-            ? Translations::get('shopping.aisle_'.str_replace('-', '_', $slug))
-            : $name;
+        return array_keys($names);
+    }
+
+    /**
+     * The label to show. A pharmacy or bricolage row keeps that template's meaning. A grocery row,
+     * including an older grocery English such as "Produce", follows the grocery translation.
+     * The same stored word "Household" is grocery wording unless the shop template says pharmacy.
+     */
+    public static function displayName(string $slug, string $name, ?string $template = null): string
+    {
+        $key = self::labelKey($slug, $name, $template);
+        if ($key === null) {
+            return $name;
+        }
+        $translated = Translations::get($key);
+
+        return $translated === $key ? $name : $translated;
+    }
+
+    public static function labelKey(string $slug, string $name, ?string $template = null): ?string
+    {
+        if (is_string($template) && $template !== 'grocery' && self::templateName($template, $slug) === $name) {
+            return self::templateKey($template, $slug);
+        }
+        $grocery = self::grocerySlugFor($name);
+        if ($grocery !== null && ($template === null || $template === 'grocery' || $grocery === $slug || self::templateName('grocery', $slug) === $name)) {
+            return self::templateKey('grocery', $grocery);
+        }
+        $other = self::nonGroceryTemplate($slug, $name);
+        if ($other !== null) {
+            return self::templateKey($other, $slug);
+        }
+
+        return null;
+    }
+
+    /** True when this exact English is the current name of a pharmacy, bricolage, or blank aisle. */
+    public static function nonGroceryName(string $slug, string $name): bool
+    {
+        return self::nonGroceryTemplate($slug, $name) !== null;
+    }
+
+    public static function templateName(string $template, string $slug): ?string
+    {
+        foreach (self::TEMPLATES[$template] ?? [] as [$templateSlug, $templateName]) {
+            if ($templateSlug === $slug) {
+                return $templateName;
+            }
+        }
+
+        return null;
+    }
+
+    private static function grocerySlugFor(string $name): ?string
+    {
+        foreach (self::TEMPLATES['grocery'] as [$slug, $templateName]) {
+            if ($name === $templateName || in_array($name, self::LEGACY_NAMES[$slug] ?? [], true)) {
+                return $slug;
+            }
+        }
+
+        return null;
+    }
+
+    private static function nonGroceryTemplate(string $slug, string $name): ?string
+    {
+        foreach (self::TEMPLATES as $template => $rows) {
+            if ($template === 'grocery') {
+                continue;
+            }
+            foreach ($rows as [$templateSlug, $templateName]) {
+                if ($templateSlug === $slug && $templateName === $name) {
+                    return $template;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static function templateKey(string $template, string $slug): string
+    {
+        $piece = str_replace('-', '_', $slug);
+        // These slugs exist in grocery and in pharmacy, with different English. Everything else
+        // keeps the slug's existing translation, including bricolage and the rest of pharmacy.
+        if ($template !== 'grocery' && in_array($slug, ['household', 'baby', 'personal-care'], true)) {
+            return 'shopping.aisle_'.$template.'_'.$piece;
+        }
+
+        return 'shopping.aisle_'.$piece;
     }
 }

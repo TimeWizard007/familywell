@@ -51,7 +51,8 @@ import { useCategorySuggest } from '@/hooks/use-category-suggest';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { avatarColorFor } from '@/lib/avatar';
-import { catColor, categoryMap, catLabel, defaultCategoryKey, type CategoryDef } from '@/lib/categories';
+import { CategoryCreateDialog } from '@/components/spending/category-create-dialog';
+import { catColor, categoryChoices, categoryMap, catLabel, defaultCategoryKey, type CategoryDef } from '@/lib/categories';
 import { compressImage, makeThumbnail } from '@/lib/compress-image';
 import { appLocale, useT, type TFn } from '@/lib/i18n';
 import { currencyOptions, money, selectAllOnFocus } from '@/lib/money';
@@ -187,6 +188,7 @@ export default function Event({
     scanEnabled,
     shopTotals,
     aiCategorize = false,
+    canManageCategories = false,
     moveTargets = [],
 }: {
     event: EventT;
@@ -203,6 +205,7 @@ export default function Event({
     scanEnabled: boolean;
     shopTotals: ShopTotals; // month-to-date per shop for the hint under the shop picker
     aiCategorize?: boolean; // TypeSafe key present => the note suggests a category as you type
+    canManageCategories?: boolean;
     moveTargets?: { id: number; name: string; currency: string }[];
 }) {
     const authId = usePage<{ auth: { user: { id: number } } }>().props.auth.user.id;
@@ -216,6 +219,9 @@ export default function Event({
     const [guestSharing, setGuestSharing] = useState(false);
     // When set, the form is editing this spend id instead of creating a new one.
     const [editing, setEditing] = useState<number | null>(null);
+    const [newCategory, setNewCategory] = useState(false);
+    const [categoryOpen, setCategoryOpen] = useState(false);
+    const newCategoryButton = useRef<HTMLButtonElement>(null);
     // "Advanced" section in the edit form + the "move to another list" flow (chosen target id, or '').
     const [advancedOpen, setAdvancedOpen] = useState(false);
     const [moveTarget, setMoveTarget] = useState<string>('');
@@ -1433,9 +1439,11 @@ export default function Event({
                                         <Picker
                                             id="spend-category"
                                             fallbackIcon={Tag}
-                                            options={event.categories.map((c) => ({
+                                            open={categoryOpen}
+                                            onOpenChange={setCategoryOpen}
+                                            options={categoryChoices(event.categories, t, appLocale(), form.data.category).map((c) => ({
                                                 value: c.key,
-                                                label: catLabel(t, catMap, c.key),
+                                                label: catLabel(t, catMap, c.key) + (c.archived ? ` (${t('spending.archived')})` : ''),
                                                 icon: ({ className }: { className?: string }) => (
                                                     <CategoryIcon icon={c.icon} className={className} style={{ color: catColor(catMap, c.key) }} />
                                                 ),
@@ -1445,6 +1453,22 @@ export default function Event({
                                                 if (!k) return;
                                                 suggest.onManualPick();
                                                 form.setData('category', k);
+                                            }}
+                                        />
+                                        {canManageCategories && (
+                                            <Button ref={newCategoryButton} type="button" variant="outline" className="min-h-11" onClick={() => setNewCategory(true)}>
+                                                {t('spending.new_category')}
+                                            </Button>
+                                        )}
+                                        <CategoryCreateDialog
+                                            open={newCategory}
+                                            onOpenChange={setNewCategory}
+                                            returnFocus={newCategoryButton}
+                                            reloadOnly={['event']}
+                                            onCreated={(key) => {
+                                                suggest.onManualPick();
+                                                form.setData('category', key);
+                                                setCategoryOpen(false);
                                             }}
                                         />
                                     </div>

@@ -51,18 +51,17 @@ class Summary extends Tool
             ->whereIn('spend_event_id', $eventCcy->keys())
             ->countsInMonthly() // same exclusion as the app's monthly figures and analytics
             ->whereDate('spent_at', '>=', $from)->whereDate('spent_at', '<=', $to)
-            ->groupBy('spend_event_id', 'category', 'store')
-            ->selectRaw('spend_event_id, category, store, SUM(base_amount) AS total, COUNT(*) AS n')
-            ->get();
+            ->get(['spend_event_id', 'category', 'store', 'base_amount']);
 
         $total = 0;
         $byCategory = [];
         $byShop = [];
         $count = 0;
         foreach ($rows as $r) {
-            $cents = (int) round((int) $r->total * Fx::rate($eventCcy[$r->spend_event_id], $currency));
+            // Per expense, same as the monthly page, so a grouped sum cannot drift by a cent.
+            $cents = Fx::convert((int) $r->base_amount, (string) $eventCcy[$r->spend_event_id], $currency);
             $total += $cents;
-            $count += (int) $r->n;
+            $count++;
             $byCategory[$r->category] = ($byCategory[$r->category] ?? 0) + $cents;
             $shop = $r->store ?? '(no shop)';
             $byShop[$shop] = ($byShop[$shop] ?? 0) + $cents;

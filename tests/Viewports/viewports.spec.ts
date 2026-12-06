@@ -401,7 +401,7 @@ test('shopping-item-sheet', async ({ page }, info) => {
     await expect(chip).toBeVisible();
     await expect(chip).toContainText('Napoje gazowane');
     await expect(page.getByTestId('department-chips').locator('[data-scroll-x]')).toHaveCount(0);
-    expect(await page.getByTestId('department-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+    expect(await page.getByTestId('department-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
     const box = await page.getByTestId('quantity-increase').boundingBox();
     expect(box && box.width >= 44 && box.height >= 44).toBe(true);
     await page.getByTestId('quantity-mode-text').click();
@@ -439,6 +439,7 @@ test('shopping-item-sheet', async ({ page }, info) => {
     await noPageOverflow();
 
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /Cola/ }).click();
     await expect(quantity).toHaveValue('3 zgrzewki');
     await page.getByTestId('department-selected').click();
@@ -455,7 +456,7 @@ test('shopping-item-sheet', async ({ page }, info) => {
     await openAdd();
     await page.getByTestId('department-selected').click();
     await expect(page.getByTestId('department-search')).toBeVisible();
-    expect(await page.getByTestId('department-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+    expect(await page.getByTestId('department-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
     await page.getByTestId('department-search').fill('Napoje');
     await expect(chip).toBeVisible();
     await expect(page.getByTestId('department-produce')).toHaveCount(0);
@@ -467,12 +468,16 @@ test('shopping-item-sheet', async ({ page }, info) => {
     await page.getByTestId('quantity-unit').click();
     await page.getByTestId('unit-kg').click();
     await expect(page.getByTestId('quantity-preview')).toContainText('2.5 kg');
+    await expect(page.getByTestId('quantity-unit-chips')).toHaveCount(0);
     const unitName = `zgrzewki-${info.project.name}`;
+    await page.getByTestId('quantity-unit').click();
     await page.getByTestId('unit-custom-name').fill(unitName);
     await page.getByTestId('unit-custom-add').click();
-    await expect(page.getByTestId(`unit-${unitName}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('quantity-unit')).toContainText(unitName);
     await expect(page.getByTestId('quantity-preview')).toContainText(`2.5 ${unitName}`);
-    expect(await page.getByTestId('quantity-unit-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+    await expect(page.getByTestId('quantity-unit-chips')).toHaveCount(0);
+    await page.getByTestId('quantity-unit').click();
+    expect(await page.getByTestId('quantity-unit-chips').evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
     await page.getByTestId('unit-kg').focus();
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow !== 'none')).toBe(true);

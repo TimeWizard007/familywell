@@ -1,4 +1,5 @@
 import { useAddAction } from '@/lib/add-action';
+import { loadEcho } from '@/lib/realtime';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Calendar,
@@ -24,11 +25,13 @@ import { syncThemeColor } from '@/hooks/use-appearance';
 import { createPortal } from 'react-dom';
 
 import { DuplicateWarning } from '@/components/duplicate-warning';
-import { MemberAvatar } from '@/components/member-avatar';
 import { Picker } from '@/components/picker';
 import { SettingsSwitch } from '@/components/settings-ui';
 import { ShareSheet, type ShareState } from '@/components/share-sheet';
-import { DepartmentChips } from '@/components/shopping/department-chips';
+import { BuyConfirm } from '@/components/shopping/buy-confirm';
+import { DepartmentChips, type DepartmentOption } from '@/components/shopping/department-chips';
+import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
+import { ViewBar } from '@/components/shopping/view-bar';
 import { ListSettingsSheet, type ListDefaults, type ListPrefs } from '@/components/shopping/list-settings-sheet';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
 import { IOS, VoiceListening } from '@/components/shopping/voice-listening';
@@ -41,11 +44,12 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import { useVoice, voiceSupported } from '@/hooks/use-voice';
 import AppLayout from '@/layouts/app-layout';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
 import { aisleIcon, bumpItem, composeQuantity, getVoiceLang, normalizeItemName, setVoiceLang, unitSuffix } from '@/lib/shopping';
 import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
+import { arrangeActive, comparePurchased, defaultShoppingUi, type Group, type ShoppingUi } from '@/lib/shopping-view';
 import { type BreadcrumbItem } from '@/types';
 
 type Member = { id: number; name: string };
@@ -58,6 +62,7 @@ type Item = {
     quantityUnit: string | null;
     department: string;
     bought: boolean;
+    boughtAt?: string | null;
     note: string | null;
     assignedTo: number | null;
     dueDate: string | null; // optional Y-m-d; surfaces the item in the dashboard Today / This Week
@@ -74,19 +79,15 @@ type Draft = {
     due_date: string;
     store: string;
     alt_stores: string[];
+    quantityChanged: boolean;
 } & QuantityDraft;
 const emptyQuantity: QuantityDraft = { quantityMode: 'structured', quantity: '', amount: '', unit: null };
-const emptyDraft: Draft = { name: '', ...emptyQuantity, department: 'other', assigned_to: null, note: '', due_date: '', store: '', alt_stores: [] };
+const emptyDraft: Draft = { name: '', ...emptyQuantity, department: 'other', assigned_to: null, note: '', due_date: '', store: '', alt_stores: [], quantityChanged: false };
 const quantityOf = (item: Item): QuantityDraft =>
     item.quantityMode === 'structured'
         ? { quantityMode: 'structured', quantity: item.quantity ?? '', amount: item.quantityAmount ?? '', unit: item.quantityUnit }
         : { quantityMode: 'text', quantity: item.quantity ?? '', amount: '', unit: null };
 const FOCUS_ALL = '__all__'; // focus-mode sentinel: show every shop's items in one run
-
-function AssigneeBadge({ member }: { member?: Member }) {
-    if (!member) return null;
-    return <MemberAvatar userId={member.id} name={member.name} className="size-6 text-[10px]" />;
-}
 
 type Parsed = { name: string; quantity: string; department: string; note: string; on_list?: boolean }; // on_list: server says an active item with this name is already on the list
 // An aisle of the list's shop (custom per store, or the default Grocery set). `slug` is the value
@@ -138,6 +139,9 @@ export default function ListDetail({
     shopLogos = {},
     defaults,
     units = [],
+    departments = [],
+    shoppingUi = defaultShoppingUi,
+    familyId = 0,
 }: {
     list: List;
     items: Item[];
@@ -150,8 +154,27 @@ export default function ListDetail({
     shopLogos?: Record<string, string | null>;
     defaults: ListDefaults;
     units?: CustomUnit[];
+    departments?: DepartmentOption[];
+    shoppingUi?: ShoppingUi;
+    familyId?: number;
 }) {
     const t = useT();
+    const locale = useLocale();
+    const [ui, setUi] = useState(shoppingUi);
+    useEffect(() => setUi(shoppingUi), [shoppingUi]);
+    useEffect(() => {
+        if (!familyId) return;
+        const channel = `family.${familyId}`;
+        let left = false;
+        void loadEcho().then((echo) => {
+            if (left || !echo) return;
+            echo.private(channel).listen('.ShoppingChanged', () => router.reload());
+        });
+        return () => {
+            left = true;
+            window.Echo?.leave(channel);
+        };
+    }, [familyId]);
     const [createdUnits, setCreatedUnits] = useState<CustomUnit[]>([]);
     const allUnits = [...units, ...createdUnits.filter((c) => !units.some((u) => u.slug === c.slug))];
     // Optimistic list fields: rename / visibility / edit-drawer saves render instantly by shadowing the
@@ -186,6 +209,8 @@ export default function ListDetail({
     const [focusStore, setFocusStore] = useState(''); // which shop the focus run is for
     const [sharing, setSharing] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null); // null = closed; 0 = new item; >0 = editing
+    const [picker, setPicker] = useState<string | null>(null);
+    useEffect(() => setPicker(null), [editingId]);
     const [draft, setDraft] = useState<Draft>(emptyDraft);
     const [extraStores, setExtraStores] = useState<string[]>([]); // stores typed in the sheet this session
     const nameRef = useRef<HTMLInputElement>(null);
@@ -319,7 +344,7 @@ export default function ListDetail({
                   },
               ];
     const focusEmpty = focusStoreGroups.every((g) => g.aisles.length === 0);
-    const doneItems = liveItems.filter((i) => isBought(i) && (focusStore === FOCUS_ALL || availableAt(i, focusStore)));
+    const doneItems = liveItems.filter((i) => isBought(i) && (focusStore === FOCUS_ALL || availableAt(i, focusStore))).sort(comparePurchased);
 
     // The page (S2). Shop chips: every shop with something still to get (primary or alternative), with what's left
     // there; only when there's more than one. A chip whose shop ran out falls back to All.
@@ -330,20 +355,35 @@ export default function ListDetail({
     const inView = liveItems.filter((i) => !filterShop || availableAt(i, filterShop));
     // Hide bought (S2a): ticked items leave the page, fully bought aisles go with them, a line at the end counts them.
     const hiddenCount = hideBought ? inView.filter((i) => isBought(i)).length : 0;
-    const shown = hideBought ? inView.filter((i) => !isBought(i)) : inView;
-    // Bought items sink to the bottom of their aisle. By aisle: one card per aisle in the shop's walk order (the chip's
-    // shop, else the list's); A–Z and As added: one card. ponytail: All groups by the list shop's aisles, so an item
-    // whose aisle only exists at another shop lands in Other there; pick that shop's chip to see its own aisles.
-    const sinkBought = (xs: Item[]) => [...xs.filter((i) => !isBought(i)), ...xs.filter((i) => isBought(i))];
-    const groups: { aisle: Aisle | null; items: Item[] }[] =
-        sort === 'aisle'
-            ? groupByAisle(shown, aislesFor(filterShop || list.store)).map((g) => ({ ...g, items: sinkBought(g.items) }))
-            : shown.length
-              ? [{ aisle: null, items: sinkBought(sort === 'az' ? [...shown].sort((a, b) => a.name.localeCompare(b.name)) : shown) }]
-              : [];
-    // An item's shop shows under its name only when it isn't the one the page is grouped by ("2 · Lidl").
-    const pageShop = filterShop || list.store || '';
-    const subLine = (i: Item) => [i.quantity, i.note, itemStore(i) !== pageShop && itemStore(i)].filter(Boolean).join(' · ');
+    // Active items follow the display grouping. Purchased items stay in their own section, newest first.
+    const activeItems = inView.filter((i) => !isBought(i));
+    const purchasedItems = hideBought ? [] : [...inView.filter((i) => isBought(i))].sort(comparePurchased);
+    const departmentLabel = (slug: string) => {
+        const known = departments.find((d) => d.slug === slug);
+        if (!known) return slug;
+        const label = known.label || known.name;
+        return known.archived ? `${label} (${t('shopping.archived')})` : label;
+    };
+    const sections: Group<Item & { store: string }>[] = arrangeActive(
+        activeItems.map((i) => ({ ...i, store: itemStore(i) })),
+        ui.grouping,
+        sort,
+        locale,
+        { noShop: t('shopping.no_shop'), department: departmentLabel },
+        (rows) =>
+            groupByStore(rows).flatMap((shop) =>
+                shop.aisles.map((aisle) => ({
+                    key: `${shop.store}:${aisle.aisle.slug}`,
+                    label: shop.store ? `${shop.store} · ${aisle.aisle.name}` : aisle.aisle.name,
+                    icon: aisle.aisle.icon,
+                    items: aisle.items.map((item) => ({ ...item, store: item.store || shop.store })),
+                })),
+            ),
+    );
+    const metaLine = (i: Item) =>
+        [i.quantity, departmentLabel(i.department), [itemStore(i), ...i.altStores].filter(Boolean).join(', '), memberById.get(i.assignedTo ?? -1)?.name, i.note]
+            .filter(Boolean)
+            .join(' · ');
 
     // "Bananas in the cart · Undo" after a tick (S2); a few seconds, or until the next tick.
     const [toast, setToast] = useState<Item | null>(null);
@@ -355,18 +395,49 @@ export default function ListDetail({
 
     // Sends the new value, not the bare toggle: a queued tick that replays (or a fast double tap) sets the
     // state instead of flipping it again. With no connection the tick waits in the outbox.
-    const toggle = (item: Item) => {
-        const next = !isBought(item);
-        bought.set(item.id, next);
-        setToast(next ? item : null);
+    const [pendingBuy, setPendingBuy] = useState<{ item: Item; bought: boolean } | null>(null);
+    const buyOpener = useRef<HTMLElement | null>(null);
+    const commitBuy = (item: Item, boughtValue: boolean) => {
+        bought.set(item.id, boughtValue);
+        setToast(boughtValue ? item : null);
         void saveTick({
             kind: 'bought',
             key: newClientKey(),
             method: 'patch',
             url: route('shopping.items.update', item.id),
-            data: { bought: next },
+            data: { bought: boughtValue },
             itemId: item.id,
         }).then(() => bought.clear(item.id));
+    };
+    const requestBuy = (item: Item, boughtValue: boolean, event?: { currentTarget: HTMLElement }) => {
+        buyOpener.current = event?.currentTarget ?? null;
+        const needsConfirm = boughtValue ? ui.confirmPurchase : ui.confirmRestore;
+        if (!needsConfirm) commitBuy(item, boughtValue);
+        else setPendingBuy({ item, bought: boughtValue });
+    };
+    useEffect(() => {
+        if (pendingBuy && !serverItems.some((item) => item.id === pendingBuy.item.id)) {
+            setPendingBuy(null);
+        }
+    }, [serverItems, pendingBuy]);
+    const qty = useOptimistic<Partial<Item>>();
+    const displayItem = (item: Item): Item => ({ ...item, ...qty.get(item.id, {}) });
+    const stepItem = (item: Item, delta: 1 | -1) => {
+        const current = displayItem(item);
+        const next = steppedQuantity(current, delta, allUnits);
+        if (!next) return;
+        qty.set(item.id, next);
+        void save('patch', route('shopping.items.update', item.id), { quantity_step: delta }).then(() => qty.clear(item.id));
+    };
+    const patchUi = (patch: Partial<ShoppingUi>) => {
+        setUi((current) => ({ ...current, ...patch }));
+        const body = {
+            ...(patch.display ? { display: patch.display } : {}),
+            ...(patch.grouping ? { grouping: patch.grouping } : {}),
+            ...(patch.confirmPurchase !== undefined ? { confirm_purchase: patch.confirmPurchase } : {}),
+            ...(patch.confirmRestore !== undefined ? { confirm_restore: patch.confirmRestore } : {}),
+        };
+        void save('patch', route('shopping.appearance.update'), body);
     };
     const remove = (item: Item) => {
         removed.set(item.id, true);
@@ -397,6 +468,7 @@ export default function ListDetail({
             due_date: item.dueDate ?? '',
             store: item.store ?? list.store ?? '',
             alt_stores: item.altStores,
+            quantityChanged: false,
         });
         setEditingId(item.id);
     };
@@ -419,6 +491,7 @@ export default function ListDetail({
         due_date: d.due_date || null,
         store: d.store || null,
         alt_stores: d.alt_stores,
+        quantity_changed: d.quantityChanged,
         ...quantityPayload(d),
     });
     // Saves fields of an existing item, overlaying them on the row right away (see `edited`). `fields` is the same
@@ -785,57 +858,82 @@ export default function ListDetail({
                     </div>
                 )}
 
-                {groups.map((group) => {
-                    const AisleIcon = group.aisle ? aisleIcon(group.aisle.icon) : null;
+                <ViewBar
+                    display={ui.display}
+                    grouping={ui.grouping}
+                    labels={{
+                        list: t('shopping.view_list'),
+                        tile: t('shopping.view_tiles'),
+                        name: t('shopping.group_name'),
+                        shop: t('shopping.group_shop'),
+                        department: t('shopping.group_department'),
+                        shop_order: t('shopping.group_shop_order'),
+                    }}
+                    onDisplay={(display) => patchUi({ display })}
+                    onGrouping={(grouping) => patchUi({ grouping })}
+                />
+
+                {sections.map((group) => {
+                    const AisleIcon = group.icon ? aisleIcon(group.icon) : null;
+                    const cards = group.items.map((item) => {
+                        const shownItem = displayItem(item);
+                        return (
+                            <ItemCard
+                                key={item.id}
+                                item={shownItem}
+                                display={ui.display}
+                                meta={metaLine(shownItem)}
+                                boughtLabel={t('shopping.mark_bought')}
+                                editLabel={t('shopping.edit_item')}
+                                decreaseLabel={t('shopping.decrease')}
+                                increaseLabel={t('shopping.increase')}
+                                onToggle={(event) => requestBuy(item, true, event)}
+                                onEdit={() => openEdit(item)}
+                                onStep={(delta) => stepItem(item, delta)}
+                                onRemove={() => remove(item)}
+                                removeLabel={t('shopping.remove_item')}
+                            />
+                        );
+                    });
                     return (
-                        <section key={group.aisle?.slug ?? '__all__'} className="flex flex-col gap-2">
-                            {group.aisle && AisleIcon && (
+                        <section key={group.key} className="flex flex-col gap-2">
+                            {group.label && (
                                 <h2 className="text-muted-foreground flex items-center gap-2 px-1 font-mono text-xs font-semibold tracking-[0.12em] uppercase">
-                                    <AisleIcon className="size-4" /> {group.aisle.name}
-                                    <span className="ml-auto tabular-nums">{group.items.filter((i) => !isBought(i)).length}</span>
+                                    {AisleIcon && <AisleIcon className="size-4" />} {group.label}
+                                    <span className="ml-auto tabular-nums">{group.items.length}</span>
                                 </h2>
                             )}
-                            <div className="bg-surface-card divide-border flex flex-col divide-y overflow-hidden rounded-[22px] border">
-                                {group.items.map((item) => {
-                                    const done = isBought(item);
-                                    const sub = subLine(item);
-                                    return (
-                                        <div key={item.id} className="group flex items-center gap-3 px-4 py-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => toggle(item)}
-                                                aria-label={done ? t('shopping.mark_not_bought') : t('shopping.mark_bought')}
-                                                className={`flex size-7 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                                                    done ? 'border-primary bg-primary text-accent-strong' : 'border-primary/70'
-                                                }`}
-                                            >
-                                                {done && <Check className="size-4" strokeWidth={3} />}
-                                            </button>
-                                            <button type="button" onClick={() => openEdit(item)} className="min-w-0 flex-1 text-left">
-                                                <span
-                                                    className={`block truncate text-[17px] font-semibold ${done ? 'text-muted-foreground' : 'text-primary'}`}
-                                                >
-                                                    {item.name}
-                                                </span>
-                                                {sub && <span className="text-muted-foreground block truncate text-sm">{sub}</span>}
-                                            </button>
-                                            {item.assignedTo != null && <AssigneeBadge member={memberById.get(item.assignedTo)} />}
-                                            {/* Desktop hover shortcut; on touch, delete is in the item sheet. */}
-                                            <button
-                                                type="button"
-                                                onClick={() => remove(item)}
-                                                aria-label={t('shopping.remove_item')}
-                                                className="text-muted-foreground hover:text-destructive hidden size-7 items-center justify-center rounded-lg opacity-0 transition-opacity group-hover:opacity-100 md:flex"
-                                            >
-                                                <Trash2 className="size-4" />
-                                            </button>
-                                        </div>
-                                    );
-                                })}
+                            <div className={ui.display === 'tile' ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2' : 'bg-surface-card divide-border flex flex-col divide-y overflow-hidden rounded-[22px] border'}>
+                                {cards}
                             </div>
                         </section>
                     );
                 })}
+
+                {purchasedItems.length > 0 && (
+                    <section className="flex flex-col gap-2">
+                        <h2 className="text-muted-foreground px-1 font-mono text-xs font-semibold tracking-[0.12em] uppercase">{t('shopping.purchased')}</h2>
+                        <div className={ui.display === 'tile' ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2' : 'bg-surface-card divide-border flex flex-col divide-y overflow-hidden rounded-[22px] border'}>
+                            {purchasedItems.map((item) => (
+                                <ItemCard
+                                    key={item.id}
+                                    item={displayItem(item)}
+                                    display={ui.display}
+                                    meta={metaLine(item)}
+                                    boughtLabel={t('shopping.mark_not_bought')}
+                                    editLabel={t('shopping.edit_item')}
+                                    decreaseLabel={t('shopping.decrease')}
+                                    increaseLabel={t('shopping.increase')}
+                                    onToggle={(event) => requestBuy(item, false, event)}
+                                    onEdit={() => openEdit(item)}
+                                    onStep={(delta) => stepItem(item, delta)}
+                                    onRemove={() => remove(item)}
+                                    removeLabel={t('shopping.remove_item')}
+                                />
+                            ))}
+                        </div>
+                    </section>
+                )}
 
                 {hiddenCount > 0 && (
                     <p className="text-muted-foreground flex items-center justify-center gap-1.5 py-2 text-sm">
@@ -871,7 +969,7 @@ export default function ListDetail({
                                     onClick={() => {
                                         const it = toast;
                                         setToast(null);
-                                        if (isBought(it)) toggle(it);
+                                        requestBuy(it, false);
                                     }}
                                     className="text-accent-strong min-h-10 px-2 text-base font-bold"
                                 >
@@ -993,7 +1091,7 @@ export default function ListDetail({
                                                         <button
                                                             key={item.id}
                                                             type="button"
-                                                            onClick={() => toggle(item)}
+                                                            onClick={(event) => requestBuy(item, !isBought(item), event)}
                                                             className="border-primary-foreground/15 hover:bg-primary-foreground/5 flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-colors"
                                                         >
                                                             <span className="border-primary-foreground/40 flex size-6 shrink-0 rounded-full border-2" />
@@ -1023,7 +1121,7 @@ export default function ListDetail({
                                         <button
                                             key={item.id}
                                             type="button"
-                                            onClick={() => toggle(item)}
+                                            onClick={(event) => requestBuy(item, !isBought(item), event)}
                                             className="flex w-full items-center gap-3 rounded-2xl p-4 text-left opacity-60"
                                         >
                                             <span className="bg-primary-foreground/90 text-primary flex size-6 shrink-0 items-center justify-center rounded-full">
@@ -1251,8 +1349,10 @@ export default function ListDetail({
                             id="item-quantity"
                             value={draft}
                             units={allUnits}
-                            onChange={(next) => setDraft((d) => ({ ...d, ...next }))}
+                            onChange={(next) => setDraft((d) => ({ ...d, ...next, quantityChanged: true }))}
                             onUnitCreated={(unit) => setCreatedUnits((prev) => [...prev, unit])}
+                            unitOpen={picker === 'unit'}
+                            onUnitOpenChange={(open) => setPicker(open ? 'unit' : null)}
                         />
                     </div>
 
@@ -1275,6 +1375,8 @@ export default function ListDetail({
                                 setDraft((d) => ({ ...d, store: uniq[0] ?? '', alt_stores: uniq.slice(1) }));
                             }}
                             onCreate={(name) => setExtraStores((prev) => [...new Set([...prev, name])])}
+                            open={picker === 'shops'}
+                            onOpenChange={(open) => setPicker(open ? 'shops' : null)}
                         />
                     </div>
 
@@ -1284,10 +1386,11 @@ export default function ListDetail({
                             {t('shopping.department_label')}
                         </Label>
                         <DepartmentChips
-                            aisles={aislesFor(draft.store || list.store)}
+                            departments={departments}
                             selected={draft.department}
                             onSelect={(slug) => setDraft((d) => ({ ...d, department: slug }))}
-                            resetKey={editingId}
+                            open={picker === 'department'}
+                            onOpenChange={(open) => setPicker(open ? 'department' : null)}
                         />
                     </div>
 
@@ -1364,6 +1467,23 @@ export default function ListDetail({
                     )}
                 </div>
             </ResponsiveModal>
+            <BuyConfirm
+                open={pendingBuy !== null}
+                title={pendingBuy?.bought ? t('shopping.confirm_buy_title') : t('shopping.confirm_restore_title')}
+                description={t(pendingBuy?.bought ? 'shopping.confirm_buy_body' : 'shopping.confirm_restore_body', { name: pendingBuy?.item.name ?? '' })}
+                confirmLabel={t('shopping.confirm')}
+                cancelLabel={t('shopping.cancel')}
+                pending={false}
+                onCancel={() => setPendingBuy(null)}
+                onClosed={() => buyOpener.current?.focus()}
+                onConfirm={() => {
+                    if (!pendingBuy) return;
+                    const choice = pendingBuy;
+                    setPendingBuy(null);
+                    if (!serverItems.some((item) => item.id === choice.item.id)) return;
+                    commitBuy(choice.item, choice.bought);
+                }}
+            />
         </AppLayout>
     );
 }

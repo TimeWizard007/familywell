@@ -205,12 +205,32 @@ class SpendEvent extends Model implements ProvidesGuestView, ProvidesPublicShare
      * member ('u{id}') or a guest ('g{id}'), same namespaced keys as the split. Shared by the web forms
      * (which add receipt/split rules on top) and the MCP tools, so both validate identically.
      */
-    public function spendRules(): array
+    /**
+     * Active categories, plus the category this expense already uses when that one is archived.
+     * Saving a note must not be rejected because the old category is no longer offered for new expenses.
+     *
+     * @return list<string>
+     */
+    public function categoryKeys(?string $currentCategory = null): array
+    {
+        $keys = SpendCategory::keysFor((int) $this->family_id);
+        if ($currentCategory === null || $currentCategory === '' || in_array($currentCategory, $keys, true)) {
+            return $keys;
+        }
+        $known = SpendCategory::withoutGlobalScopes()
+            ->where('family_id', $this->family_id)
+            ->where('key', $currentCategory)
+            ->exists();
+
+        return $known ? [...$keys, $currentCategory] : $keys;
+    }
+
+    public function spendRules(?string $currentCategory = null): array
     {
         return [
             'amount' => ['required', 'numeric', 'gt:0'],
             'currency' => ['required', 'in:'.implode(',', SpendingController::CURRENCIES)],
-            'category' => ['required', 'in:'.implode(',', SpendCategory::keysFor())],
+            'category' => ['required', 'in:'.implode(',', $this->categoryKeys($currentCategory))],
             'payer_key' => ['required', 'string', 'in:'.implode(',', array_keys($this->participantNames()))],
             // Optional payment source; must be one of the family's (SpendSource is family-scoped).
             'source_id' => ['nullable', 'integer', 'in:'.implode(',', SpendSource::pluck('id')->all() ?: [0])],

@@ -6,6 +6,7 @@ use App\Support\Tenancy\BelongsToFamily;
 use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 // A family-definable expense category. Spends reference a category by its `key` string (not a FK), so
@@ -17,9 +18,30 @@ class SpendCategory extends Model
 
     protected $table = 'spending_categories';
 
-    protected $fillable = ['key', 'name', 'icon', 'color', 'is_default', 'position'];
+    protected $fillable = ['key', 'name', 'name_key', 'icon', 'color', 'is_default', 'position', 'archived_at'];
 
-    protected $casts = ['is_default' => 'boolean'];
+    protected $casts = ['is_default' => 'boolean', 'archived_at' => 'datetime'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $category) {
+            if ($category->name === null || $category->name === '') {
+                return;
+            }
+            if ($category->name_key === null || $category->isDirty('name')) {
+                $category->name = self::displayName($category->name);
+                $category->name_key = self::nameKey($category->name);
+            }
+        });
+    }
+
+    public const NAME_MAX = 40;
+
+    /** Colours a category may use. Hex only, from the palette the charts already use. */
+    public const COLORS = [
+        '#B5623C', '#2F6B44', '#C99A3A', '#4F7A6B', '#8A6D9A', '#3E6E8E', '#B04A57', '#9A8C7A',
+        '#6B7A99', '#7A9A80', '#B0894F', '#5E8A8A', '#9A6B7A',
+    ];
 
     /**
      * The built-in categories every family starts with, in display order. Icons are lucide-react
@@ -69,7 +91,15 @@ class SpendCategory extends Model
         $now = now();
         $rows = [];
         foreach (self::DEFAULTS as $i => $d) {
-            $rows[] = [...$d, 'family_id' => $familyId, 'is_default' => true, 'position' => $i, 'created_at' => $now, 'updated_at' => $now];
+            $rows[] = [
+                ...$d,
+                'name_key' => self::nameKey(self::displayName($d['name'])),
+                'family_id' => $familyId,
+                'is_default' => true,
+                'position' => $i,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
         }
         static::withoutGlobalScopes()->insertOrIgnore($rows);
     }
@@ -82,8 +112,14 @@ class SpendCategory extends Model
         return static::query()->orderBy('position')->orderBy('id')->get();
     }
 
-    /** Just the valid category keys for the family (for `in:` validation rules). */
+    /** Keys that can be chosen for a new expense. Archived categories stay on old expenses only. */
     public static function keysFor(?int $familyId = null): array
+    {
+        return self::forFamily($familyId)->whereNull('archived_at')->pluck('key')->all();
+    }
+
+    /** Every key, including archived, so a historical report can still name the category. */
+    public static function allKeys(?int $familyId = null): array
     {
         return self::forFamily($familyId)->pluck('key')->all();
     }
@@ -92,7 +128,7 @@ class SpendCategory extends Model
      * The wire shape the client uses to render a category everywhere (picker, spend log, charts). The
      * label itself is resolved client-side: defaults via i18n, custom ones use `name`.
      *
-     * @return array{key:string,name:string,icon:string,color:string,isDefault:bool}
+     * @return array{key:string,name:string,icon:string,color:string,isDefault:bool,archived:bool}
      */
     public function toPayload(): array
     {
@@ -102,7 +138,82 @@ class SpendCategory extends Model
             'icon' => $this->icon,
             'color' => $this->color,
             'isDefault' => $this->is_default,
+            'archived' => $this->archived_at !== null,
         ];
+    }
+
+    /** Trim, collapse whitespace, NFC. The casing the person typed is kept. */
+    public static function displayName(string $raw): string
+    {
+        $name = preg_replace('/\s+/u', ' ', trim($raw)) ?? '';
+        if (! class_exists(\Normalizer::class)) {
+            throw new \RuntimeException('The intl extension is required to normalize category names.');
+        }
+        $normalized = \Normalizer::normalize($name, \Normalizer::FORM_C);
+        if (! is_string($normalized)) {
+            throw new \RuntimeException('The intl extension could not normalize this category name.');
+        }
+
+        return $normalized;
+    }
+
+    public static function nameKey(string $displayName): string
+    {
+        return mb_strtolower($displayName, 'UTF-8');
+    }
+
+    /**
+     * A later row that normalizes to a name already kept. The earliest row is not renamed.
+     * The suffix is " 2", then " 3". The base is shortened only when the result would pass 40 characters.
+     *
+     * @param  array<string, true>  $usedKeys
+     * @return array{0: string, 1: string}
+     */
+    public static function suffixedName(string $display, array $usedKeys): array
+    {
+        $display = $display === '' ? 'Category' : $display;
+        for ($n = 2; $n < 1000; $n++) {
+            $suffix = ' '.$n;
+            $room = self::NAME_MAX - mb_strlen($suffix);
+            if ($room < 1) {
+                break;
+            }
+            $base = mb_strlen($display) > $room ? rtrim(mb_substr($display, 0, $room)) : $display;
+            if ($base === '') {
+                break;
+            }
+            $candidate = $base.$suffix;
+            $key = self::nameKey($candidate);
+            if (! isset($usedKeys[$key])) {
+                return [$candidate, $key];
+            }
+        }
+
+        throw new \RuntimeException('No unique category name suffix is available.');
+    }
+
+    /**
+     * Fill name_key from each stored name. The earliest row in a family keeps its name.
+     * A later row that normalizes to the same key gets a suffix. Keys, icons, colours, and expenses stay.
+     */
+    public static function backfillNameKeys(): void
+    {
+        $used = [];
+        $rows = DB::table('spending_categories')->orderBy('family_id')->orderBy('id')->get();
+        foreach ($rows as $row) {
+            $display = self::displayName((string) $row->name);
+            $key = self::nameKey($display);
+            $name = (string) $row->name;
+            $familyId = (int) $row->family_id;
+            if (isset($used[$familyId][$key])) {
+                [$name, $key] = self::suffixedName($display, $used[$familyId]);
+            }
+            $used[$familyId][$key] = true;
+            DB::table('spending_categories')->where('id', $row->id)->update([
+                'name' => $name,
+                'name_key' => $key,
+            ]);
+        }
     }
 
     /** @return array<int, array{key:string,name:string,icon:string,color:string,isDefault:bool}> */

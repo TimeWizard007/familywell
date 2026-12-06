@@ -1,8 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Calendar, Check, ChevronLeft, Plus, Settings, ShoppingCart, Store, Trash2, X } from 'lucide-react';
+import { Calendar, ChevronLeft, Plus, Settings, ShoppingCart, Store, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { DepartmentChips } from '@/components/shopping/department-chips';
+import { BuyConfirm } from '@/components/shopping/buy-confirm';
+import { DepartmentChips, type DepartmentOption } from '@/components/shopping/department-chips';
+import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
+import { ViewBar } from '@/components/shopping/view-bar';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
 import { ShopLogo } from '@/components/shopping/shop-logo';
 import { createPortal } from 'react-dom';
@@ -17,11 +20,13 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { useAddAction } from '@/lib/add-action';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
+import { loadEcho } from '@/lib/realtime';
 import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
 import { aisleIcon, composeQuantity, unitSuffix } from '@/lib/shopping';
 import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
+import { arrangeActive, comparePurchased, defaultShoppingUi, type ShoppingUi } from '@/lib/shopping-view';
 import { type BreadcrumbItem } from '@/types';
 
 type Aisle = { slug: string; name: string; icon: string };
@@ -34,7 +39,9 @@ type Item = {
     quantityUnit: string | null;
     department: string;
     bought: boolean;
+    boughtAt?: string | null;
     note: string | null;
+    assignedTo?: number | null;
     dueDate: string | null;
     store: string | null;
     altStores: string[];
@@ -43,7 +50,7 @@ type Item = {
 };
 type Shop = { id: number; name: string; icon: string; color: string; logo?: string | null };
 type ListRef = { id: number; name: string };
-type Draft = { name: string; department: string; note: string; due_date: string; shops: string[]; list_id: number | null } & QuantityDraft;
+type Draft = { name: string; department: string; note: string; due_date: string; shops: string[]; list_id: number | null; quantityChanged: boolean } & QuantityDraft;
 
 export default function ShopDetail({
     shop: serverShop,
@@ -54,6 +61,10 @@ export default function ShopDetail({
     defaultListId = null,
     virtual = false,
     units = [],
+    departments = [],
+    members = [],
+    shoppingUi = defaultShoppingUi,
+    familyId = 0,
 }: {
     shop: Shop;
     aisles: Aisle[];
@@ -65,8 +76,28 @@ export default function ShopDetail({
     // editing and add-at-shop are hidden and items render as one flat list. The title is localised here.
     virtual?: boolean;
     units?: CustomUnit[];
+    departments?: DepartmentOption[];
+    members?: { id: number; name: string }[];
+    shoppingUi?: ShoppingUi;
+    familyId?: number;
 }) {
     const t = useT();
+    const locale = useLocale();
+    const [ui, setUi] = useState(shoppingUi);
+    useEffect(() => setUi(shoppingUi), [shoppingUi]);
+    useEffect(() => {
+        if (!familyId) return;
+        const channel = `family.${familyId}`;
+        let left = false;
+        void loadEcho().then((echo) => {
+            if (left || !echo) return;
+            echo.private(channel).listen('.ShoppingChanged', () => router.reload());
+        });
+        return () => {
+            left = true;
+            window.Echo?.leave(channel);
+        };
+    }, [familyId]);
     const [createdUnits, setCreatedUnits] = useState<CustomUnit[]>([]);
     const allUnits = [...units, ...createdUnits.filter((c) => !units.some((u) => u.slug === c.slug))];
     // Optimistic rename: shadow the server shop with the pending name so the title/breadcrumb flip on
@@ -89,21 +120,51 @@ export default function ShopDetail({
     const isBought = (i: Item) => queuedBought.get(i.id) ?? boughtOpt.get(i.id, i.bought);
     // Sends the new value, not the bare toggle, so a replayed tick sets instead of flipping again; with no
     // connection it waits in the outbox.
-    const toggle = (i: Item) => {
-        const next = !isBought(i);
-        boughtOpt.set(i.id, next);
+    const [pendingBuy, setPendingBuy] = useState<{ item: Item; bought: boolean } | null>(null);
+    const buyOpener = useRef<HTMLElement | null>(null);
+    const commitBuy = (item: Item, boughtValue: boolean) => {
+        boughtOpt.set(item.id, boughtValue);
         void saveTick({
             kind: 'bought',
             key: newClientKey(),
             method: 'patch',
-            url: route('shopping.items.update', i.id),
-            data: { bought: next },
-            itemId: i.id,
-        }).then(() => boughtOpt.clear(i.id));
+            url: route('shopping.items.update', item.id),
+            data: { bought: boughtValue },
+            itemId: item.id,
+        }).then(() => boughtOpt.clear(item.id));
+    };
+    const requestBuy = (item: Item, boughtValue: boolean, event?: { currentTarget: HTMLElement }) => {
+        buyOpener.current = event?.currentTarget ?? null;
+        const needsConfirm = boughtValue ? ui.confirmPurchase : ui.confirmRestore;
+        if (!needsConfirm) commitBuy(item, boughtValue);
+        else setPendingBuy({ item, bought: boughtValue });
+    };
+    useEffect(() => {
+        if (pendingBuy && !serverItems.some((item) => item.id === pendingBuy.item.id)) {
+            setPendingBuy(null);
+        }
+    }, [serverItems, pendingBuy]);
+    const qty = useOptimistic<Partial<Item>>();
+    const displayItem = (item: Item): Item => ({ ...item, ...qty.get(item.id, {}) });
+    const stepItem = (item: Item, delta: 1 | -1) => {
+        const current = displayItem(item);
+        const next = steppedQuantity(current, delta, allUnits);
+        if (!next) return;
+        qty.set(item.id, next);
+        void save('patch', route('shopping.items.update', item.id), { quantity_step: delta }).then(() => qty.clear(item.id));
+    };
+    const patchUi = (patch: Partial<ShoppingUi>) => {
+        setUi((current) => ({ ...current, ...patch }));
+        void save('patch', route('shopping.appearance.update'), {
+            ...(patch.display ? { display: patch.display } : {}),
+            ...(patch.grouping ? { grouping: patch.grouping } : {}),
+        });
     };
 
     // Item editor: null = closed, 0 = new item at this shop, >0 = editing that id.
     const [editingId, setEditingId] = useState<number | null>(null);
+    const [picker, setPicker] = useState<string | null>(null);
+    useEffect(() => setPicker(null), [editingId]);
     const emptyDraft = (): Draft => ({
         name: '',
         quantityMode: 'structured',
@@ -115,6 +176,7 @@ export default function ShopDetail({
         due_date: '',
         shops: virtual ? [] : [shop.name],
         list_id: defaultListId,
+        quantityChanged: false,
     });
     const [draft, setDraft] = useState<Draft>(emptyDraft);
     const skipAutosave = useRef(true);
@@ -138,6 +200,7 @@ export default function ShopDetail({
             // the item out of this bucket.
             shops: shopsSel.length ? shopsSel : virtual ? [] : [shop.name],
             list_id: i.listId,
+            quantityChanged: false,
         });
         setEditingId(i.id);
     };
@@ -158,6 +221,7 @@ export default function ShopDetail({
             // Virtual bucket has no shop to default to: keep store null unless the user picks one.
             store: shopsUniq[0] ?? (virtual ? null : shop.name),
             alt_stores: shopsUniq.slice(1),
+            quantity_changed: d.quantityChanged,
         };
     };
     const patchItem = (id: number) => void save('patch', route('shopping.items.update', id), buildPayload(draft));
@@ -224,7 +288,7 @@ export default function ShopDetail({
     // Split into "to buy" (grouped by the shop's aisles, walk order) and a bought pile at the bottom.
     // Computed each render (not memoised) so an optimistic check moves the item immediately.
     const toBuy = items.filter((i) => !isBought(i));
-    const done = items.filter((i) => isBought(i));
+    const done = [...items.filter((i) => isBought(i))].sort(comparePurchased);
     const bySlug = new Map(aisles.map((a) => [a.slug, a]));
     const otherSlug = bySlug.has('other') ? 'other' : aisles[aisles.length - 1]?.slug;
     // No shop = no aisles: render one headerless group. Otherwise group by the shop's aisles in walk order.
@@ -238,6 +302,47 @@ export default function ShopDetail({
                   items: toBuy.filter((i) => (bySlug.has(i.department) ? i.department : otherSlug) === a.slug),
               }))
               .filter((g) => g.items.length > 0);
+    const memberName = (id: number | null | undefined) => members.find((m) => m.id === id)?.name;
+    const departmentLabel = (slug: string) => {
+        const known = departments.find((d) => d.slug === slug);
+        if (!known) return slug;
+        const label = known.label || known.name;
+        return known.archived ? `${label} (${t('shopping.archived')})` : label;
+    };
+    const primaryStore = (item: Item) => item.store || '';
+    const sections = arrangeActive(
+        toBuy.map((item) => ({ ...item, store: primaryStore(item) })),
+        ui.grouping,
+        'aisle',
+        locale,
+        { noShop: t('shopping.no_shop'), department: departmentLabel },
+        () =>
+            groups.map((group) => ({
+                key: group.aisle?.slug ?? 'all',
+                label: group.aisle?.name ?? '',
+                icon: group.aisle?.icon,
+                items: group.items.map((item) => ({ ...item, store: primaryStore(item) })),
+            })),
+    );
+    const metaLine = (item: Item) =>
+        [item.quantity, departmentLabel(item.department), [item.store, ...item.altStores].filter(Boolean).join(', '), memberName(item.assignedTo), item.note, item.listName]
+            .filter(Boolean)
+            .join(' · ');
+    const card = (item: Item, boughtValue: boolean) => (
+        <ItemCard
+            key={item.id}
+            item={displayItem(item)}
+            display={ui.display}
+            meta={metaLine(displayItem(item))}
+            boughtLabel={boughtValue ? t('shopping.mark_bought') : t('shopping.mark_not_bought')}
+            editLabel={t('shopping.edit_item')}
+            decreaseLabel={t('shopping.decrease')}
+            increaseLabel={t('shopping.increase')}
+            onToggle={(event) => requestBuy(item, boughtValue, event)}
+            onEdit={() => openEdit(item)}
+            onStep={(delta) => stepItem(item, delta)}
+        />
+    );
     const remaining = toBuy.length;
 
     const shopOptions = [...new Set([...shops, ...draft.shops].filter(Boolean))].map((s) => ({ value: s, label: s, icon: Store }));
@@ -279,53 +384,43 @@ export default function ShopDetail({
                     </div>
                 )}
 
-                {groups.map((g) => {
-                    const Icon = g.aisle ? aisleIcon(g.aisle.icon) : null;
+                <ViewBar
+                    display={ui.display}
+                    grouping={ui.grouping}
+                    labels={{
+                        list: t('shopping.view_list'),
+                        tile: t('shopping.view_tiles'),
+                        name: t('shopping.group_name'),
+                        shop: t('shopping.group_shop'),
+                        department: t('shopping.group_department'),
+                        shop_order: t('shopping.group_shop_order'),
+                    }}
+                    onDisplay={(display) => patchUi({ display })}
+                    onGrouping={(grouping) => patchUi({ grouping })}
+                />
+
+                {sections.map((group) => {
+                    const Icon = group.icon ? aisleIcon(group.icon) : null;
                     return (
-                        <div key={g.aisle?.slug ?? 'all'} className="flex flex-col gap-2">
-                            {g.aisle && Icon && (
+                        <div key={group.key} className="flex flex-col gap-2">
+                            {group.label && (
                                 <div className="text-muted-foreground flex items-center gap-1.5 px-1 text-xs font-semibold tracking-widest uppercase">
-                                    <Icon className="size-4" /> {g.aisle.name}
+                                    {Icon && <Icon className="size-4" />} {group.label}
                                 </div>
                             )}
-                            {g.items.map((i) => (
-                                <div key={i.id} className="bg-surface-card flex items-center gap-3 rounded-xl border px-3 py-2.5">
-                                    <button
-                                        type="button"
-                                        onClick={() => toggle(i)}
-                                        aria-label={t('shopping.mark_bought')}
-                                        className="border-border flex size-6 shrink-0 items-center justify-center rounded-full border"
-                                    />
-                                    {/* Tap the body to edit the item. */}
-                                    <button type="button" onClick={() => openEdit(i)} className="min-w-0 flex-1 text-left">
-                                        <span className="text-primary block truncate text-[15px]">{i.name}</span>
-                                        <span className="text-muted-foreground block truncate text-xs">
-                                            {i.quantity ? `${i.quantity} · ` : ''}
-                                            {t('shopping.from_list', { list: i.listName })}
-                                        </span>
-                                    </button>
-                                </div>
-                            ))}
+                            <div className={ui.display === 'tile' ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2' : 'flex flex-col gap-2'}>
+                                {group.items.map((item) => card(item, true))}
+                            </div>
                         </div>
                     );
                 })}
 
                 {done.length > 0 && (
                     <div className="mt-2 flex flex-col gap-2">
-                        <div className="text-muted-foreground px-1 text-xs font-semibold tracking-widest uppercase">{t('shopping.in_cart')}</div>
-                        {done.map((i) => (
-                            <button
-                                key={i.id}
-                                type="button"
-                                onClick={() => toggle(i)}
-                                className="bg-surface flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left opacity-70"
-                            >
-                                <span className="border-primary bg-accent-strong text-accent-strong-foreground flex size-6 shrink-0 items-center justify-center rounded-full">
-                                    <Check className="size-3.5" />
-                                </span>
-                                <span className="text-muted-foreground min-w-0 flex-1 truncate text-[15px] line-through">{i.name}</span>
-                            </button>
-                        ))}
+                        <div className="text-muted-foreground px-1 text-xs font-semibold tracking-widest uppercase">{t('shopping.purchased')}</div>
+                        <div className={ui.display === 'tile' ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2' : 'flex flex-col gap-2'}>
+                            {done.map((item) => card(item, false))}
+                        </div>
                     </div>
                 )}
 
@@ -380,7 +475,7 @@ export default function ShopDetail({
                                             <button
                                                 key={i.id}
                                                 type="button"
-                                                onClick={() => toggle(i)}
+                                                onClick={(event) => requestBuy(i, !isBought(i), event)}
                                                 className="border-primary-foreground/15 hover:bg-primary-foreground/5 flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-colors"
                                             >
                                                 <span className="border-primary-foreground/40 flex size-6 shrink-0 rounded-full border-2" />
@@ -451,8 +546,10 @@ export default function ShopDetail({
                             id="item-quantity"
                             value={draft}
                             units={allUnits}
-                            onChange={(next) => setDraft((d) => ({ ...d, ...next }))}
+                            onChange={(next) => setDraft((d) => ({ ...d, ...next, quantityChanged: true }))}
                             onUnitCreated={(unit) => setCreatedUnits((prev) => [...prev, unit])}
+                            unitOpen={picker === 'unit'}
+                            onUnitOpenChange={(open) => setPicker(open ? 'unit' : null)}
                         />
                     </div>
 
@@ -466,6 +563,8 @@ export default function ShopDetail({
                                 options={lists.map((l) => ({ value: String(l.id), label: l.name }))}
                                 selected={draft.list_id ? [String(draft.list_id)] : []}
                                 onChange={(next) => setDraft((d) => ({ ...d, list_id: next[0] ? Number(next[0]) : null }))}
+                                open={picker === 'list'}
+                                onOpenChange={(open) => setPicker(open ? 'list' : null)}
                             />
                         </div>
                     )}
@@ -480,6 +579,8 @@ export default function ShopDetail({
                             selected={draft.shops}
                             onChange={(next) => setDraft((d) => ({ ...d, shops: [...new Set(next)] }))}
                             onCreate={() => {}}
+                            open={picker === 'shops'}
+                            onOpenChange={(open) => setPicker(open ? 'shops' : null)}
                         />
                     </div>
 
@@ -488,10 +589,11 @@ export default function ShopDetail({
                             {t('shopping.department_label')}
                         </Label>
                         <DepartmentChips
-                            aisles={aisles}
+                            departments={departments.length ? departments : aisles}
                             selected={draft.department}
                             onSelect={(slug) => setDraft((d) => ({ ...d, department: slug }))}
-                            resetKey={editingId}
+                            open={picker === 'department'}
+                            onOpenChange={(open) => setPicker(open ? 'department' : null)}
                         />
                     </div>
 
@@ -566,6 +668,23 @@ export default function ShopDetail({
             {!virtual && (
                 <AisleEditor open={aislesOpen} onOpenChange={setAislesOpen} shopId={shop.id} shopName={shop.name} reloadKeys={['items', 'aisles']} />
             )}
+            <BuyConfirm
+                open={pendingBuy !== null}
+                title={pendingBuy?.bought ? t('shopping.confirm_buy_title') : t('shopping.confirm_restore_title')}
+                description={t(pendingBuy?.bought ? 'shopping.confirm_buy_body' : 'shopping.confirm_restore_body', { name: pendingBuy?.item.name ?? '' })}
+                confirmLabel={t('shopping.confirm')}
+                cancelLabel={t('shopping.cancel')}
+                pending={false}
+                onCancel={() => setPendingBuy(null)}
+                onClosed={() => buyOpener.current?.focus()}
+                onConfirm={() => {
+                    if (!pendingBuy) return;
+                    const choice = pendingBuy;
+                    setPendingBuy(null);
+                    if (!serverItems.some((item) => item.id === choice.item.id)) return;
+                    commitBuy(choice.item, choice.bought);
+                }}
+            />
         </AppLayout>
     );
 }

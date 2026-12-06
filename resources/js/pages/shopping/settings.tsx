@@ -31,6 +31,7 @@ export default function ShoppingSettings({
     aiEnabled,
     unitCount,
     departmentCount,
+    shoppingUi,
 }: {
     settings: Settings;
     shops: string[];
@@ -38,9 +39,16 @@ export default function ShoppingSettings({
     aiEnabled: boolean;
     unitCount: number;
     departmentCount: number;
+    shoppingUi?: { confirmPurchase: boolean; confirmRestore: boolean };
 }) {
     const t = useT();
     const [s, setS] = useState(settings);
+    const [ui, setUi] = useState(shoppingUi ?? { confirmPurchase: false, confirmRestore: false });
+    const setConfirm = (key: 'confirmPurchase' | 'confirmRestore') => {
+        const next = !ui[key];
+        setUi((current) => ({ ...current, [key]: next }));
+        void save('patch', route('shopping.appearance.update'), { [key === 'confirmPurchase' ? 'confirm_purchase' : 'confirm_restore']: next });
+    };
     const [voice, setVoice] = useState(getVoiceLang);
     const [pick, setPick] = useState<Pick | null>(null);
     // Optimistic: the row changes at once, the save runs in the background (lib/save).
@@ -72,6 +80,19 @@ export default function ShoppingSettings({
             <SettingsPage back={{ href: '/m/shopping', label: t('nav.shopping') }} title={t('shopping.shopping_settings')}>
                 <SettingsGroup label={t('shopping.s_shops')}>
                     <SettingsRow icon={Store} title={t('shopping.your_shops')} value={String(shops.length)} href="/m/shopping/settings/shops" />
+                </SettingsGroup>
+
+                <SettingsGroup label={t('shopping.purchased')}>
+                    <SettingsRow
+                        icon={CircleCheck}
+                        title={t('shopping.confirm_purchase')}
+                        right={<SettingsSwitch on={ui.confirmPurchase} onToggle={() => setConfirm('confirmPurchase')} label={t('shopping.confirm_purchase')} />}
+                    />
+                    <SettingsRow
+                        icon={CircleCheck}
+                        title={t('shopping.confirm_restore')}
+                        right={<SettingsSwitch on={ui.confirmRestore} onToggle={() => setConfirm('confirmRestore')} label={t('shopping.confirm_restore')} />}
+                    />
                 </SettingsGroup>
 
                 <SettingsGroup label={t('shopping.s_departments')}>

@@ -214,7 +214,11 @@ export const stepVoiceQuantity = (q: string | null | undefined, delta: number): 
 // Mirror of ShoppingItem::normalizeName (PHP): lower-case, whitespace collapsed, surrounding punctuation
 // dropped. Used only to find the existing row the server's duplicate warning refers to (for "Bump").
 // Built-in unit keys. The key is also the symbol stored in the legacy quantity string.
-export const BUILTIN_UNIT_KEYS = ['pcs', 'pkg', 'multipack', 'kg', 'g', 'l', 'ml', 'bottle', 'can', 'jar', 'carton', 'bunch', 'roll', 'pair'] as const;
+export const BUILTIN_UNIT_KEYS = ['pcs', 'pkg', 'multipack', 'kg', 'g', 'l', 'ml', 'bottle', 'can', 'jar', 'carton', 'bunch', 'roll', 'pair', 'bag', 'sachet', 'tray', 'tube', 'set', 'portion'] as const;
+
+/** Locale-aware label order. Comparison is base-letter, so accents and case do not split a pair. */
+export const byLocaleLabel = <T extends { label: string }>(rows: T[], locale: string): T[] =>
+    [...rows].sort((a, b) => a.label.localeCompare(b.label, locale, { sensitivity: 'base' }));
 
 /** Canonical amount ("1,50" → "1.50"). Null when empty or not a safe decimal. No float. */
 export const parseAmount = (raw: string | null | undefined): string | null => {

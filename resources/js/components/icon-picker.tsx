@@ -41,6 +41,7 @@ const SUGGESTED: readonly string[] = [
     'tree-palm',
     'tent',
     'fuel',
+    'paw-print',
     'bus',
     'train-front',
     'bike',

@@ -34,7 +34,7 @@ it('adds a shop from Your shops straight onto its aisles, and remembers the set 
     $r->assertRedirect("/m/shopping/shops/{$shop->id}/aisles?pick=1");
 
     $this->get("/m/shopping/shops/{$shop->id}/aisles?pick=1")->assertInertia(fn ($p) => $p->component('shopping/shop-aisles')
-        ->where('suggested', 'bricolage')->where('pick', true)->where('shop.template', 'grocery')->has('aisles', 9));
+        ->where('suggested', 'bricolage')->where('pick', true)->where('shop.template', 'grocery')->has('aisles', 19));
 
     $this->postJson("/m/shopping/shops/{$shop->id}/aisles/template", ['template' => 'bricolage'])->assertOk();
     expect($shop->fresh()->template)->toBe('bricolage');

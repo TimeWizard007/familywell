@@ -408,17 +408,21 @@ it('shows built-in aisle names in the viewer locale without touching stored data
             ->where('defaultAisles.0.name', 'Obst & Gemüse')
             ->where('defaultAisles.1.name', 'Milch & Eier')
             ->where('defaultAisles.2.name', 'Backwaren')
-            ->where('defaultAisles.3.name', 'Vorrat'));
+            ->where('defaultAisles.3.slug', 'meat')
+            ->where('defaultAisles.3.name', 'Fleisch & Aufschnitt')
+            ->where('defaultAisles', fn ($rows) => collect($rows)->contains(
+                fn ($a) => $a['slug'] === 'pantry' && $a['name'] === 'Trockenwaren',
+            ) && collect($rows)->contains(fn ($a) => $a['slug'] === 'fish' && $a['name'] === 'Fisch & Meeresfrüchte')));
 
     // Materialised rows keep English in the DB; the editor payload is translated, a custom rename is not.
     $res = actingAs($users[0])->postJson("/m/shopping/lists/{$list->id}/aisles/ensure")->assertOk();
     expect(collect($res->json('aisles'))->firstWhere('slug', 'produce')['name'])->toBe('Obst & Gemüse');
     $produce = ShoppingAisle::where('store', 'Metro')->where('slug', 'produce')->first();
-    expect($produce->name)->toBe('Produce');
+    expect($produce->name)->toBe('Fruit & Vegetables');
 
     // Saving the translated name untouched (blur) must not overwrite the English original.
     actingAs($users[0])->patchJson("/m/shopping/aisles/{$produce->id}", ['name' => 'Obst & Gemüse'])->assertOk();
-    expect($produce->fresh()->name)->toBe('Produce');
+    expect($produce->fresh()->name)->toBe('Fruit & Vegetables');
 
     $dairy = ShoppingAisle::where('store', 'Metro')->where('slug', 'dairy')->first();
     $res = actingAs($users[0])->patchJson("/m/shopping/aisles/{$dairy->id}", ['name' => 'Kühlregal'])->assertOk();

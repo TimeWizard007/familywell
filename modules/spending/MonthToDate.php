@@ -34,31 +34,62 @@ class MonthToDate
     }
 
     /**
-     * Month-to-date total in $currency (display cents) over the given lists. One grouped SUM query (not
-     * one row per spend) + one cached rate per distinct base currency.
+     * Month-to-date total in $currency (display cents). Each stored base amount is converted once with
+     * Fx::convert and those integers are summed, so this matches the sum of the category rows and the
+     * sum of the individual rows. Summing a list first and converting once can differ by a cent.
      *
      * @param  Collection<int, string>  $eventCcy  id => base currency
      */
     public static function total(Collection $eventCcy, string $currency): int
     {
-        if ($eventCcy->isEmpty()) {
-            return 0;
-        }
-        $sums = Spend::query()
-            ->whereIn('spend_event_id', $eventCcy->keys())
-            ->countsInMonthly() // project-only expenses stay out of the monthly figure
-            // Same bounds as analyticsPeriod('mtd'): start of month .. end of today (spent_at may carry a time).
-            ->whereBetween('spent_at', self::bounds())
-            ->groupBy('spend_event_id')
-            ->selectRaw('spend_event_id, SUM(base_amount) AS total')
-            ->pluck('total', 'spend_event_id');
+        return self::rollup($eventCcy, $currency)['total'];
+    }
 
+    /**
+     * One pass over every expense that counts in this month. Category amounts sum to total.
+     *
+     * @param  Collection<int, string>  $eventCcy  id => base currency
+     * @return array{total: int, count: int, byCategory: list<array{key: string, amount: int, count: int}>, byShop: array<string, int>}
+     */
+    public static function rollup(Collection $eventCcy, string $currency): array
+    {
+        $byCategory = [];
+        $byShop = [];
         $total = 0;
-        foreach ($sums as $eventId => $baseCents) {
-            $total += (int) round((int) $baseCents * Fx::rate($eventCcy[$eventId], $currency));
+        foreach (self::monthSpends($eventCcy) as $row) {
+            $cents = Fx::convert((int) $row->base_amount, (string) $eventCcy[$row->spend_event_id], $currency);
+            $total += $cents;
+            $key = (string) $row->category;
+            $byCategory[$key]['amount'] = ($byCategory[$key]['amount'] ?? 0) + $cents;
+            $byCategory[$key]['count'] = ($byCategory[$key]['count'] ?? 0) + 1;
+            if ($row->store) {
+                $byShop[$row->store] = ($byShop[$row->store] ?? 0) + $cents;
+            }
+        }
+        $groups = [];
+        foreach ($byCategory as $key => $row) {
+            $groups[] = ['key' => $key, 'amount' => $row['amount'], 'count' => $row['count']];
         }
 
-        return $total;
+        return ['total' => $total, 'count' => array_sum(array_column($groups, 'count')), 'byCategory' => $groups, 'byShop' => $byShop];
+    }
+
+    /**
+     * The expenses behind rollup(). Callers that need several figures should use rollup() once.
+     *
+     * @param  Collection<int, string>  $eventCcy
+     */
+    public static function monthSpends(Collection $eventCcy): Collection
+    {
+        if ($eventCcy->isEmpty()) {
+            return collect();
+        }
+
+        return Spend::query()
+            ->whereIn('spend_event_id', $eventCcy->keys())
+            ->countsInMonthly()
+            ->whereBetween('spent_at', self::bounds())
+            ->get(['id', 'spend_event_id', 'category', 'store', 'base_amount', 'spent_at']);
     }
 
     /**
@@ -76,21 +107,8 @@ class MonthToDate
         if ($eventCcy->isEmpty()) {
             return [];
         }
-        $rows = Spend::query()
-            ->whereIn('spend_event_id', $eventCcy->keys())
-            ->countsInMonthly() // same exclusion as total(), so the hint and the widget agree
-            ->whereNotNull('store')
-            ->whereBetween('spent_at', self::bounds())
-            ->groupBy('store', 'spend_event_id')
-            ->selectRaw('store, spend_event_id, SUM(base_amount) AS total')
-            ->get();
 
-        $totals = [];
-        foreach ($rows as $r) {
-            $totals[$r->store] = ($totals[$r->store] ?? 0) + (int) round((int) $r->total * Fx::rate($eventCcy[$r->spend_event_id], $currency));
-        }
-
-        return $totals;
+        return self::rollup($eventCcy, $currency)['byShop'];
     }
 
     /**
@@ -112,15 +130,11 @@ class MonthToDate
         if ($eventCcy->isEmpty()) {
             return ['count' => 0, 'weeks' => $weeks];
         }
-        $rows = Spend::query()
-            ->whereIn('spend_event_id', $eventCcy->keys())
-            ->countsInMonthly()
-            ->whereBetween('spent_at', self::bounds())
-            ->get(['spend_event_id', 'spent_at', 'base_amount']);
+        $rows = self::monthSpends($eventCcy);
 
         foreach ($rows as $r) {
             $i = (int) $first->diffInWeeks($r->spent_at->copy()->startOfWeek());
-            $weeks[$i] += (int) round($r->base_amount * Fx::rate($eventCcy[$r->spend_event_id], $currency));
+            $weeks[$i] += Fx::convert((int) $r->base_amount, (string) $eventCcy[$r->spend_event_id], $currency);
         }
 
         return ['count' => $rows->count(), 'weeks' => $weeks];
@@ -132,7 +146,7 @@ class MonthToDate
      *
      * @return array{0: string, 1: string}
      */
-    private static function bounds(): array
+    public static function bounds(): array
     {
         $today = FamilyClock::date();
 

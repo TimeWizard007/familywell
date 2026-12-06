@@ -1,5 +1,37 @@
 [
     {
+        "version": "1.19",
+        "date": "2026-12-06",
+        "items": [
+            {
+                "module": "shopping",
+                "title": "List or tiles",
+                "text": "Switch a shopping list between a compact list and tiles. Sort by name, shop, department, or the shop's usual order. Your choice follows you, and someone else in the family keeps theirs.",
+                "href": "/m/shopping"
+            },
+            {
+                "module": "shopping",
+                "title": "Quantity buttons on each item",
+                "text": "Plus and minus sit on the item while you shop. They keep the unit you wrote, and they do not change a quantity that is not a number.",
+                "href": "/m/shopping"
+            },
+            {
+                "module": "spending",
+                "title": "Your own expense categories",
+                "text": "Add a category with a name, an icon, and a colour. Rename it, or archive it when you are done with it. Expenses you already recorded stay in that category, including this month's totals. You can also list expenses by category.",
+                "href": "/m/spending/settings"
+            }
+        ],
+        "fixes": [
+            "A pharmacy department keeps its own name when the grocery list uses a longer one.",
+            "Shopping settings can ask before an item is marked bought, and separately before it goes back on the list. Both stay off until you turn them on.",
+            "Expense categories in settings show their icon and colour on a short row. The full choices open only while you add or edit one.",
+            "This month's total includes every expense in the month, and each category's amount adds up to that total.",
+            "If someone else removes an item while you are confirming it, the confirmation closes and the item stays gone.",
+            "A custom unit with the same name as a built-in unit stays in Your units. Choosing either one keeps that choice."
+        ]
+    },
+    {
         "version": "1.18",
         "date": "2026-12-05",
         "items": [
@@ -7,6 +39,12 @@
                 "module": "shopping",
                 "title": "Clearer shopping quantities",
                 "text": "The plus and minus buttons keep what you wrote, so 3 packs stays 4 packs. Pick an amount and a unit, or write the quantity in your own words. Pick a department from your family's list. Each shop keeps its own order.",
+                "href": "/m/shopping"
+            },
+            {
+                "module": "shopping",
+                "title": "A fuller grocery list",
+                "text": "The family grocery list now includes fish, coffee, pet supplies, and the other usual departments. Bags, sachets, trays, tubes, sets, and portions are there when you set a quantity. A department you already named stays as it is.",
                 "href": "/m/shopping"
             }
         ],

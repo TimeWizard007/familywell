@@ -8,11 +8,13 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Modules\Shopping\AisleGuesser;
 use Modules\Shopping\DepartmentCatalog;
+use Modules\Shopping\Quantity;
 use Modules\Shopping\ShoppingAisle;
 use Modules\Shopping\ShoppingDepartment;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
 use Modules\Shopping\ShoppingShopDepartment;
+use Modules\Shopping\StoreTemplates;
 
 use function Pest\Laravel\actingAs;
 
@@ -334,4 +336,187 @@ it('hides an archived department from new choices and brings it back on restore'
 
     actingAs($users[0])->patchJson("/m/shopping/departments/{$dairy->id}", ['archived' => false])->assertOk();
     expect(collect(ShoppingAisle::resolve('Lidl', $family->id))->keyBy('slug')['dairy']['archived'])->toBeFalse();
+});
+
+function catalogDepartment(int $familyId, string $slug, string $name, string $icon, int $position, mixed $archivedAt = null): ShoppingDepartment
+{
+    $row = new ShoppingDepartment([
+        'slug' => $slug,
+        'name' => $name,
+        'name_key' => Quantity::nameKey(Quantity::displayName($name)),
+        'icon' => $icon,
+        'position' => $position,
+        'archived_at' => $archivedAt,
+    ]);
+    $row->family_id = $familyId;
+    $row->save();
+
+    return $row;
+}
+
+it('gives a new family every grocery department in walk order', function () {
+    [$family] = shoppingFamily(1);
+    CurrentFamily::set($family->id);
+
+    DepartmentCatalog::ensureBuiltins($family->id);
+
+    $rows = ShoppingDepartment::withoutGlobalScopes()->where('family_id', $family->id)->orderBy('position')->orderBy('id')->get();
+    expect($rows->pluck('slug')->all())->toBe([
+        'produce', 'dairy', 'bakery', 'meat', 'fish', 'pantry', 'canned', 'ready', 'spices', 'sweets',
+        'beverages', 'coffee', 'frozen', 'baby', 'personal-care', 'household', 'supplies', 'pet', 'other',
+    ])->and($rows->pluck('name')->all())->toBe(array_column(StoreTemplates::default(), 1))
+        ->and($rows->pluck('icon')->all())->toBe(array_column(StoreTemplates::default(), 2))
+        ->and($rows)->toHaveCount(19);
+});
+
+it('keeps an invite.6 catalog and appends only the departments it does not already have', function () {
+    [$family, $users] = shoppingFamily(1);
+    CurrentFamily::set($family->id);
+    $legacy = [
+        ['produce', 'Produce', 'carrot'],
+        ['dairy', 'Dairy & Eggs', 'milk'],
+        ['bakery', 'Bakery', 'croissant'],
+        ['pantry', 'Pantry', 'package'],
+        ['household', 'Household', 'spray-can'],
+        ['frozen', 'Frozen', 'snowflake'],
+        ['meat', 'Meat', 'beef'],
+        ['beverages', 'Beverages', 'cup-soda'],
+        ['other', 'Other', 'basket'],
+    ];
+    foreach ($legacy as $i => [$slug, $name, $icon]) {
+        catalogDepartment($family->id, $slug, $name, $icon, $i);
+    }
+    $produce = ShoppingDepartment::withoutGlobalScopes()->where('family_id', $family->id)->where('slug', 'produce')->first();
+    $produce->name = 'Veggies';
+    $produce->name_key = Quantity::nameKey(Quantity::displayName('Veggies'));
+    $produce->icon = 'apple';
+    $produce->archived_at = now();
+    $produce->save();
+    $list = ShoppingList::create(['name' => 'Week', 'store' => 'Lidl', 'created_by' => $users[0]->id]);
+    $item = $list->items()->create(['name' => 'Jabłka', 'quantity' => '1,5 kg', 'department' => 'produce', 'created_by' => $users[0]->id]);
+    DB::table('shopping_aisles')->insert([
+        'family_id' => $family->id,
+        'store' => 'Lidl',
+        'slug' => 'produce',
+        'name' => 'Produce',
+        'icon' => 'carrot',
+        'position' => 4,
+        'catalog_slug' => 'produce',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $before = [
+        'items' => ShoppingItem::withoutGlobalScopes()->get(['id', 'department', 'quantity'])->toArray(),
+        'aisles' => DB::table('shopping_aisles')->get()->map(fn ($row) => (array) $row)->all(),
+    ];
+
+    $migration = include base_path('modules/shopping/database/migrations/2026_12_05_180000_expand_grocery_departments.php');
+    $migration->up();
+
+    $rows = ShoppingDepartment::withoutGlobalScopes()->where('family_id', $family->id)->orderBy('position')->orderBy('id')->get();
+    $produce = $rows->firstWhere('slug', 'produce');
+    expect($rows->where('slug', 'produce'))->toHaveCount(1)
+        ->and($produce->name)->toBe('Veggies')
+        ->and($produce->icon)->toBe('apple')
+        ->and($produce->position)->toBe(0)
+        ->and($produce->archived_at)->not->toBeNull()
+        ->and($rows->firstWhere('slug', 'pantry')->name)->toBe('Pantry')
+        ->and($rows->firstWhere('slug', 'other')->position)->toBe(8)
+        ->and($rows->pluck('slug')->all())->toContain(
+            'fish', 'canned', 'ready', 'spices', 'sweets', 'coffee', 'baby', 'personal-care', 'supplies', 'pet',
+        );
+    expect($rows->whereIn('slug', ['fish', 'canned', 'ready', 'spices', 'sweets', 'coffee', 'baby', 'personal-care', 'supplies', 'pet'])->every(
+        fn (ShoppingDepartment $row) => $row->position > 8 && $row->archived_at === null,
+    ))->toBeTrue();
+    expect(ShoppingItem::withoutGlobalScopes()->get(['id', 'department', 'quantity'])->toArray())->toBe($before['items'])
+        ->and(DB::table('shopping_aisles')->get()->map(fn ($row) => (array) $row)->all())->toBe($before['aisles'])
+        ->and($item->fresh()->department)->toBe('produce');
+});
+
+it('reuses an equivalent department and suffixes a slug that already means something else', function () {
+    [$family] = shoppingFamily(1);
+    CurrentFamily::set($family->id);
+    catalogDepartment($family->id, 'fish', 'Tackle', 'wrench', 0);
+    catalogDepartment($family->id, 'seafood', 'FISH & SEAFOOD', 'fish', 1, now());
+    catalogDepartment($family->id, 'dry', 'dry   goods', 'package', 2);
+    catalogDepartment($family->id, 'meals', "Ready\u{00A0}Meals", 'cookie', 7);
+    $long = str_repeat('N', 60);
+    catalogDepartment($family->id, 'supplies', $long, 'home', 3);
+    catalogDepartment($family->id, 'supplies-2', 'Hooks', 'wrench', 4);
+    catalogDepartment($family->id, 'pet', 'Kennel', 'dog', 5);
+    catalogDepartment($family->id, 'pet-2', 'Leash', 'dog', 6);
+
+    DepartmentCatalog::ensureBuiltins($family->id);
+
+    $rows = ShoppingDepartment::withoutGlobalScopes()->where('family_id', $family->id)->get();
+    $seafood = $rows->firstWhere('slug', 'seafood');
+    expect($rows->where('slug', 'fish'))->toHaveCount(1)
+        ->and($rows->firstWhere('slug', 'fish')->name)->toBe('Tackle')
+        ->and($rows->where('name', 'Fish & Seafood'))->toHaveCount(0)
+        ->and($seafood->name)->toBe('FISH & SEAFOOD')
+        ->and($seafood->archived_at)->not->toBeNull()
+        ->and($seafood->icon)->toBe('fish')
+        ->and($rows->firstWhere('slug', 'dry')->name)->toBe('dry   goods')
+        ->and($rows->where('slug', 'pantry'))->toHaveCount(0)
+        ->and($rows->where('slug', 'ready'))->toHaveCount(0)
+        ->and($rows->firstWhere('slug', 'meals')->name)->toBe("Ready\u{00A0}Meals")
+        ->and($rows->firstWhere('slug', 'supplies')->name)->toBe($long)
+        ->and($rows->firstWhere('slug', 'supplies-2')->name)->toBe('Hooks')
+        ->and($rows->firstWhere('slug', 'supplies-3')->name)->toBe('Household Supplies')
+        ->and($rows->firstWhere('slug', 'pet')->name)->toBe('Kennel')
+        ->and($rows->firstWhere('slug', 'pet-2')->name)->toBe('Leash')
+        ->and($rows->firstWhere('slug', 'pet-3')->name)->toBe('Pet Supplies')
+        ->and($rows)->toHaveCount(24);
+});
+
+it('does not copy one family department catalog into another', function () {
+    [$familyA] = shoppingFamily(1);
+    [$familyB] = shoppingFamily(1);
+    CurrentFamily::set($familyA->id);
+    DepartmentCatalog::ensureBuiltins($familyA->id);
+
+    expect(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyB->id)->count())->toBe(0);
+
+    CurrentFamily::set($familyB->id);
+    DepartmentCatalog::ensureBuiltins($familyB->id);
+
+    expect(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyA->id)->count())->toBe(19)
+        ->and(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyB->id)->count())->toBe(19)
+        ->and(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyA->id)->pluck('id')->intersect(
+            ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyB->id)->pluck('id'),
+        ))->toBeEmpty();
+});
+
+it('keeps pharmacy and bricolage labels distinct from the grocery catalog', function () {
+    app()->setLocale('en');
+    expect(StoreTemplates::displayName('household', 'Household', 'pharmacy'))->toBe('Household')
+        ->and(StoreTemplates::displayName('personal-care', 'Personal care', 'pharmacy'))->toBe('Personal care')
+        ->and(StoreTemplates::displayName('baby', 'Baby', 'pharmacy'))->toBe('Baby')
+        ->and(StoreTemplates::displayName('household', 'Household'))->toBe('Household Cleaning')
+        ->and(StoreTemplates::displayName('produce', 'Produce'))->toBe('Fruit & Vegetables')
+        ->and(StoreTemplates::displayName('hand-tools', 'Hand tools', 'bricolage'))->toBe('Hand tools')
+        ->and(StoreTemplates::displayName('personal-care', 'My shelf', 'pharmacy'))->toBe('My shelf');
+
+    app()->setLocale('de');
+    expect(StoreTemplates::displayName('household', 'Household', 'pharmacy'))->toBe('Haushalt')
+        ->and(StoreTemplates::displayName('household', 'Household'))->toBe('Haushaltsreiniger')
+        ->and(StoreTemplates::displayName('hand-tools', 'Hand tools', 'bricolage'))->not->toBe('shopping.aisle_bricolage_hand_tools');
+
+    [$family] = shoppingFamily(1);
+    CurrentFamily::set($family->id);
+    DepartmentCatalog::ensureBuiltins($family->id);
+    $aisle = ShoppingAisle::withoutGlobalScopes()->create([
+        'family_id' => $family->id,
+        'store' => 'Apteka',
+        'slug' => 'personal-care',
+        'name' => 'Personal care',
+        'icon' => 'sparkles',
+        'position' => 1,
+    ]);
+    DepartmentCatalog::adopt($aisle);
+
+    expect($aisle->fresh()->name)->toBe('Personal care')
+        ->and($aisle->fresh()->icon)->toBe('sparkles')
+        ->and(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $family->id)->where('slug', 'personal-care')->value('name'))
+        ->toBe('Personal Care & Cosmetics');
 });
