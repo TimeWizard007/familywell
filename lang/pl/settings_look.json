@@ -1,0 +1,13 @@
+{
+    "mode_label": "Tryb · tylko ty",
+    "skin_label": "Motyw rodziny · wszyscy",
+    "default_tag": "Domyślny",
+    "skin_sun": "Papier, atrament i słońce",
+    "skin_default": "Papier i leśna zieleń",
+    "skin_minimal-mono": "Czerń, biel i kamień",
+    "skin_admin_only": "Motyw jest ten sam dla całej rodziny. Zmienić go może tylko administrator rodziny.",
+    "look_admin_only": "Nazwę i wygląd może zmienić tylko administrator rodziny.",
+    "preview": "Podgląd",
+    "save": "Zapisz zmiany",
+    "saved": "Zapisano"
+}

@@ -1,0 +1,20 @@
+{
+    "title_named": "Udostępnij :name",
+    "close": "Zamknij",
+    "access_title": "Kto ma dostęp",
+    "owner": "Właściciel",
+    "you": "(ty)",
+    "no_access": "Brak dostępu",
+    "can_edit": "Może edytować",
+    "can_view": "Może przeglądać",
+    "vis_family": "Rodzina",
+    "vis_invited": "Zaproszeni",
+    "vis_private": "Tylko ja",
+    "vis_family_desc": "Każdy w rodzinie może to znaleźć. Role są poniżej.",
+    "vis_invited_desc": "Znajdą to tylko osoby, które zaprosisz.",
+    "vis_private_desc": "Widzisz to tylko ty.",
+    "link_title": "Link tylko do podglądu",
+    "link_view_desc": "Każdy z linkiem może oglądać. Konto nie jest potrzebne.",
+    "create_link": "Utwórz link tylko do podglądu",
+    "no_link": "Nie ma jeszcze linku tylko do podglądu."
+}

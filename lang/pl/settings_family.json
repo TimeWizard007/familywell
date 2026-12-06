@@ -1,0 +1,9 @@
+{
+    "modules_lede": "Wszystko jest w planie. Włącz to, z czego korzysta rodzina.",
+    "modules_admin_note": "Moduły może włączać i wyłączać tylko administrator rodziny.",
+    "modules_needs": "Wymaga :name",
+    "members_lede": "Wszyscy, którzy współdzielą tę przestrzeń rodziny.",
+    "members_group": "W rodzinie",
+    "members_role_owner": "Właściciel",
+    "members_invite_group": "Zaproś kogoś"
+}

@@ -1,0 +1,87 @@
+{
+    "birthdays": {
+        "name": "Urodziny",
+        "description": "Strona urodzin: szybko dodaj osobę z dniem i miesiącem, rok jest opcjonalny. Przy kontakcie widać wiek, gdy znamy rok, następne urodziny (co rok) i znaczek, a na Pulpicie widget „Najbliższe urodziny”. Osoby dodane tutaj to też kontakty.",
+        "tagline": "Żeby żadne nie umknęły"
+    },
+    "calendar": {
+        "name": "Kalendarz",
+        "description": "Kalendarz rodziny: wyjazdy, konferencje, wizyty i święta, z osobami i zadaniami, obok terminów zadań, urodzin, terminów aut i startów projektów. Widok miesiąca i osi czasu oraz link subskrypcji do Kalendarza Google i Apple.",
+        "tagline": "Wydarzenia, wyjazdy, link subskrypcji"
+    },
+    "contacts": {
+        "name": "Kontakty",
+        "description": "Wspólna książka adresowa rodziny. Każdy wpis to osoba, imię i sposoby kontaktu, z której korzystają inne moduły: Urodziny dokładają datę, a projekty mogą podpinać osoby.",
+        "tagline": "Wspólna książka adresowa"
+    },
+    "expense_import": {
+        "name": "Import wydatków",
+        "description": "Wciągnij wydatki z karty do Wydatków: wgraj wyciąg (Wise, Revolut, ING, BT albo dowolny CSV/XLSX po jednorazowym przypisaniu kolumn) albo wysyłaj każdą płatność Apple Pay ze skrótu na iPhonie. Każdy wiersz sprawdzasz przed zapisem, duplikaty są oznaczane, import da się cofnąć, a wciągnięte transakcje są pamiętane, żeby nie weszły drugi raz.",
+        "tagline": "Wyciągi i Apple Pay do Wydatków"
+    },
+    "important_todos": {
+        "name": "Ważne zadania",
+        "description": "Dodaje zadaniom oznaczenie „ważne”: przełącznik w edycji, gwiazdka przy wierszu i ważne zadania na górze. To przykład, jak moduł dokłada coś do zadań.",
+        "tagline": "Oznacz zadania gwiazdką, żeby były na górze"
+    },
+    "inventory": {
+        "name": "Inwentarz",
+        "description": "Wiadomo, co macie, czego ubywa i co trzeba uzupełnić. Spokojny zapas w domu, nie magazyn.",
+        "tagline": "Co macie i czego brakuje"
+    },
+    "notes": {
+        "name": "Notatki",
+        "description": "Szybkie notatki i listy rodziny, poukładane w folderach.",
+        "tagline": "Wspólne notatki w folderach"
+    },
+    "notifications": {
+        "name": "Powiadomienia",
+        "description": "Alerty w aplikacji i powiadomienia push, żeby nikt nie przeoczył tego, co dzieje się w rodzinie.",
+        "tagline": "Alerty, gdy coś na Ciebie czeka"
+    },
+    "projects": {
+        "name": "Projekty",
+        "description": "Planuj większe rzeczy: zadania, postęp i podpięte listy zakupów.",
+        "tagline": "Listy i notatki zebrane przy celu"
+    },
+    "recipes": {
+        "name": "Przepisy",
+        "description": "Rodzinne przepisy ze zdjęciami i przelicznikiem: według porcji, według tego, ile chcesz zrobić, albo według tego, co masz.",
+        "tagline": "Rodzinna książka kucharska, która się przelicza"
+    },
+    "recurring_todos": {
+        "name": "Powtarzane zadania",
+        "description": "Niech zadanie wraca według planu: wybierz datę i odstęp, a po zrobieniu znów staje się do zrobienia przy następnym terminie.",
+        "tagline": "Zadania, które wracają według planu"
+    },
+    "task_reminders": {
+        "name": "Przypomnienia o zadaniach",
+        "description": "Opcjonalne przypomnienia przed terminem zadania: proste ustawienia, powtórzenia i ponaglenia po terminie oraz własna drzemka. Zadania bez godziny używają godziny rodzinnej (domyślnie 09:00). Wysyła je minutowy harmonogram przez moduł Powiadomienia.",
+        "tagline": "Przypomnienie przed terminem"
+    },
+    "shopping": {
+        "name": "Zakupy",
+        "description": "Wspólne listy zakupów, które cała rodzina odhacza razem.",
+        "tagline": "Listy, sklepy, dodawanie głosem"
+    },
+    "spending": {
+        "name": "Wydatki",
+        "description": "Zapisuj wspólne koszty i rozliczaj, kto komu jest winien, w dowolnym podziale.",
+        "tagline": "Wspólne koszty, podział, rozliczenie"
+    },
+    "tasks": {
+        "name": "Zadania",
+        "description": "Wspólne listy zadań z terminami, podzadaniami i osobą, do której należą.",
+        "tagline": "Listy zadań z osobami i datami"
+    },
+    "vehicles": {
+        "name": "Pojazdy",
+        "description": "Wszystko o rodzinnych autach: stan, przebieg, serwis, wydatki i dokumenty. Spokojna opieka nad autem, nie system warsztatowy.",
+        "tagline": "Serwis, naprawy, dokumenty"
+    },
+    "days": {
+        "name": "Dni do zapamiętania",
+        "description": "Każda doroczna data, która się liczy, poza urodzinami: ślub, przeprowadzka, dzień, w którym ktoś odszedł. Dzień ma nastrój (Świętowanie jest ciepłe, Spokój jest cichy), ikonę, opcjonalne przypomnienie wcześniej i kartę na Pulpicie w ten dzień.",
+        "tagline": "Dni, które z Tobą zostają"
+    }
+}

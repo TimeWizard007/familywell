@@ -30,7 +30,7 @@ it('translates every English key in every locale', function () {
 
 it('lists locale options', function () {
     $codes = collect(Translations::options())->pluck('code');
-    expect($codes)->toContain('en')->toContain('ro')->toContain('de')->toContain('fr')->toContain('nl')->toContain('sv')->toContain('nb')->toContain('pt')->toContain('es');
+    expect($codes)->toContain('en')->toContain('ro')->toContain('de')->toContain('fr')->toContain('nl')->toContain('sv')->toContain('nb')->toContain('pt')->toContain('es')->toContain('pl');
 });
 
 it('saves the user locale and applies it to the shared translations', function () {
@@ -112,3 +112,23 @@ it('shows recipe units in the viewer language', function () {
 it('greets a Spanish browser in Spanish, from Spain or Latin America', function (string $header) {
     $this->get('/login', ['Accept-Language' => $header])->assertInertia(fn ($page) => $page->where('locale', 'es'));
 })->with(['es-ES,es;q=0.9', 'es-MX,es;q=0.9,en;q=0.5', 'es-419']);
+
+it('greets a Polish browser in Polish', function () {
+    $this->get('/login', ['Accept-Language' => 'pl-PL,pl;q=0.9,en;q=0.5'])
+        ->assertInertia(fn ($page) => $page->where('locale', 'pl')->where('translations.nav.shopping', 'Zakupy'));
+});
+
+// Polish CLDR: one is only the integer 1. 21 and 31 are many. Fractions are other, and the server
+// choice() only sees integers, so the fractional form is covered by the key existing.
+it('uses Polish plural categories, with one only for the integer 1', function () {
+    expect(Translations::choice('vehicles.repairs_count', 1, 'pl'))->toBe('1 naprawa')
+        ->and(Translations::choice('vehicles.repairs_count', 2, 'pl'))->toBe('2 naprawy')
+        ->and(Translations::choice('vehicles.repairs_count', 4, 'pl'))->toBe('4 naprawy')
+        ->and(Translations::choice('vehicles.repairs_count', 5, 'pl'))->toBe('5 napraw')
+        ->and(Translations::choice('vehicles.repairs_count', 0, 'pl'))->toBe('0 napraw')
+        ->and(Translations::choice('vehicles.repairs_count', 12, 'pl'))->toBe('12 napraw')
+        ->and(Translations::choice('vehicles.repairs_count', 21, 'pl'))->toBe('21 napraw')
+        ->and(Translations::choice('vehicles.repairs_count', 22, 'pl'))->toBe('22 naprawy')
+        ->and(Translations::choice('vehicles.repairs_count', 31, 'pl'))->toBe('31 napraw')
+        ->and(Translations::get('vehicles.repairs_count_other', 'pl'))->toBe(':count naprawy');
+});
