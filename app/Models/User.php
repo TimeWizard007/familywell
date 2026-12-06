@@ -131,6 +131,10 @@ class User extends Authenticatable implements OAuthenticatable
             'pinned_modules' => 'array',
             // Their own Home's section order + hidden ones (App\Support\Dashboard\HomeLayout); null = default. Not fillable.
             'home_layout' => 'array',
+            // Shopping list/tile, grouping and purchase confirmations. Null means the defaults. Not fillable.
+            'shopping_ui' => 'array',
+            // Spending list mode and category order. Null means chronological and A to Z. Not fillable.
+            'spending_ui' => 'array',
             // The Classic Add sheet's pinned shortcuts (AddUsageController::pins); null = none. Not fillable.
             'add_pins' => 'array',
             // Set only by admin:grant / admin:revoke; deliberately not fillable.

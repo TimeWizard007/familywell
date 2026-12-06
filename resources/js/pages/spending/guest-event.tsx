@@ -434,7 +434,7 @@ function SpendForm({ token, me, event, editing, onClose }: { token: string; me: 
                 <div className="grid gap-1.5">
                     <Label>{t('spending.category')}</Label>
                     <div className="flex flex-wrap gap-2">
-                        {event.categories.map((c) => {
+                        {event.categories.filter((c) => !c.archived).map((c) => {
                             const active = form.data.category === c.key;
                             return (
                                 <button

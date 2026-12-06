@@ -64,11 +64,15 @@ On this fork, `tests.yml` and `lint.yml` still run on push and pull request to `
 
 ## Shopping quantities
 
-This fork keeps a shopping item's quantity as one text string and adds an optional amount and unit beside it. Old rows are not parsed. Custom units belong to one family. A name is unique inside that family after NFC and Unicode case folding, and the intl extension is required. The contract is [DECISIONS.md](DECISIONS.md) D13. The producer does not have these columns.
+This fork keeps a shopping item's quantity as one text string and adds an optional amount and unit beside it. Old rows are not parsed. Custom units belong to one family. A name is unique inside that family after NFC and Unicode case folding, and the intl extension is required. Built-in units also include bag, sachet, tray, tube, set, and portion. A custom unit that already uses one of those names is kept. The contract is [DECISIONS.md](DECISIONS.md) D13. The producer does not have these columns.
 
 ## Shopping departments
 
-A department belongs to the family: one name, one icon, one stable slug. Each shop still has its own walk order and its own set of departments. A shop aisle that still shows the family name inherits a family rename. A shop aisle whose name was already changed keeps that label. An item keeps the aisle slug it already stored. The same slug in two shops is one department only when the stored name and icon also match. The contract is [DECISIONS.md](DECISIONS.md) D14. The producer keeps departments only as per-shop aisle rows.
+A department belongs to the family: one name, one icon, one stable slug. The grocery catalog has nineteen departments. An existing family keeps its current rows and gains only the ones it does not already have. Each shop still has its own walk order and its own set of departments. A shop aisle that still shows the family name inherits a family rename. A shop aisle whose name was already changed keeps that label. An item keeps the aisle slug it already stored. The same slug in two shops is one department only when the stored name and icon also match. The contract is [DECISIONS.md](DECISIONS.md) D14. List or tile layout, grouping, and the two purchase confirmations belong to the person (D15). The producer keeps departments only as per-shop aisle rows.
+
+## Spending categories
+
+A family can add an expense category, name it, pick an icon and a colour, and archive it. The category key does not change, so older expenses stay in the monthly total. Archive does not delete those expenses or move them to Other. Settings shows a short row and opens the icon and colour choices only while adding or editing. The expenses list can stay chronological or group this month by category. That choice belongs to one person. The month total includes every expense that counts, and the category amounts add up to it. The contract is [DECISIONS.md](DECISIONS.md) D16, D17, and D18. Shopping departments are separate.
 
 ## Known upstream limitations
 

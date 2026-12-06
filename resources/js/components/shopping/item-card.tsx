@@ -1,0 +1,134 @@
+import { Check, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
+
+import { composeQuantity, quantitySteppable, stepAmount, stepQuantity, unitSuffix } from '@/lib/shopping';
+import type { CustomUnit } from '@/components/shopping/quantity-editor';
+
+export type ShoppingCardItem = {
+    id: number;
+    name: string;
+    quantity: string | null;
+    quantityMode: string | null;
+    quantityAmount: string | null;
+    quantityUnit: string | null;
+    department: string;
+    bought: boolean;
+    boughtAt?: string | null;
+    note: string | null;
+    assignedTo?: number | null;
+    store: string | null;
+    altStores: string[];
+};
+
+const canStep = (item: ShoppingCardItem, delta: 1 | -1): boolean => {
+    if (item.quantityMode === 'structured') {
+        const amount = item.quantityAmount ?? '';
+        if (amount.trim() !== '' && !quantitySteppable(amount)) return false;
+
+        return stepAmount(amount, delta) !== amount;
+    }
+    const quantity = item.quantity ?? '';
+
+    return stepQuantity(quantity, delta) !== quantity;
+};
+
+export const steppedQuantity = (item: ShoppingCardItem, delta: 1 | -1, units: CustomUnit[]): Partial<ShoppingCardItem> | null => {
+    if (!canStep(item, delta)) return null;
+    if (item.quantityMode === 'structured') {
+        const amount = stepAmount(item.quantityAmount, delta);
+
+        return {
+            quantityMode: 'structured',
+            quantityAmount: amount,
+            quantityUnit: item.quantityUnit,
+            quantity: composeQuantity(amount, unitSuffix(item.quantityUnit, units)),
+        };
+    }
+
+    return { quantityMode: 'text', quantity: stepQuantity(item.quantity, delta), quantityAmount: null, quantityUnit: null };
+};
+
+const control = 'focus-visible:ring-ring flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none';
+
+export function ItemCard({
+    item,
+    display,
+    meta,
+    boughtLabel,
+    editLabel,
+    decreaseLabel,
+    increaseLabel,
+    onToggle,
+    onEdit,
+    onStep,
+    onRemove,
+    removeLabel,
+}: {
+    item: ShoppingCardItem;
+    display: 'list' | 'tile';
+    meta: string;
+    boughtLabel: string;
+    editLabel: string;
+    decreaseLabel: string;
+    increaseLabel: string;
+    onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
+    onEdit: () => void;
+    onStep: (delta: 1 | -1) => void;
+    onRemove?: () => void;
+    removeLabel?: string;
+}) {
+    const done = item.bought;
+    const checkbox = (
+        <button type="button" onClick={onToggle} aria-label={boughtLabel} aria-pressed={done} className={`${control} border-2 ${done ? 'border-primary bg-primary text-accent-strong' : 'border-primary/70'}`}>
+            {done && <Check className="size-4" strokeWidth={3} />}
+        </button>
+    );
+    const steppers = !done && (
+        <div className="flex shrink-0 items-center">
+            <button type="button" onClick={() => onStep(-1)} disabled={!canStep(item, -1)} aria-label={decreaseLabel} className={`${control} text-primary disabled:opacity-40`}>
+                <Minus className="size-4" />
+            </button>
+            <span className="text-muted-foreground max-w-16 truncate text-center text-xs tabular-nums">{item.quantity || '—'}</span>
+            <button type="button" onClick={() => onStep(1)} disabled={!canStep(item, 1)} aria-label={increaseLabel} className={`${control} text-primary disabled:opacity-40`}>
+                <Plus className="size-4" />
+            </button>
+        </div>
+    );
+    const edit = (
+        <button type="button" onClick={onEdit} aria-label={editLabel} className={`${control} text-primary`}>
+            <Pencil className="size-4" />
+        </button>
+    );
+
+    if (display === 'tile') {
+        return (
+            <article className="bg-surface-card flex min-w-0 flex-col gap-2 rounded-2xl border p-3">
+                <div className="flex items-start gap-2">
+                    {checkbox}
+                    <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
+                        <span className={`block truncate text-base font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>{item.name}</span>
+                    </button>
+                    {edit}
+                </div>
+                {steppers}
+                {meta && <p className="text-muted-foreground line-clamp-2 text-xs">{meta}</p>}
+            </article>
+        );
+    }
+
+    return (
+        <div className="flex min-w-0 items-center gap-1 py-0.5 pr-1 pl-1">
+            {checkbox}
+            <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
+                <span className={`block truncate text-[15px] font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>{item.name}</span>
+                {meta && <span className="text-muted-foreground block truncate text-xs">{meta}</span>}
+            </button>
+            {steppers}
+            {edit}
+            {onRemove && (
+                <button type="button" onClick={onRemove} aria-label={removeLabel} className={`${control} text-muted-foreground hover:text-destructive hidden md:flex`}>
+                    <Trash2 className="size-4" />
+                </button>
+            )}
+        </div>
+    );
+}

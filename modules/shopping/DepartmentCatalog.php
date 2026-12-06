@@ -34,17 +34,55 @@ class DepartmentCatalog
         return in_array($icon, self::ICONS, true) ? $icon : 'basket';
     }
 
-    /** Grocery built-ins for a family that does not have them yet. Other templates are added when a shop uses them. */
+    /**
+     * Slugs that already mean this grocery category, even when the family renamed them.
+     * A new slug such as fish is not owned: a custom row that reused the word is a different department.
+     *
+     * @var list<string>
+     */
+    public const OWNED_SLUGS = [
+        'produce', 'dairy', 'bakery', 'pantry', 'household', 'frozen', 'meat', 'beverages', 'other',
+        'baby', 'personal-care',
+    ];
+
+    /** Grocery built-ins for a family that does not have them yet. Does not rewrite an existing row. */
     public static function ensureBuiltins(int $familyId): void
     {
-        $position = self::nextPosition($familyId) - 1;
         foreach (StoreTemplates::default() as [$slug, $name, $icon]) {
-            if (self::findSlug($familyId, $slug) || self::findKey($familyId, Quantity::nameKey(Quantity::displayName($name)))) {
-                continue;
-            }
-            $position++;
-            self::insert($familyId, $slug, $name, $icon, $position);
+            self::placeBuiltin($familyId, $slug, $name, $icon);
         }
+    }
+
+    /**
+     * Make sure this grocery category exists. An equivalent row is reused and left unchanged, including
+     * when it is archived. A slug that already means something else gets a deterministic suffix.
+     */
+    public static function placeBuiltin(int $familyId, string $slug, string $name, string $icon): ShoppingDepartment
+    {
+        $existing = self::covering($familyId, $slug, $name);
+        if ($existing) {
+            return $existing;
+        }
+        $target = self::findSlug($familyId, $slug) ? self::freeSlug($familyId, $slug) : $slug;
+
+        return self::insert($familyId, $target, $name, $icon, self::nextPosition($familyId));
+    }
+
+    /** The row that already is this grocery category, or null when the family does not have it yet. */
+    public static function covering(int $familyId, string $slug, string $name): ?ShoppingDepartment
+    {
+        $bySlug = self::findSlug($familyId, $slug);
+        if ($bySlug && self::slugIsThisCategory($slug, $bySlug, $name)) {
+            return $bySlug;
+        }
+        foreach (self::equivalentNames($slug, $name) as $label) {
+            $byName = self::findKey($familyId, Quantity::nameKey(Quantity::displayName($label)));
+            if ($byName) {
+                return $byName;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -182,7 +220,7 @@ class DepartmentCatalog
         $key = Quantity::nameKey($name);
         $bySlug = self::findSlug($familyId, $slug);
 
-        if ($bySlug && self::isExactTemplate($slug, $name, $icon)) {
+        if ($bySlug && self::isExactTemplate($slug, $name, $icon) && ! StoreTemplates::nonGroceryName($slug, $name)) {
             self::link($aisle, $bySlug->slug);
             if ($aisle->name !== $bySlug->name || $aisle->icon !== $bySlug->icon) {
                 $aisle->name = $bySlug->name;
@@ -278,28 +316,26 @@ class DepartmentCatalog
      */
     public static function fallback(int $familyId): array
     {
-        $slugs = array_map(fn ($row) => $row[0], StoreTemplates::default());
-        $depts = ShoppingDepartment::withoutGlobalScope('family')
-            ->where('family_id', $familyId)
-            ->whereIn('slug', $slugs)
-            ->orderBy('position')
-            ->orderBy('id')
-            ->get();
-        if ($depts->isEmpty()) {
-            return array_map(
-                fn ($row) => ['slug' => $row[0], 'name' => $row[1], 'icon' => $row[2], 'archived' => false],
-                StoreTemplates::default(),
-            );
-        }
+        self::ensureBuiltins($familyId);
+        $out = [];
+        $seen = [];
+        foreach (StoreTemplates::default() as [$slug, $name, $icon]) {
+            $row = self::covering($familyId, $slug, $name);
+            if (! $row) {
+                $out[] = ['slug' => $slug, 'name' => $name, 'icon' => $icon, 'archived' => false];
 
-        $out = $depts->map(fn (ShoppingDepartment $d) => [
-            'slug' => $d->slug,
-            'name' => $d->name,
-            'icon' => $d->icon,
-            'archived' => $d->archived_at !== null,
-        ])->all();
-        if (! collect($out)->contains(fn (array $a) => $a['slug'] === self::FALLBACK)) {
-            $out[] = ['slug' => self::FALLBACK, 'name' => 'Other', 'icon' => 'basket', 'archived' => false];
+                continue;
+            }
+            if (isset($seen[$row->id])) {
+                continue;
+            }
+            $seen[$row->id] = true;
+            $out[] = [
+                'slug' => $row->slug,
+                'name' => $row->name,
+                'icon' => $row->icon,
+                'archived' => $row->archived_at !== null,
+            ];
         }
 
         return $out;
@@ -461,6 +497,25 @@ class DepartmentCatalog
         return $max === null ? 0 : ((int) $max + 1);
     }
 
+    /** @return list<string> */
+    private static function equivalentNames(string $slug, string $canonical): array
+    {
+        return array_values(array_unique([$canonical, ...StoreTemplates::builtinNames($slug)]));
+    }
+
+    private static function slugIsThisCategory(string $slug, ShoppingDepartment $row, string $canonical): bool
+    {
+        if (in_array($slug, self::OWNED_SLUGS, true)) {
+            return true;
+        }
+        $key = $row->name_key;
+
+        return in_array($key, array_map(
+            fn (string $label) => Quantity::nameKey(Quantity::displayName($label)),
+            self::equivalentNames($slug, $canonical),
+        ), true);
+    }
+
     private static function findSlug(int $familyId, string $slug): ?ShoppingDepartment
     {
         return ShoppingDepartment::withoutGlobalScope('family')
@@ -479,9 +534,16 @@ class DepartmentCatalog
 
     private static function isExactTemplate(string $slug, string $name, string $icon): bool
     {
-        foreach (StoreTemplates::TEMPLATES as $rows) {
+        foreach (StoreTemplates::TEMPLATES as $template => $rows) {
             foreach ($rows as [$templateSlug, $templateName, $templateIcon]) {
-                if ($templateSlug === $slug && $templateName === $name && $templateIcon === $icon) {
+                if ($templateSlug !== $slug || $templateIcon !== $icon) {
+                    continue;
+                }
+                $accepted = [$templateName];
+                if ($template === 'grocery') {
+                    $accepted = array_merge($accepted, StoreTemplates::LEGACY_NAMES[$slug] ?? []);
+                }
+                if (in_array($name, $accepted, true)) {
                     return true;
                 }
             }

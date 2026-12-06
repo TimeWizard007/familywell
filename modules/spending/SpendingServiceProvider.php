@@ -228,14 +228,17 @@ class SpendingServiceProvider extends ServiceProvider
             ->group(function () {
                 Route::get('/', [SpendingController::class, 'index'])->name('index');
                 Route::get('/analytics', [SpendingController::class, 'analytics'])->name('analytics');
+                Route::get('/month-expenses', [SpendingController::class, 'monthExpenses'])->name('month.expenses');
                 // Module settings: default currency + definable categories. Reads are open to members;
                 // the write endpoints authorize admin-only inside the controller.
                 Route::get('/settings', [SpendingController::class, 'settings'])->name('settings');
                 Route::patch('/settings', [SpendingController::class, 'updateSettings'])->name('settings.update');
+                Route::patch('/appearance', [SpendingController::class, 'updateAppearance'])->name('appearance.update');
                 Route::post('/settings/recategorize', [SpendingController::class, 'recategorize'])->name('settings.recategorize');
                 Route::post('/categories', [SpendingController::class, 'storeCategory'])->name('categories.store');
                 Route::patch('/categories/{category}', [SpendingController::class, 'updateCategory'])->name('categories.update');
                 Route::delete('/categories/{category}', [SpendingController::class, 'destroyCategory'])->name('categories.destroy');
+                Route::post('/categories/{category}/restore', [SpendingController::class, 'restoreCategory'])->name('categories.restore');
                 Route::post('/events', [SpendingController::class, 'storeEvent'])->name('events.store');
                 Route::post('/sources', [SpendingController::class, 'storeSource'])->name('sources.store');
                 // Throttled: each scan is a paid model call, so cap per-user bursts.

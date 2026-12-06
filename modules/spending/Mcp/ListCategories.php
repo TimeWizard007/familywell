@@ -25,7 +25,11 @@ class ListCategories extends Tool
     public function handle(Request $request): Response|ResponseFactory
     {
         return Response::structured([
-            'categories' => SpendCategory::forFamily()->map(fn (SpendCategory $c) => ['key' => $c->key, 'name' => $c->name])->values(),
+            'categories' => SpendCategory::forFamily()->map(fn (SpendCategory $c) => [
+                'key' => $c->key,
+                'name' => $c->name,
+                'archived' => $c->archived_at !== null,
+            ])->values(),
             'currencies' => SpendingController::CURRENCIES,
             'default_currency' => SpendSetting::defaultCurrency(),
             'lists' => SpendData::visibleEvents($this->user())->whereNull('archived_at')->orderBy('name')->get(['id', 'name', 'currency'])

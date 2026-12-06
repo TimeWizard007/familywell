@@ -14,10 +14,12 @@ use App\Support\Tenancy\CurrentFamily;
 use App\Support\Tenancy\FamilyClock;
 use App\Support\Translations;
 use App\Support\TypeSafe;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -32,6 +34,9 @@ class SpendingController extends Controller
 
     // Most recent spends shown on the overview's Expenses feed (see index()).
     public const FEED_CAP = 200;
+
+    // How many expense rows one drill-down or category page returns. The totals are not limited by this.
+    public const EXPENSE_PAGE = 50;
 
     // byShop bucket key (and `shop` filter value) for spends with no store. Can't collide with a real shop
     // name: the form trims input and this isn't something anyone types.
@@ -63,7 +68,9 @@ class SpendingController extends Controller
         // The math lives in MonthToDate so the dashboard's Spending card shows the same figure.
         $eventCcy = $events->whereNull('archived_at')->pluck('currency', 'id');
         $monthCurrency = MonthToDate::displayCurrencyFor($eventCcy);
-        $monthTotal = MonthToDate::total($eventCcy, $monthCurrency);
+        // One pass: the widget, the category groups, and the shop hints share the same converted cents.
+        $monthRollup = MonthToDate::rollup($eventCcy, $monthCurrency);
+        $monthTotal = $monthRollup['total'];
 
         // Expenses tab: one flat, newest-first feed of every spend across the visible lists (archived ones
         // included — a finished trip's expenses are still expenses; the row names its list). Each row
@@ -86,6 +93,7 @@ class SpendingController extends Controller
                 'converted' => (int) round($s->base_amount * Fx::rate($allCcy[$s->spend_event_id], $monthCurrency)), // in thisMonth.currency
                 'category' => $s->category,
                 'note' => $s->note,
+                'store' => $s->store,
                 'payer' => $s->payer?->name ?? $s->payerGuest?->name,
                 'date' => $s->spent_at->toDateString(),
                 'list' => $eventName[$s->spend_event_id] ?? '',
@@ -137,6 +145,9 @@ class SpendingController extends Controller
             'defaultCurrency' => SpendSetting::defaultCurrency() ?? Currencies::FALLBACK,
             // Current-month spend for the top widget (display cents + the currency they are in).
             'thisMonth' => ['total' => $monthTotal, 'currency' => $monthCurrency],
+            'month' => FamilyClock::date()->format('Y-m'),
+            // Every category that has an expense this month. Totals cover the whole month, not the feed cap.
+            'monthGroups' => $monthRollup['byCategory'],
             // Expenses tab feed (see above); `converted` is in thisMonth.currency. feedCap tells the client
             // when the feed is truncated so it can say so.
             'expenses' => $expenses,
@@ -144,11 +155,13 @@ class SpendingController extends Controller
             // Quick-add form: the family's categories (also label/colour the feed rows) and the members
             // to pick a payer from when no list is chosen (the "Others" list takes everyone).
             'categories' => SpendCategory::payloadFor(),
+            'spendingUi' => SpendingUi::forUser($request->user()),
+            'canManageCategories' => $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
             'members' => Family::findOrFail(CurrentFamily::id())->members->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])->values(),
             'shops' => Spend::shopNames(), // shop picker suggestions (create-on-the-fly for new names)
             // "This month at <shop>: …" hint under the quick-add shop picker: month-to-date per shop, in the
             // widget's currency, so the two figures agree (see MonthToDate::byShop).
-            'shopTotals' => ['currency' => $monthCurrency, 'totals' => MonthToDate::byShop($eventCcy, $monthCurrency)],
+            'shopTotals' => ['currency' => $monthCurrency, 'totals' => $monthRollup['byShop']],
         ]);
     }
 
@@ -254,72 +267,171 @@ class SpendingController extends Controller
         return back();
     }
 
-    // Add a custom category (admin only). The admin supplies just a name; we derive a stable slug key
-    // and assign the fallback icon + a rotating colour so it reads distinctly in the charts.
-    public function storeCategory(Request $request): RedirectResponse
+    // Add a custom category (admin only). The key is a stable slug. The name is normalized and must not
+    // match another category in this family, including one that is archived.
+    public function storeCategory(Request $request): JsonResponse|RedirectResponse
     {
         $family = Family::findOrFail(CurrentFamily::id());
         $this->authorize('manageMembers', $family);
 
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:40'],
-            // Optional lucide icon key (kebab-case, from the IconPicker). Constrained to the real lucide
-            // set so a junk key can't be stored; absent/null keeps the generic tag fallback.
+            'name' => ['required', 'string', 'max:'.SpendCategory::NAME_MAX],
             'icon' => ['nullable', 'string', Rule::in(IconLibrary::names())],
+            'color' => ['nullable', 'string', Rule::in(SpendCategory::COLORS)],
         ]);
 
-        // Seed defaults first so a brand-new family's custom rows sort after them, and colour cycling
-        // counts existing rows.
-        $existing = SpendCategory::forFamily();
         $familyId = (int) $family->id;
-        $color = SpendCategory::CUSTOM_COLORS[$existing->count() % count(SpendCategory::CUSTOM_COLORS)];
+        $cat = DB::transaction(function () use ($data, $familyId) {
+            // Lock the family, not only category rows. An empty catalog locks nothing otherwise,
+            // and two creates of the same name can both pass the check.
+            $this->lockFamily($familyId);
+            $name = $this->categoryName($data['name'], $familyId);
+            $existing = SpendCategory::forFamily();
+            $color = $data['color'] ?? SpendCategory::CUSTOM_COLORS[$existing->count() % count(SpendCategory::CUSTOM_COLORS)];
 
-        SpendCategory::create([
-            'key' => SpendCategory::makeKey($data['name'], $familyId),
-            'name' => trim($data['name']),
-            'icon' => $data['icon'] ?? SpendCategory::CUSTOM_ICON,
-            'color' => $color,
-            'is_default' => false,
-            'position' => ($existing->max('position') ?? 0) + 1, // append after current categories
-        ]);
+            try {
+                return SpendCategory::create([
+                    'key' => SpendCategory::makeKey($name, $familyId),
+                    'name' => $name,
+                    'name_key' => SpendCategory::nameKey($name),
+                    'icon' => ($data['icon'] ?? null) ?: SpendCategory::CUSTOM_ICON,
+                    'color' => $color,
+                    'is_default' => false,
+                    'position' => ($existing->max('position') ?? 0) + 1,
+                ]);
+            } catch (UniqueConstraintViolationException $e) {
+                $this->categoryName($name, $familyId);
+                throw $e;
+            }
+        });
+
+        if ($request->wantsJson()) {
+            return response()->json($cat->toPayload());
+        }
 
         return back();
     }
 
-    // Change a custom category's icon (admin only). Only custom rows are editable: built-in categories
-    // keep their curated icons. The key is never touched, so existing spends stay resolvable.
-    public function updateCategory(Request $request, int $category): RedirectResponse
+    // Rename a custom category, or change its icon or colour. The key is never touched.
+    public function updateCategory(Request $request, int $category): JsonResponse|RedirectResponse
     {
         $family = Family::findOrFail(CurrentFamily::id());
         $this->authorize('manageMembers', $family);
 
-        $cat = SpendCategory::findOrFail($category); // family-scoped resolve
-        abort_if($cat->is_default, 403); // don't let a built-in's curated icon be changed
+        $cat = SpendCategory::findOrFail($category);
+        abort_if($cat->is_default, 403);
 
         $data = $request->validate([
-            // Same lucide-key rule as store; null (picker cleared) falls back to the generic tag icon.
-            'icon' => ['nullable', 'string', Rule::in(IconLibrary::names())],
+            'name' => ['sometimes', 'required', 'string', 'max:'.SpendCategory::NAME_MAX],
+            'icon' => ['sometimes', 'nullable', 'string', Rule::in(IconLibrary::names())],
+            'color' => ['sometimes', 'required', 'string', Rule::in(SpendCategory::COLORS)],
         ]);
-        $cat->update(['icon' => $data['icon'] ?? SpendCategory::CUSTOM_ICON]);
 
-        return back();
+        $saved = DB::transaction(function () use ($cat, $data) {
+            $this->lockFamily((int) $cat->family_id);
+            $locked = SpendCategory::whereKey($cat->id)->lockForUpdate()->firstOrFail();
+            $changes = [];
+            if (array_key_exists('name', $data)) {
+                $name = $this->categoryName($data['name'], (int) $locked->family_id, $locked->id);
+                $changes['name'] = $name;
+                $changes['name_key'] = SpendCategory::nameKey($name);
+            }
+            if (array_key_exists('icon', $data)) {
+                $changes['icon'] = $data['icon'] ?: SpendCategory::CUSTOM_ICON;
+            }
+            if (array_key_exists('color', $data)) {
+                $changes['color'] = $data['color'];
+            }
+            if ($changes !== []) {
+                try {
+                    $locked->update($changes);
+                } catch (UniqueConstraintViolationException $e) {
+                    $this->categoryName($changes['name'] ?? $locked->name, (int) $locked->family_id, $locked->id);
+                    throw $e;
+                }
+            }
+
+            return $locked->fresh();
+        });
+
+        return $request->wantsJson() ? response()->json($saved->toPayload()) : back();
     }
 
-    // Delete a category (admin only). Blocked while any spend still uses its key, so a delete can never
-    // orphan a spend; existing spends always keep a resolvable category.
+    // The previous delete action now archives the category. Built-in categories stay. Expenses keep the key.
     public function destroyCategory(Request $request, int $category): RedirectResponse
     {
         $family = Family::findOrFail(CurrentFamily::id());
         $this->authorize('manageMembers', $family);
 
-        $cat = SpendCategory::findOrFail($category); // family-scoped resolve
-
-        if (Spend::where('category', $cat->key)->exists()) {
-            throw ValidationException::withMessages(['category' => Translations::get('spending.category_in_use')]);
-        }
-        $cat->delete();
+        $cat = SpendCategory::findOrFail($category);
+        abort_if($cat->is_default, 403);
+        DB::transaction(function () use ($cat) {
+            $this->lockFamily((int) $cat->family_id);
+            SpendCategory::whereKey($cat->id)->lockForUpdate()->firstOrFail()->update(['archived_at' => now()]);
+        });
 
         return back();
+    }
+
+    public function restoreCategory(Request $request, int $category): RedirectResponse
+    {
+        $family = Family::findOrFail(CurrentFamily::id());
+        $this->authorize('manageMembers', $family);
+
+        $cat = SpendCategory::findOrFail($category);
+        abort_if($cat->is_default, 403);
+        DB::transaction(function () use ($cat) {
+            $this->lockFamily((int) $cat->family_id);
+            SpendCategory::whereKey($cat->id)->lockForUpdate()->firstOrFail()->update(['archived_at' => null]);
+        });
+
+        return back();
+    }
+
+    public function updateAppearance(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'display' => ['sometimes', Rule::in(SpendingUi::DISPLAY)],
+            'category_order' => ['sometimes', Rule::in(SpendingUi::ORDER)],
+        ]);
+        SpendingUi::merge($request->user(), $data);
+
+        return back();
+    }
+
+    // Hold the family row so category writes queue even when this family has no categories yet.
+    private function lockFamily(int $familyId): void
+    {
+        Family::query()->whereKey($familyId)->lockForUpdate()->first();
+    }
+
+    // Called after the family row is locked, so an archive that committed first is visible here.
+    private function assertCategoryStillAllowed(SpendEvent $event, string $category, ?string $current = null): void
+    {
+        if (! in_array($category, $event->categoryKeys($current), true)) {
+            throw ValidationException::withMessages([
+                'category' => Translations::get('spending.category_archived_name'),
+            ]);
+        }
+    }
+
+    private function categoryName(string $raw, int $familyId, ?int $exceptId = null): string
+    {
+        $name = SpendCategory::displayName($raw);
+        if ($name === '' || mb_strlen($name) > SpendCategory::NAME_MAX) {
+            throw ValidationException::withMessages(['name' => Translations::get('spending.category_name_invalid')]);
+        }
+        $clash = SpendCategory::where('family_id', $familyId)
+            ->where('name_key', SpendCategory::nameKey($name))
+            ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
+            ->first();
+        if ($clash) {
+            throw ValidationException::withMessages([
+                'name' => Translations::get($clash->archived_at ? 'spending.category_archived_name' : 'spending.category_exists'),
+            ]);
+        }
+
+        return $name;
     }
 
     /**
@@ -345,7 +457,7 @@ class SpendingController extends Controller
 
         // Optional drill-down: filter the whole view to one category. Must be a known category, otherwise
         // ignored (treated as "all"). byCategory itself is NEVER filtered — it stays the full switcher.
-        $categoryKeys = SpendCategory::keysFor();
+        $categoryKeys = SpendCategory::allKeys();
         $activeCategory = $request->query('category');
         if (! in_array($activeCategory, $categoryKeys, true)) {
             $activeCategory = null;
@@ -363,13 +475,9 @@ class SpendingController extends Controller
 
         [$period, $start, $end] = $this->analyticsPeriod($request, $eventCcy->keys()->all());
 
-        // One cached rate lookup per distinct base currency (not per spend): convert each list's frozen
-        // base cents into the display currency at the latest rate.
-        $rate = [];
-        foreach ($eventCcy->unique() as $ccy) {
-            $rate[$ccy] = Fx::rate($ccy, $display);
-        }
-        $conv = fn (int $baseCents, string $ccy) => (int) round($baseCents * ($rate[$ccy] ?? 1.0));
+        // Same integer conversion as MonthToDate: one Fx::convert per stored base amount, then sum.
+        // Fx caches the rate per currency, so this is not one network call per expense.
+        $conv = fn (int $baseCents, string $ccy) => Fx::convert($baseCents, $ccy, $display);
 
         // Query the smaller dataset: only spends in-range for these events, only the columns we need
         // (id + note added for the drill-down entries list).
@@ -382,7 +490,8 @@ class SpendingController extends Controller
             // plain date end would drop spends made on the last day (e.g. today for mtd, or the newest
             // spend for all_time, whose end is exactly that date). Kept as a range so the index still applies.
             ->whereBetween('spent_at', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
-            ->get(['id', 'spend_event_id', 'category', 'store', 'base_amount', 'note', 'spent_at']);
+            ->with(['payer:id,name', 'payerGuest:id,name'])
+            ->get(['id', 'spend_event_id', 'category', 'store', 'amount', 'currency', 'base_amount', 'note', 'spent_at', 'payer_id', 'payer_guest_id']);
 
         // Series granularity follows the span: daily up to a month, weekly (ISO, Monday-first) up to about a
         // quarter, monthly beyond that (365 daily points render as a flat line + one spike). Decided up front
@@ -398,6 +507,7 @@ class SpendingController extends Controller
         $total = 0;   // display cents — honours the active category/shop filters
         $count = 0;   // number of spends — honours the active category/shop filters
         $byCat = [];  // category => display cents — ALWAYS across every category (never filtered)
+        $byCount = []; // category => expense count, same unfiltered scope as byCat
         $byShop = []; // store (or NO_SHOP) => display cents — ALWAYS across every shop (never filtered)
         $bucket = []; // series key ('Y-m-d' day / Monday, or 'Y-m-01' month) => display cents — filtered
         $entries = []; // individual spends of the active category/shop (drill-down), unsorted here
@@ -406,6 +516,7 @@ class SpendingController extends Controller
             $shop = $s->store ?? self::NO_SHOP;
             // byCategory / byShop span everything so the user can switch between them while filtered.
             $byCat[$s->category] = ($byCat[$s->category] ?? 0) + $c;
+            $byCount[$s->category] = ($byCount[$s->category] ?? 0) + 1;
             $byShop[$shop] = ($byShop[$shop] ?? 0) + $c;
 
             // Everything else (total, count, series, entries) reflects the active filters only.
@@ -420,6 +531,9 @@ class SpendingController extends Controller
                 $entries[] = [
                     'id' => $s->id,
                     'amount' => $c, // already in display cents
+                    'originalAmount' => (int) $s->amount,
+                    'originalCurrency' => $s->currency,
+                    'payer' => $s->payer?->name ?? $s->payerGuest?->name,
                     'note' => $s->note, // client falls back to the category label when empty
                     'category' => $s->category,
                     'store' => $s->store,
@@ -430,15 +544,19 @@ class SpendingController extends Controller
             }
         }
 
-        // Biggest expense first.
-        usort($entries, fn ($a, $b) => $b['amount'] <=> $a['amount']);
+        // Biggest expense first. The page shows one slice; the total above already includes every row.
+        usort($entries, fn ($a, $b) => $b['amount'] <=> $a['amount'] ?: $b['id'] <=> $a['id']);
+        $entryPage = max(1, (int) $request->query('entries_page', 1));
+        $entriesNext = count($entries) > $entryPage * self::EXPENSE_PAGE ? $entryPage + 1 : null;
+        $entries = array_slice($entries, ($entryPage - 1) * self::EXPENSE_PAGE, self::EXPENSE_PAGE);
 
         // byCategory percentages are relative to the grand total across all categories, so the rows stay
         // consistent (and sum to ~100%) whether or not a category filter is applied.
         $grandTotal = array_sum($byCat);
-        $pct = fn (int $a) => $grandTotal ? round($a / $grandTotal * 100) : 0;
+        // A zero or negative total has no meaningful share. Avoid a divide and a negative bar.
+        $pct = fn (int $a) => $grandTotal > 0 ? (int) round($a / $grandTotal * 100) : 0;
         $byCategory = collect($byCat)
-            ->map(fn ($amount, $key) => ['key' => $key, 'amount' => $amount, 'pct' => $pct($amount)])
+            ->map(fn ($amount, $key) => ['key' => $key, 'amount' => $amount, 'count' => $byCount[$key] ?? 0, 'pct' => $pct($amount)])
             ->sortByDesc('amount')->values();
         // Same shape for shops (key = store name, or NO_SHOP for spends without one); same grand total.
         $byShopRows = collect($byShop)
@@ -474,6 +592,65 @@ class SpendingController extends Controller
             'activeCategory' => $activeCategory,
             'activeShop' => $activeShop,
             'entries' => $entries,
+            'entriesNext' => $entriesNext,
+        ]);
+    }
+
+    // One page of this month's expenses for a category group. The group's total is computed separately
+    // over the whole month, so asking for the next page does not change it.
+    public function monthExpenses(Request $request): JsonResponse
+    {
+        $userId = $request->user()->id;
+        $events = SpendEvent::query()
+            ->with(['shareSetting', 'shares'])
+            ->whereNull('archived_at')
+            ->get()
+            ->filter(fn (SpendEvent $e) => $e->visibility() === 'family' || $e->shares->contains('user_id', $userId));
+        $eventCcy = $events->pluck('currency', 'id');
+        $names = $events->pluck('name', 'id');
+        $currency = MonthToDate::displayCurrencyFor($eventCcy);
+        $category = $request->query('category');
+        $category = is_string($category) && $category !== '' ? $category : null;
+
+        $query = Spend::query()
+            ->whereIn('spend_event_id', $eventCcy->keys())
+            ->countsInMonthly()
+            ->whereBetween('spent_at', MonthToDate::bounds())
+            ->when($category, fn ($q) => $q->where('category', $category))
+            ->with(['payer:id,name', 'payerGuest:id,name'])
+            ->orderByDesc('spent_at')
+            ->orderByDesc('id');
+        $cursor = $request->query('cursor');
+        if (is_string($cursor) && preg_match('/^(\d{4}-\d{2}-\d{2})\|(\d+)$/', $cursor, $m)) {
+            $query->where(function ($q) use ($m) {
+                $q->where('spent_at', '<', $m[1])
+                    ->orWhere(fn ($q) => $q->where('spent_at', $m[1])->where('id', '<', (int) $m[2]));
+            });
+        }
+        $rows = $eventCcy->isEmpty() ? collect() : $query->limit(self::EXPENSE_PAGE + 1)->get();
+        $next = null;
+        if ($rows->count() > self::EXPENSE_PAGE) {
+            $rows = $rows->take(self::EXPENSE_PAGE);
+            $last = $rows->last();
+            $next = $last->spent_at->toDateString().'|'.$last->id;
+        }
+
+        return response()->json([
+            'expenses' => $rows->map(fn (Spend $s) => [
+                'id' => $s->id,
+                'amount' => $s->amount,
+                'currency' => $s->currency,
+                'converted' => Fx::convert((int) $s->base_amount, (string) $eventCcy[$s->spend_event_id], $currency),
+                'category' => $s->category,
+                'note' => $s->note,
+                'store' => $s->store,
+                'payer' => $s->payer?->name ?? $s->payerGuest?->name,
+                'date' => $s->spent_at->toDateString(),
+                'list' => $names[$s->spend_event_id] ?? '',
+                'list_id' => $s->spend_event_id,
+                'inMonthly' => true,
+            ])->values(),
+            'next' => $next,
         ]);
     }
 
@@ -773,10 +950,16 @@ class SpendingController extends Controller
 
         $this->warnIfDuplicate($request, $data);
 
-        $spend = $event->spends()->create([
-            ...$this->spendAttributes($data, $event),
-            'created_by' => $request->user()->id,
-        ]);
+        $attributes = $this->spendAttributes($data, $event);
+        $spend = DB::transaction(function () use ($request, $event, $data, $attributes) {
+            $this->lockFamily((int) $event->family_id);
+            $this->assertCategoryStillAllowed($event, $data['category']);
+
+            return $event->spends()->create([
+                ...$attributes,
+                'created_by' => $request->user()->id,
+            ]);
+        });
 
         $this->attachReceipts($request, $spend);
         $this->syncShares($spend, $data);
@@ -794,11 +977,15 @@ class SpendingController extends Controller
         $spend = Spend::findOrFail($spend); // family-scoped resolve (see event() note)
         $event = $this->event($spend->spend_event_id);
         abort_unless($this->access->canEdit($request->user(), $event), 403);
-        $data = $this->validateSpend($request, $event);
+        $data = $this->validateSpend($request, $event, $spend->category);
         $this->warnIfDuplicate($request, $data, $spend->id); // editing into a copy of another spend warns too
 
-        // Re-freeze the conversion, since amount/currency/date may have changed.
-        $spend->update($this->spendAttributes($data, $event));
+        $attributes = $this->spendAttributes($data, $event);
+        DB::transaction(function () use ($spend, $event, $data, $attributes) {
+            $this->lockFamily((int) $event->family_id);
+            $this->assertCategoryStillAllowed($event, $data['category'], $spend->category);
+            $spend->update($attributes);
+        });
 
         $this->removeReceipts($request, $spend);
         $this->attachReceipts($request, $spend);
@@ -989,14 +1176,14 @@ class SpendingController extends Controller
         }
     }
 
-    private function validateSpend(Request $request, SpendEvent $event): array
+    private function validateSpend(Request $request, SpendEvent $event, ?string $currentCategory = null): array
     {
         $participantKeys = array_keys($event->participantNames());
 
         // Core spend fields (amount, currency, category, payer, source, note, shop, date) are shared with
         // the MCP tools via SpendEvent::spendRules(); the form adds receipts + the split on top.
         return $request->validate([
-            ...$event->spendRules(),
+            ...$event->spendRules($currentCategory),
             'receipts' => ['nullable', 'array', 'max:10'], // up to 10 photos per spend
             'receipts.*' => ['image', 'max:12288'], // up to 12 MB each (PHP allows 16M, see Dockerfile)
             'receipts_thumb' => ['nullable', 'array', 'max:10'],   // small client-generated variants, aligned by index
@@ -1118,6 +1305,7 @@ class SpendingController extends Controller
             'familyId' => (int) CurrentFamily::id(),
             'scanEnabled' => ReceiptScanner::configured(),
             'aiCategorize' => TypeSafe::configured(), // type-ahead category suggestion in the spend sheet
+            'canManageCategories' => request()->user()->can('manageMembers', $family),
             'sources' => $sources,
             'moveTargets' => $moveTargets,
             'event' => [

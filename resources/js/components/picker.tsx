@@ -1,13 +1,13 @@
 import { useT } from '@/lib/i18n';
 import { Check, ChevronDown, Plus, Search, Store, X } from 'lucide-react';
-import { type ComponentType, useEffect, useId, useRef, useState } from 'react';
+import { type ComponentType, useCallback, useEffect, useId, useRef, useState } from 'react';
 
 // `icon` is any component taking className (a lucide icon, or a wrapper like <CategoryIcon> that adds its
 // own colour), so callers can pass per-option renderers, not just static lucide components.
 export type PickerIcon = ComponentType<{ className?: string }>;
 // `hint`: a second, smaller line in the list only (the control keeps showing the short label) that search
 // also matches, e.g. a currency's name under its code: "EUR" / "Euro", found by typing "euro".
-export type PickerOption = { value: string; label: string; icon?: PickerIcon; hint?: string };
+export type PickerOption = { value: string; label: string; icon?: PickerIcon; hint?: string; group?: string };
 
 // THE app dropdown: every select in the app uses this (one look, search on top), except tiny fixed sets
 // (2-3 options), which use a segmented control. It expands INLINE (no portal), so it works inside the
@@ -28,25 +28,49 @@ export function Picker({
     ariaLabel,
     disabled = false,
     floating = false,
+    open: controlledOpen,
+    onOpenChange,
+    controlTestId,
+    listTestId,
+    searchTestId,
+    createTestId,
+    optionTestId,
 }: {
     options: PickerOption[];
     selected: string[];
     onChange: (next: string[]) => void;
     multi?: boolean;
     searchable?: boolean;
-    onCreate?: (name: string) => void; // when set, offer "Add '<query>'" for an unknown search term
+    // Return a string to select that value (an async create). Return null to keep the list unchanged.
+    // Return nothing and the typed name is selected, which is what a shop name does.
+    onCreate?: (name: string) => void | string | null | Promise<void | string | null>;
     placeholder?: string;
     fallbackIcon?: PickerIcon;
     id?: string; // set on the control, so a <Label htmlFor={id}> names it
     ariaLabel?: string; // accessible name when there is no visible <Label htmlFor>
     disabled?: boolean;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    controlTestId?: string;
+    listTestId?: string;
+    searchTestId?: string;
+    createTestId?: string;
+    optionTestId?: (value: string) => string;
     // Open the list OVER the content below instead of pushing it down (a toolbar control, like the calendar's
     // View picker). Off by default: inline is what works inside the vaul drawers most pickers live in.
     floating?: boolean;
 }) {
     const t = useT();
-    const [open, setOpen] = useState(false);
+    const controlled = controlledOpen !== undefined;
+    const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+    const open = controlled ? controlledOpen : uncontrolledOpen;
+    const setOpen = useCallback((value: boolean | ((current: boolean) => boolean)) => {
+        const next = typeof value === 'function' ? value(open) : value;
+        if (!controlled) setUncontrolledOpen(next);
+        onOpenChange?.(next);
+    }, [controlled, onOpenChange, open]);
     const [query, setQuery] = useState('');
+    const [creating, setCreating] = useState(false);
     const listId = useId();
     const rootRef = useRef<HTMLDivElement>(null);
     const controlRef = useRef<HTMLButtonElement>(null);
@@ -61,7 +85,7 @@ export function Picker({
         };
         document.addEventListener('pointerdown', onDown);
         return () => document.removeEventListener('pointerdown', onDown);
-    }, [floating, open]);
+    }, [floating, open, setOpen]);
     const close = () => {
         setOpen(false);
         setQuery('');
@@ -83,7 +107,7 @@ export function Picker({
         };
         window.addEventListener('keydown', onEscape, true);
         return () => window.removeEventListener('keydown', onEscape, true);
-    }, [open]);
+    }, [open, setOpen]);
 
     const byValue = new Map(options.map((o) => [o.value, o]));
     const labelFor = (v: string) => byValue.get(v)?.label ?? v;
@@ -101,13 +125,20 @@ export function Picker({
             close();
         }
     };
-    const create = () => {
+    const create = async () => {
         const name = query.trim();
-        if (!name) return;
-        onCreate?.(name);
-        onChange(multi ? [...selected, name] : [name]);
-        setQuery('');
-        if (!multi) close();
+        if (!name || creating) return;
+        setCreating(true);
+        try {
+            const created = await onCreate?.(name);
+            if (created === null) return;
+            const value = typeof created === 'string' && created !== '' ? created : name;
+            onChange(multi ? [...selected, value] : [value]);
+            setQuery('');
+            if (!multi) close();
+        } finally {
+            setCreating(false);
+        }
     };
 
     return (
@@ -122,6 +153,7 @@ export function Picker({
                 aria-expanded={open}
                 aria-controls={open ? listId : undefined}
                 aria-label={ariaLabel}
+                data-testid={controlTestId}
                 onClick={() => setOpen((v) => !v)}
                 className={`bg-background flex w-full items-center gap-2 px-3 py-2.5 text-left disabled:cursor-not-allowed ${floating ? 'rounded-xl' : ''}`}
             >
@@ -185,22 +217,27 @@ export function Picker({
                                 placeholder={t('common.search') + '…'}
                                 aria-label={t('common.search')}
                                 aria-controls={listId}
+                                data-testid={searchTestId}
                                 className="text-primary w-full min-w-0 bg-transparent text-base outline-none md:text-sm"
                             />
                         </div>
                     )}
-                    <div id={listId} role="listbox" aria-multiselectable={multi || undefined} className="max-h-56 overflow-y-auto py-1">
-                        {shown.map((o) => {
+                    <div id={listId} role="listbox" aria-multiselectable={multi || undefined} data-testid={listTestId} className="max-h-56 overflow-y-auto py-1">
+                        {shown.map((o, index) => {
                             const Icon = o.icon ?? fallbackIcon;
                             const on = selected.includes(o.value);
+                            const heading = o.group && o.group !== shown[index - 1]?.group ? o.group : null;
                             return (
+                                <div key={o.value}>
+                                    {heading && <p className="text-muted-foreground px-3 pt-2 pb-1 text-xs font-semibold tracking-wide uppercase">{heading}</p>}
                                 <button
-                                    key={o.value}
                                     type="button"
                                     role="option"
                                     aria-selected={on}
+                                    aria-pressed={on}
+                                    data-testid={optionTestId?.(o.value)}
                                     onClick={() => toggle(o.value)}
-                                    className="hover:bg-surface-card flex w-full items-center gap-2.5 px-3 py-2 text-left"
+                                    className="hover:bg-surface-card focus-visible:ring-ring flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-left focus-visible:ring-2 focus-visible:outline-hidden"
                                 >
                                     <Icon className="text-primary size-4 shrink-0" />
                                     <span className="min-w-0 flex-1">
@@ -209,13 +246,16 @@ export function Picker({
                                     </span>
                                     {on && <Check className="text-primary size-4 shrink-0" />}
                                 </button>
+                                </div>
                             );
                         })}
                         {canCreate && (
                             <button
                                 type="button"
-                                onClick={create}
-                                className="hover:bg-surface-card flex w-full items-center gap-2.5 px-3 py-2 text-left"
+                                onClick={() => void create()}
+                                disabled={creating}
+                                data-testid={createTestId}
+                                className="hover:bg-surface-card focus-visible:ring-ring flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-left focus-visible:ring-2 focus-visible:outline-hidden"
                             >
                                 <Plus className="text-primary size-4 shrink-0" />
                                 <span className="text-primary text-sm">{t('common.add_named', { name: query.trim() })}</span>

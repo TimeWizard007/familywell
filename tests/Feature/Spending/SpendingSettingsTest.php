@@ -179,23 +179,29 @@ it('rejects a spend with an unknown category', function () {
     ])->assertSessionHasErrors('category');
 });
 
-it('blocks deleting a category that is in use but allows an unused one', function () {
+it('does not archive a built-in category, and archives a custom one without removing it', function () {
     [, $admin] = settingsFamily();
     actingAs($admin)->post('/m/spending/events', ['name' => 'Trip', 'currency' => 'EUR']);
     $event = SpendEvent::first();
 
-    // Put a spend on 'food', then try to delete it — blocked.
     actingAs($admin)->post("/m/spending/events/{$event->id}/spends", [
         'amount' => '5.00', 'currency' => 'EUR', 'category' => 'food', 'payer_key' => 'u'.$admin->id,
         'spent_at' => now()->toDateString(),
     ])->assertRedirect();
 
     $food = SpendCategory::where('key', 'food')->first();
-    actingAs($admin)->delete("/m/spending/categories/{$food->id}")->assertSessionHasErrors('category');
-    expect(SpendCategory::where('key', 'food')->exists())->toBeTrue();
+    actingAs($admin)->delete("/m/spending/categories/{$food->id}")->assertForbidden();
+    expect($food->fresh()->archived_at)->toBeNull()
+        ->and($event->spends()->where('category', 'food')->exists())->toBeTrue();
 
-    // An unused category deletes cleanly.
-    $unused = SpendCategory::where('key', 'shopping')->first();
-    actingAs($admin)->delete("/m/spending/categories/{$unused->id}")->assertRedirect()->assertSessionHasNoErrors();
-    expect(SpendCategory::where('key', 'shopping')->exists())->toBeFalse();
+    actingAs($admin)->post('/m/spending/categories', ['name' => 'Gifts']);
+    $gifts = SpendCategory::where('key', 'gifts')->first();
+    actingAs($admin)->post("/m/spending/events/{$event->id}/spends", [
+        'amount' => '8.00', 'currency' => 'EUR', 'category' => 'gifts', 'payer_key' => 'u'.$admin->id,
+        'spent_at' => now()->toDateString(),
+    ])->assertRedirect();
+    actingAs($admin)->delete("/m/spending/categories/{$gifts->id}")->assertRedirect();
+    expect($gifts->fresh()->archived_at)->not->toBeNull()
+        ->and($gifts->fresh()->key)->toBe('gifts')
+        ->and($event->spends()->where('category', 'gifts')->exists())->toBeTrue();
 });

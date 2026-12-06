@@ -13,7 +13,7 @@ The running install is not where code is edited. A change belongs in git on `ori
 Two stages:
 
 1. `node:22-alpine` runs `npm ci` and `npm run build`.
-2. `dunglas/frankenphp:1-php8.3` installs `pdo_pgsql`, `pdo_sqlite`, `intl`, `bcmath`, `opcache`, `zip`, and `pcntl`, installs Composer dependencies without dev packages, and copies `public/build`.
+2. `dunglas/frankenphp:1-php8.3` installs `pdo_pgsql`, `pdo_sqlite`, `intl`, `bcmath`, `opcache`, `zip`, `pcntl`, and `redis`, installs Composer dependencies without dev packages, and copies `public/build`. `REDIS_CLIENT` is `phpredis`. Predis is not installed. Cache and session stay on the database. The published invite.6 image does not contain the `redis` extension.
 
 The Dockerfile stops the build when the base image has PHP older than 8.3.36. Upstream Compose sets `pull: true` on build so Docker does not keep a stale FrankenPHP layer. A local `docker build` needs `--pull` for the same reason.
 
@@ -50,8 +50,8 @@ Keep these apart:
 | Kind | Current value |
 |---|---|
 | Upstream git tag | `v1.3.0` (`8d9bb3a`). The matching producer image does not contain invite-only registration. |
-| In-app "What's new" | `resources/changelog.json` version `1.18`, dated 2026-12-05 (shopping quantities and departments). Prior entry: `1.17`. |
-| Fork image tag | Proposed `v1.3.0-invite.6` for this shopping change. Not tagged by the validation that wrote this paragraph. Last published tag in this series is `v1.3.0-invite.5`. |
+| In-app "What's new" | `resources/changelog.json` version `1.19`, dated 2026-12-06 (list or tiles, quantity buttons, and your own expense categories). Prior entry: `1.18`. |
+| Fork image tag | Published `v1.3.0-invite.6`. The shopping and spending changes on `feature/shopping-catalog-p7` are the candidate for `v1.3.0-invite.7`. That tag does not exist yet. |
 
 Which image a given install runs is outside this repository.
 
@@ -65,6 +65,16 @@ The app requires the `intl` extension for that normalization. The Dockerfile ins
 
 Rolling the migrations back, newest first, drops `name_key` and then drops the structured columns and `shopping_units`. The quantity text remains. Amounts and custom units are not reconstructed from that text. Dropping `name_key` does not merge names that the repair already separated. Do not roll this back on a database that should keep structured amounts. Taking a producer tree that omits the migration files does not remove columns that were already added; it only stops the migrations from existing in that checkout. The sqlite test that drops the new columns and re-runs the first migration checks that old text survives that file. It is not a substitute for migrating a real invite.5 PostgreSQL database.
 
+## Grocery catalog expansion
+
+`modules/shopping/database/migrations/2026_12_05_180000_expand_grocery_departments.php` inserts grocery departments a family does not already have. It does not rewrite names, icons, positions, archive flags, item slugs, or shop aisle rows. A slug that already means a different department is left alone, and the new department uses the next free slug. Its `down()` method is empty on purpose: deleting the inserted rows would not be lossless once a family has used them. This file is not in the published invite.6 image. `database/migrations/2026_12_06_090000_add_shopping_ui_to_users.php` adds a nullable JSON column for one person's shopping layout. Rolling it back drops that column. The saved choices are not reconstructed. It does not change another person's row, the family sort, or a list's sort.
+
+## Spending category names
+
+`database/migrations/2026_12_06_140000_add_spending_ui_to_users.php` adds a nullable JSON column for one person's spending list mode and category order. Null means chronological and A to Z. Rolling it back drops the column. The saved choice is not reconstructed. It does not change another person's row.
+
+The monthly spending total is computed in the application. It does not add a table or rewrite stored amounts. `modules/spending/database/migrations/2026_12_06_120000_add_spending_category_lifecycle.php` adds `name_key` and `archived_at` on `spending_categories`. It does not merge rows, delete rows, or rewrite the category key stored on an expense. When two names in one family normalize to the same key, the earliest row keeps its stored name and each later row gets a suffix that fits in 40 characters. Icons and colours stay. The same name in another family is left alone. If a unique suffix cannot be found, the migration stops. Rolling it back drops the two columns. A suffixed name is not restored to the earlier text, and an archive flag is not reconstructed. Expense rows stay.
+
 ## Shopping department migration
 
 `modules/shopping/database/migrations/2026_12_05_140000_add_department_catalog.php` adds `shopping_departments`, `shopping_shop_departments`, and a nullable `shopping_aisles.catalog_slug`. It links existing aisle rows to the catalog. It does not rewrite `shopping_items.department` and it does not delete aisle rows. An exact template row, or the same slug with the same name and icon, shares one family department. A slug whose name or icon differs stays on its own aisle and gets a separate department. The slug `other` stays the single fallback.
@@ -75,12 +85,18 @@ Rolling it back drops the two tables and `catalog_slug`. Item department strings
 
 This rollback is not lossless. It removes the catalog links, the custom-unit rows, `name_key`, and the three structured quantity columns. Quantity text, aisle rows, and item department strings remain. They are not parsed back into amounts, units, or catalog links. Shop-specific labels that lived only on `shopping_aisles.name` remain. A family rename that had been copied onto an inherited aisle remains as that aisle's stored name.
 
-Run these only when the migration files are in the tree, newest first:
+`migrate:rollback` only looks at the latest batch unless `--step` reaches the migration. `--path` does not select that batch. It only decides which of those rows have a file to run. A path that does not contain the latest batch prints `Migration not found` and leaves the schema as it was. The command can still exit 0. Check the columns after each command. Do not edit the `migrations` table.
+
+Run these only when the migration files are in the tree, newest first. `--step` has to be at least the number of migration rows from the newest through the file you are rolling back. One thousand covers this tree. Each command rolls back only the file in that `--path`.
 
 ```bash
-php artisan migrate:rollback --path=modules/shopping/database/migrations/2026_12_05_140000_add_department_catalog.php --force
-php artisan migrate:rollback --path=modules/shopping/database/migrations/2026_12_05_130000_unique_shopping_unit_names.php --force
-php artisan migrate:rollback --path=modules/shopping/database/migrations/2026_12_05_120000_add_structured_quantity.php --force
+php artisan migrate:rollback --step=1000 --path=database/migrations/2026_12_06_140000_add_spending_ui_to_users.php --force
+php artisan migrate:rollback --step=1000 --path=modules/spending/database/migrations/2026_12_06_120000_add_spending_category_lifecycle.php --force
+php artisan migrate:rollback --step=1000 --path=database/migrations/2026_12_06_090000_add_shopping_ui_to_users.php --force
+php artisan migrate:rollback --step=1000 --path=modules/shopping/database/migrations/2026_12_05_180000_expand_grocery_departments.php --force
+php artisan migrate:rollback --step=1000 --path=modules/shopping/database/migrations/2026_12_05_140000_add_department_catalog.php --force
+php artisan migrate:rollback --step=1000 --path=modules/shopping/database/migrations/2026_12_05_130000_unique_shopping_unit_names.php --force
+php artisan migrate:rollback --step=1000 --path=modules/shopping/database/migrations/2026_12_05_120000_add_structured_quantity.php --force
 ```
 
 A checkout that does not contain the files does not perform this rollback. After a real rollback, new structured amounts and the department catalog are gone. Re-running the migrations rebuilds catalog links from aisle rows, not from item strings, and leaves existing quantity text as free text.
@@ -103,7 +119,7 @@ docker image inspect familywell:local --format '{{.Id}} {{.RepoTags}}'
 docker run --rm --entrypoint php familywell:local -v
 ```
 
-Expect PHP `8.3.36` or newer. Do not start this image with a production env file.
+Expect PHP `8.3.36` or newer, and the `redis` extension. The published invite.6 image does not have that extension. Do not start this image with a production env file.
 
 ## Publishing
 

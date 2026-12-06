@@ -1,11 +1,12 @@
 import { useAddActions } from '@/lib/add-action';
 import { openNewOnArrival } from '@/lib/create-intent';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Archive,
     Banknote,
     Camera,
     ChartLine,
+    ChevronDown,
     ChevronRight,
     ListPlus,
     Loader2,
@@ -17,7 +18,7 @@ import {
     User,
     Wallet,
 } from 'lucide-react';
-import { FormEventHandler, useRef, useState } from 'react';
+import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
 import { useCategorySuggest } from '@/hooks/use-category-suggest';
 import { useOptimistic } from '@/hooks/use-optimistic';
@@ -38,7 +39,10 @@ import { Label } from '@/components/ui/label';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
-import { catColor, catIconName, catLabel, categoryMap, defaultCategoryKey, type CategoryDef } from '@/lib/categories';
+import { CategoryCreateDialog } from '@/components/spending/category-create-dialog';
+import { catColor, catIconName, catLabel, categoryChoices, categoryMap, defaultCategoryKey, type CategoryDef } from '@/lib/categories';
+import { xsrf } from '@/lib/save';
+import { defaultSpendingUi, orderCategoryGroups, type SpendingUi } from '@/lib/spending-view';
 import { groupByDateBucket, localToday } from '@/lib/date-groups';
 import { useLocale, useT } from '@/lib/i18n';
 import { currencyOptions, money } from '@/lib/money';
@@ -70,6 +74,7 @@ type Expense = {
     date: string;
     list: string;
     list_id: number;
+    store: string | null;
     inMonthly: boolean; // false => kept out of the monthly figures (row shows a "not in monthly" marker)
 };
 
@@ -89,14 +94,59 @@ function Avatars({ members }: { members: Member[] }) {
     );
 }
 
+function ExpenseRow({
+    e,
+    catMap,
+    currency,
+    t,
+    shortDate,
+}: {
+    e: Expense;
+    catMap: ReturnType<typeof categoryMap>;
+    currency: string;
+    t: ReturnType<typeof useT>;
+    shortDate: (d: string) => string;
+}) {
+    return (
+        <li>
+            <Link
+                href={route('spending.show', e.list_id)}
+                className="hover:bg-surface active:bg-surface -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors"
+            >
+                <div className="flex min-w-0 items-center gap-2.5">
+                    <CategoryIcon icon={catIconName(catMap, e.category)} className="size-4 shrink-0" style={{ color: catColor(catMap, e.category) }} />
+                    <div className="min-w-0">
+                        <div className="text-primary truncate text-sm">{e.note || catLabel(t, catMap, e.category)}</div>
+                        <div className="text-muted-foreground truncate text-xs">
+                            {catLabel(t, catMap, e.category)} · {e.list} · {shortDate(e.date)}
+                            {e.store ? ` · ${e.store}` : ''}
+                            {e.payer && <> · {e.payer.split(' ')[0]}</>}
+                        </div>
+                    </div>
+                </div>
+                <div className="shrink-0 text-right">
+                    <div className="text-primary font-mono text-sm font-semibold tabular-nums">{money(e.amount, e.currency)}</div>
+                    {e.currency !== currency && <div className="text-muted-foreground font-mono text-xs tabular-nums">{money(e.converted, currency)}</div>}
+                    {!e.inMonthly && (
+                        <div className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">{t('spending.not_in_monthly')}</div>
+                    )}
+                </div>
+            </Link>
+        </li>
+    );
+}
+
 export default function Events({
     events,
     currencies,
     defaultCurrency,
     thisMonth,
+    monthGroups = [],
     expenses,
     feedCap,
     categories,
+    spendingUi = defaultSpendingUi,
+    canManageCategories = false,
     members,
     shops,
     shopTotals,
@@ -110,9 +160,12 @@ export default function Events({
     defaultCurrency: string; // family default, else the server's fallback (EUR)
     // Month-to-date total across every visible list, already rolled up server-side into one currency.
     thisMonth: { total: number; currency: string };
+    monthGroups?: { key: string; amount: number; count: number }[];
     expenses: Expense[];
     feedCap: number;
     categories: CategoryDef[];
+    spendingUi?: SpendingUi;
+    canManageCategories?: boolean;
     members: Member[]; // whole family: payer options when no list is picked (the "Others" list takes everyone)
     shops: string[]; // shop picker suggestions (names used on spends + Shopping-module shops)
     shopTotals: ShopTotals; // month-to-date per shop for the hint under the shop picker
@@ -143,6 +196,36 @@ export default function Events({
         return label.charAt(0).toUpperCase() + label.slice(1);
     };
     const catMap = categoryMap(categories);
+    const [ui, setUi] = useState(spendingUi);
+    useEffect(() => setUi(spendingUi), [spendingUi]);
+    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+    const [groupPages, setGroupPages] = useState<Record<string, { items: Expense[]; next: string | null }>>({});
+    const categoryGroups = orderCategoryGroups(
+        monthGroups.map((group) => ({ ...group, total: group.amount, label: catLabel(t, catMap, group.key) })),
+        ui.categoryOrder,
+        locale,
+    );
+    const loadGroup = async (key: string, cursor: string | null) => {
+        const params = new URLSearchParams({ category: key });
+        if (cursor) params.set('cursor', cursor);
+        const res = await fetch(`${route('spending.month.expenses')}?${params}`, {
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': xsrf() },
+        });
+        if (!res.ok) return;
+        const body = (await res.json()) as { expenses: Expense[]; next: string | null };
+        setGroupPages((current) => {
+            const previous = current[key]?.items ?? [];
+            const ids = new Set(previous.map((item) => item.id));
+            return {
+                ...current,
+                [key]: { items: [...previous, ...body.expenses.filter((item) => !ids.has(item.id))], next: body.next },
+            };
+        });
+    };
+    const saveUi = (patch: { display?: SpendingUi['display']; category_order?: SpendingUi['categoryOrder'] }, next: SpendingUi) => {
+        setUi(next);
+        router.patch(route('spending.appearance.update'), patch, { preserveScroll: true, preserveState: true, only: ['spendingUi'] });
+    };
     const breadcrumbs: BreadcrumbItem[] = [{ title: t('nav.spending'), href: '/m/spending' }];
 
     // Expenses / Lists is a client-side tab (same pattern as Shopping's Lists / Shops): no navigation,
@@ -174,11 +257,9 @@ export default function Events({
     // Category picker rows: the coloured category icon wrapped as a Picker-compatible component.
     // ponytail: rebuilt per render (useT() returns a fresh closure, so memoising is moot) — the wrappers
     // change identity and React remounts the ~8 tiny SVGs while the drawer is open; not measurable.
-    const categoryOptions = categories.map((c) => ({
-        value: c.key,
-        label: catLabel(t, catMap, c.key),
-        icon: ({ className }: { className?: string }) => <CategoryIcon icon={c.icon} className={className} style={{ color: c.color }} />,
-    }));
+    const [newCategory, setNewCategory] = useState(false);
+    const [categoryOpen, setCategoryOpen] = useState(false);
+    const newCategoryButton = useRef<HTMLButtonElement>(null);
     // ponytail: quick-add covers amount/currency/category/list/payer/date/note. Split, receipts, payment
     // source and guests stay on the list page (tap the row to edit) — add here only if people ask.
     const spend = useForm({
@@ -197,6 +278,11 @@ export default function Events({
         // No list picked = the "Others" list, which counts in monthly spending.
         count_in_monthly: true,
     });
+    const categoryOptions = categoryChoices(categories, t, locale, spend.data.category).map((c) => ({
+        value: c.key,
+        label: catLabel(t, catMap, c.key) + (c.archived ? ` (${t('spending.archived')})` : ''),
+        icon: ({ className }: { className?: string }) => <CategoryIcon icon={c.icon} className={className} style={{ color: c.color }} />,
+    }));
     const chosen = editable.find((ev) => String(ev.id) === spend.data.event_id);
 
     // Scan a receipt from inside the sheet: the endpoint reads the photo into amount/currency/date/
@@ -472,6 +558,8 @@ export default function Events({
                             <Picker
                                 searchable
                                 fallbackIcon={Tag}
+                                open={categoryOpen}
+                                onOpenChange={setCategoryOpen}
                                 options={categoryOptions}
                                 selected={[spend.data.category]}
                                 onChange={(next) => {
@@ -480,6 +568,21 @@ export default function Events({
                                 }}
                             />
                             <InputError message={spend.errors.category} />
+                            {canManageCategories && (
+                                <Button ref={newCategoryButton} type="button" variant="outline" className="min-h-11 w-full" onClick={() => setNewCategory(true)}>
+                                    {t('spending.new_category')}
+                                </Button>
+                            )}
+                            <CategoryCreateDialog
+                                open={newCategory}
+                                onOpenChange={setNewCategory}
+                                returnFocus={newCategoryButton}
+                                reloadOnly={['categories']}
+                                onCreated={(key) => {
+                                    spend.setData('category', key);
+                                    setCategoryOpen(false);
+                                }}
+                            />
                         </div>
                         {/* Shop: searchable single-select over names already used (Spending + Shopping modules), with
                             "Add …" for a new one. '__none' stands in for '' because the Picker treats an empty
@@ -557,68 +660,116 @@ export default function Events({
 
                 {/* EXPENSES — flat feed of every spend across the visible lists, newest first. Rows follow the
                     analytics drill-down style; tapping one opens its list (where it can be edited). */}
-                {view === 'expenses' &&
-                    (expenses.length === 0 ? (
-                        <div className="text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed p-10 text-center">
-                            <Wallet className="size-6" />
-                            <p className="text-sm">{t('spending.no_expenses_empty')}</p>
-                        </div>
-                    ) : (
-                        <div className="flex flex-col gap-4">
-                            {expenseGroups.map((group) => (
-                                <section key={group.key} className="flex flex-col gap-2">
-                                    <h3 className="text-text-secondary px-1 text-sm font-medium">{bucketLabel(group.key)}</h3>
-                                    <div className="bg-surface-card flex flex-col rounded-xl border px-4 py-1">
-                                        <ul className="flex flex-col divide-y">
-                                            {group.items.map((e) => (
-                                                <li key={e.id}>
-                                                    <Link
-                                                        href={route('spending.show', e.list_id)}
-                                                        className="hover:bg-surface active:bg-surface -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors"
-                                                    >
-                                                        <div className="flex min-w-0 items-center gap-2.5">
-                                                            <CategoryIcon
-                                                                icon={catIconName(catMap, e.category)}
-                                                                className="size-4 shrink-0"
-                                                                style={{ color: catColor(catMap, e.category) }}
-                                                            />
-                                                            <div className="min-w-0">
-                                                                <div className="text-primary truncate text-sm">
-                                                                    {e.note || catLabel(t, catMap, e.category)}
-                                                                </div>
-                                                                <div className="text-muted-foreground truncate text-xs">
-                                                                    {catLabel(t, catMap, e.category)} · {e.list} · {shortDate(e.date)}
-                                                                    {e.payer && <> · {e.payer.split(' ')[0]}</>}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                        <div className="shrink-0 text-right">
-                                                            <div className="text-primary font-mono text-sm font-semibold tabular-nums">
-                                                                {money(e.amount, e.currency)}
-                                                            </div>
-                                                            {e.currency !== thisMonth.currency && (
-                                                                <div className="text-muted-foreground font-mono text-xs tabular-nums">
-                                                                    {money(e.converted, thisMonth.currency)}
-                                                                </div>
-                                                            )}
-                                                            {!e.inMonthly && (
-                                                                <div className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
-                                                                    {t('spending.not_in_monthly')}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </Link>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                </section>
-                            ))}
-                            {expenses.length >= feedCap && (
-                                <p className="text-muted-foreground py-1 text-center text-xs">{t('spending.feed_capped', { count: feedCap })}</p>
+                {view === 'expenses' && (
+                    <div className="flex flex-col gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="bg-surface-card flex rounded-lg border p-1" role="group" aria-label={t('spending.view_label')}>
+                                {(['chronological', 'category'] as const).map((mode) => (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        aria-pressed={ui.display === mode}
+                                        className={`min-h-11 rounded-md px-3 text-sm ${ui.display === mode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
+                                        onClick={() => saveUi({ display: mode }, { ...ui, display: mode })}
+                                    >
+                                        {t(mode === 'chronological' ? 'spending.view_chronological' : 'spending.view_by_category')}
+                                    </button>
+                                ))}
+                            </div>
+                            {ui.display === 'category' && (
+                                <div className="bg-surface-card flex rounded-lg border p-1" role="group" aria-label={t('spending.order_label')}>
+                                    {(['name', 'amount'] as const).map((order) => (
+                                        <button
+                                            key={order}
+                                            type="button"
+                                            aria-pressed={ui.categoryOrder === order}
+                                            className={`min-h-11 rounded-md px-3 text-sm ${ui.categoryOrder === order ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
+                                            onClick={() => saveUi({ category_order: order }, { ...ui, categoryOrder: order })}
+                                        >
+                                            {t(order === 'name' ? 'spending.order_name' : 'spending.order_amount')}
+                                        </button>
+                                    ))}
+                                </div>
                             )}
                         </div>
-                    ))}
+                        {ui.display === 'chronological' && expenses.length === 0 ? (
+                            <div className="text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed p-10 text-center">
+                                <Wallet className="size-6" />
+                                <p className="text-sm">{t('spending.no_expenses_empty')}</p>
+                            </div>
+                        ) : ui.display === 'category' && categoryGroups.length === 0 ? (
+                            <div className="text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed p-10 text-center">
+                                <Wallet className="size-6" />
+                                <p className="text-sm">{t('spending.category_empty')}</p>
+                            </div>
+                        ) : ui.display === 'chronological' ? (
+                            <div className="flex flex-col gap-4">
+                                {expenseGroups.map((group) => (
+                                    <section key={group.key} className="flex flex-col gap-2">
+                                        <h3 className="text-text-secondary px-1 text-sm font-medium">{bucketLabel(group.key)}</h3>
+                                        <div className="bg-surface-card flex flex-col rounded-xl border px-4 py-1">
+                                            <ul className="flex flex-col divide-y">
+                                                {group.items.map((e) => (
+                                                    <ExpenseRow key={e.id} e={e} catMap={catMap} currency={thisMonth.currency} t={t} shortDate={shortDate} />
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    </section>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-2">
+                                {categoryGroups.map((group) => {
+                                    const open = openGroups[group.key] ?? false;
+                                    const page = groupPages[group.key];
+                                    return (
+                                        <section key={group.key} className="bg-surface-card rounded-xl border">
+                                            <button
+                                                type="button"
+                                                aria-expanded={open}
+                                                aria-label={t(open ? 'spending.collapse_category' : 'spending.expand_category', { name: group.label })}
+                                                className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left"
+                                                onClick={() => {
+                                                    setOpenGroups((current) => ({ ...current, [group.key]: !open }));
+                                                    if (!open && !page) void loadGroup(group.key, null);
+                                                }}
+                                            >
+                                                <CategoryIcon
+                                                    icon={catIconName(catMap, group.key)}
+                                                    className="size-4 shrink-0"
+                                                    style={{ color: catColor(catMap, group.key) }}
+                                                />
+                                                <span className="text-primary min-w-0 flex-1 truncate text-sm font-medium">{group.label}</span>
+                                                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                                                    {group.count} {t(group.count === 1 ? 'spending.spend_one' : 'spending.spend_other')}
+                                                </span>
+                                                <span className="text-primary shrink-0 font-mono text-sm tabular-nums">{money(group.total, thisMonth.currency)}</span>
+                                                <ChevronDown className={`size-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+                                            </button>
+                                            {open && (
+                                                <div className="border-t px-4 py-1">
+                                                    <ul className="flex flex-col divide-y">
+                                                        {(page?.items ?? []).map((e) => (
+                                                            <ExpenseRow key={e.id} e={e} catMap={catMap} currency={thisMonth.currency} t={t} shortDate={shortDate} />
+                                                        ))}
+                                                    </ul>
+                                                    {page?.next && (
+                                                        <button type="button" className="min-h-11 w-full text-sm" onClick={() => void loadGroup(group.key, page.next)}>
+                                                            {t('spending.show_more')}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </section>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        {expenses.length >= feedCap && (
+                            <p className="text-muted-foreground py-1 text-center text-xs">{t('spending.feed_capped', { count: feedCap })}</p>
+                        )}
+                    </div>
+                )}
 
                 {/* LISTS — the list cards (the former overview), with list creation living here now. */}
                 {view === 'lists' && (

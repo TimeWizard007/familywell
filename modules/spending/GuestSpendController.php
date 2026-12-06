@@ -40,7 +40,7 @@ class GuestSpendController extends Controller
     {
         [$event, $guest] = $this->access->authorizeWrite($token, (int) $request->input('guest_id'));
         $spend = $this->ownSpend($event, $guest, $spend);
-        $data = $this->validateSpend($request, $event);
+        $data = $this->validateSpend($request, $event, $spend->category);
         $this->warnIfDuplicate($request, $event, $data, $spend->id);
         $spend->update($event->buildSpend($data));
 
@@ -112,12 +112,12 @@ class GuestSpendController extends Controller
         }
     }
 
-    private function validateSpend(Request $request, SpendEvent $event): array
+    private function validateSpend(Request $request, SpendEvent $event, ?string $currentCategory = null): array
     {
         return $request->validate([
             'amount' => ['required', 'numeric', 'gt:0'],
             'currency' => ['required', 'in:'.implode(',', SpendingController::CURRENCIES)],
-            'category' => ['required', 'in:'.implode(',', SpendCategory::keysFor((int) $event->family_id))],
+            'category' => ['required', 'in:'.implode(',', $event->categoryKeys($currentCategory))],
             'note' => ['nullable', 'string', 'max:255'],
             'spent_at' => ['required', 'date'],
         ]);

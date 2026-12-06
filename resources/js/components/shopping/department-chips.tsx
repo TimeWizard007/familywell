@@ -1,94 +1,84 @@
-import { ChevronDown } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { useT } from '@/lib/i18n';
-import { aisleIcon } from '@/lib/shopping';
+import { Picker } from '@/components/picker';
+import { useT, appLocale } from '@/lib/i18n';
+import { aisleIcon, byLocaleLabel } from '@/lib/shopping';
+import { xsrf } from '@/lib/save';
 
-export type DepartmentOption = { slug: string; name: string; icon: string; archived?: boolean };
+export type DepartmentOption = { slug: string; name: string; label?: string; icon: string; archived?: boolean };
 
-// Closed, this is the selected department. Open, the shop's departments are a list in the dialog's
-// own scroll: search, icons, and long names. Archived departments stay visible only when already selected.
+// The family's departments, alphabetical in the viewer's language, with Other last. Archived rows
+// stay available only when the item already uses them. Creating one from search keeps the draft.
 export function DepartmentChips({
-    aisles,
+    departments,
     selected,
     onSelect,
-    resetKey,
+    open,
+    onOpenChange,
 }: {
-    aisles: DepartmentOption[];
+    departments: DepartmentOption[];
     selected: string;
     onSelect: (slug: string) => void;
-    resetKey?: number | null;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
 }) {
     const t = useT();
-    const [open, setOpen] = useState(false);
-    const [query, setQuery] = useState('');
-    useEffect(() => {
-        setOpen(false);
-        setQuery('');
-    }, [resetKey]);
+    const [created, setCreated] = useState<DepartmentOption[]>([]);
+    const [error, setError] = useState('');
+    const all = [...departments, ...created.filter((c) => !departments.some((d) => d.slug === c.slug))];
+    const known = all.filter((d) => !d.archived || d.slug === selected);
+    const options = known.some((d) => d.slug === selected) || selected === '' ? known : [{ slug: selected, name: selected, icon: 'basket' }, ...known];
+    const locale = appLocale();
+    const ranked = byLocaleLabel(
+        options
+            .filter((d) => d.slug !== 'other')
+            .map((d) => ({ ...d, label: d.label || d.name })),
+        locale,
+    );
+    const other = options.find((d) => d.slug === 'other');
+    const pickerOptions = [...ranked, ...(other ? [{ ...other, label: other.label || other.name }] : [])].map((d) => ({
+        value: d.slug,
+        label: d.label,
+        icon: aisleIcon(d.icon),
+    }));
 
-    const known = aisles.filter((a) => !a.archived || a.slug === selected);
-    const options = known.some((a) => a.slug === selected) || selected === '' ? known : [{ slug: selected, name: selected, icon: 'basket' }, ...known];
-    const current = options.find((a) => a.slug === selected) ?? options[0];
-    const needle = query.trim().toLocaleLowerCase();
-    const shown = needle ? options.filter((a) => a.name.toLocaleLowerCase().includes(needle) || a.slug.toLocaleLowerCase().includes(needle)) : options;
-    const CurrentIcon = aisleIcon(current?.icon ?? 'basket');
+    const create = async (name: string): Promise<string | null> => {
+        setError('');
+        const res = await fetch(route('shopping.departments.store'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': xsrf() },
+            body: JSON.stringify({ name, icon: 'basket', reuse: true }),
+        });
+        const body = (await res.json().catch(() => null)) as (DepartmentOption & { message?: string; errors?: { name?: string[] } }) | null;
+        if (!res.ok || !body?.slug) {
+            setError(body?.errors?.name?.[0] ?? body?.message ?? t('shopping.department_name_invalid'));
+            return null;
+        }
+        setCreated((prev) => [...prev, { slug: body.slug, name: body.name, label: body.label || body.name, icon: body.icon || 'basket', archived: body.archived }]);
+        return body.slug;
+    };
 
     return (
         <div className="grid gap-2">
-            <Button
-                type="button"
-                variant="outline"
-                className="h-11 w-full justify-between gap-2 px-3"
-                aria-expanded={open}
-                aria-haspopup="listbox"
-                data-testid="department-selected"
-                onClick={() => setOpen((v) => !v)}
-            >
-                <span className="flex min-w-0 items-center gap-2">
-                    <CurrentIcon className="size-4 shrink-0" aria-hidden />
-                    <span className="truncate">{current?.name ?? t('shopping.other')}</span>
-                </span>
-                <ChevronDown className="size-4 shrink-0" aria-hidden />
-            </Button>
-            {open && (
-                <div className="grid gap-2">
-                    <Input
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder={t('shopping.department_search')}
-                        aria-label={t('shopping.department_search')}
-                        autoComplete="off"
-                        className="h-11"
-                        data-testid="department-search"
-                    />
-                    <div role="listbox" aria-label={t('shopping.department_label')} data-testid="department-chips" className="grid gap-1">
-                        {shown.map((a) => {
-                            const Icon = aisleIcon(a.icon);
-                            const on = a.slug === selected;
-                            return (
-                                <button
-                                    key={a.slug}
-                                    type="button"
-                                    role="option"
-                                    aria-selected={on}
-                                    aria-pressed={on}
-                                    data-testid={`department-${a.slug}`}
-                                    onClick={() => onSelect(a.slug)}
-                                    className={
-                                        'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-hidden ' +
-                                        (on ? 'bg-accent-strong text-accent-strong-foreground' : 'bg-surface text-primary')
-                                    }
-                                >
-                                    <Icon className="size-4 shrink-0" aria-hidden />
-                                    <span className="min-w-0 break-words whitespace-normal">{a.name}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
+            <Picker
+                options={pickerOptions}
+                selected={selected ? [selected] : []}
+                onChange={([slug]) => slug && onSelect(slug)}
+                onCreate={create}
+                open={open}
+                onOpenChange={onOpenChange}
+                placeholder={t('shopping.department_label')}
+                ariaLabel={t('shopping.department_label')}
+                controlTestId="department-selected"
+                listTestId="department-chips"
+                searchTestId="department-search"
+                createTestId="department-create"
+                optionTestId={(slug) => `department-${slug}`}
+            />
+            {error && (
+                <p role="alert" className="text-destructive text-sm" data-testid="department-create-error">
+                    {error}
+                </p>
             )}
         </div>
     );
