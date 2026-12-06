@@ -1,0 +1,19 @@
+{
+    "your_important": "Twoje ważne",
+    "pinned": "Przypięte do zrobienia",
+    "due_today": "Na dziś",
+    "due_on": "Termin :date",
+    "family_important": "Ważne w rodzinie",
+    "next_due": "następny termin :day",
+    "show": "Pokaż",
+    "hide": "Ukryj",
+    "none_title": "Nic ważnego u Ciebie",
+    "none_sub": "Oznacz gwiazdką do :limit zadań, żeby zostały tutaj.",
+    "unstar": "Odepnij :title",
+    "limit_you": "Masz już :limit ważne zadania. Najpierw dokończ albo odepnij jedno.",
+    "limit_them": ":name ma już :limit ważne zadania. Najpierw któreś trzeba dokończyć albo odpiąć.",
+    "limit_ui": "Do :limit otwartych ważnych zadań na osobę. Najpierw dokończ albo odepnij jedno.",
+    "important": "Ważne",
+    "on": "Włączone",
+    "off": "Wyłączone"
+}

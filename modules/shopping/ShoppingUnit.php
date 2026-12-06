@@ -65,7 +65,9 @@ class ShoppingUnit extends Model
                 if (! $locked) {
                     return;
                 }
-                [$name, $key] = self::checkedName($raw);
+                // Keep an already-stored name even when a later locale makes that label reserved
+                // (e.g. a pre-Polish "Zgrzewki" custom unit after Polish multipack shipped).
+                [$name, $key] = self::checkedName($raw, $locked->name_key);
                 if ($key !== $locked->name_key) {
                     $other = static::withoutGlobalScope('family')
                         ->where('family_id', $locked->family_id)
@@ -115,8 +117,11 @@ class ShoppingUnit extends Model
         }
     }
 
-    /** @return array{0: string, 1: string} */
-    private static function checkedName(string $raw): array
+    /**
+     * @param  ?string  $allowReservedKey  When renaming, the unit's current name_key may stay even if a shipped label now reserves it.
+     * @return array{0: string, 1: string}
+     */
+    private static function checkedName(string $raw, ?string $allowReservedKey = null): array
     {
         $name = Quantity::displayName($raw);
         if ($name === '' || mb_strlen($name) > 40) {
@@ -125,7 +130,7 @@ class ShoppingUnit extends Model
             ]);
         }
         $key = Quantity::nameKey($name);
-        if (Quantity::nameIsReserved($key)) {
+        if (Quantity::nameIsReserved($key) && $key !== $allowReservedKey) {
             throw ValidationException::withMessages([
                 'name' => Translations::get('shopping.unit_reserved'),
             ]);

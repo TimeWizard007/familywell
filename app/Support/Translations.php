@@ -12,10 +12,10 @@ class Translations
     /** Available locales: code => native label. Add a language by adding a lang/{code}.json + a row here. */
     // `pt` is Brazilian Portuguese: Intl/ICU treat plain `pt` as Brazil (dates, numbers, plurals), and a
     // bare code lets Symfony match both pt-BR and pt-PT browsers. Rename to pt-BR only if pt-PT ever ships.
-    public const LOCALES = ['en' => 'English', 'ro' => 'Română', 'de' => 'Deutsch', 'fr' => 'Français', 'nl' => 'Nederlands', 'sv' => 'Svenska', 'nb' => 'Norsk', 'pt' => 'Português (Brasil)', 'es' => 'Español'];
+    public const LOCALES = ['en' => 'English', 'ro' => 'Română', 'de' => 'Deutsch', 'fr' => 'Français', 'nl' => 'Nederlands', 'sv' => 'Svenska', 'nb' => 'Norsk', 'pt' => 'Português (Brasil)', 'es' => 'Español', 'pl' => 'Polski'];
 
     /** The English name of each language, shown beside its own name in About you's language list. */
-    public const ENGLISH = ['en' => 'English', 'ro' => 'Romanian', 'de' => 'German', 'fr' => 'French', 'nl' => 'Dutch', 'sv' => 'Swedish', 'nb' => 'Norwegian', 'pt' => 'Portuguese (Brazil)', 'es' => 'Spanish'];
+    public const ENGLISH = ['en' => 'English', 'ro' => 'Romanian', 'de' => 'German', 'fr' => 'French', 'nl' => 'Dutch', 'sv' => 'Swedish', 'nb' => 'Norwegian', 'pt' => 'Portuguese (Brazil)', 'es' => 'Spanish', 'pl' => 'Polish'];
 
     /**
      * Which of our languages are spoken in a country (ISO code, from Cloudflare's CF-IPCountry), for "Near you" in About
@@ -32,6 +32,7 @@ class Translations
         'NO' => ['nb'],
         'PT' => ['pt'], 'BR' => ['pt'], 'AO' => ['pt'], 'MZ' => ['pt'],
         'ES' => ['es'], 'MX' => ['es'], 'AR' => ['es'], 'CO' => ['es'], 'CL' => ['es'], 'PE' => ['es'], 'VE' => ['es'], 'EC' => ['es'], 'UY' => ['es'], 'BO' => ['es'], 'PY' => ['es'], 'CU' => ['es'], 'DO' => ['es'], 'GT' => ['es'], 'HN' => ['es'], 'SV' => ['es'], 'NI' => ['es'], 'CR' => ['es'], 'PA' => ['es'],
+        'PL' => ['pl'],
     ];
 
     /** @return list<string> shipped languages spoken in $country (null / unknown = none). */

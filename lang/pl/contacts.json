@@ -1,0 +1,18 @@
+{
+    "add": "Dodaj kontakt",
+    "add_placeholder": "Nazwa nowego kontaktu",
+    "empty": "Nie ma jeszcze kontaktów. Dodaj kogoś powyżej.",
+    "edit": "Edytuj kontakt",
+    "name": "Nazwa",
+    "methods": "Sposoby kontaktu",
+    "type_phone": "Telefon",
+    "type_email": "E-mail",
+    "type_address": "Adres",
+    "type_url": "Link",
+    "type_other": "Inne",
+    "value_placeholder": "Wartość",
+    "add_method": "Dodaj sposób kontaktu",
+    "remove_method": "Usuń",
+    "delete": "Usuń kontakt",
+    "save": "Zapisz"
+}

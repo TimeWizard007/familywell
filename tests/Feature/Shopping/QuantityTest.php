@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Tenancy\CurrentFamily;
+use App\Support\Translations;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -128,29 +129,30 @@ it('renames and archives a family unit without changing its slug', function () {
     [, $users] = shoppingFamily();
     actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
     $list = ShoppingList::withoutGlobalScopes()->first();
-    $created = actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'zgrzewki'])->assertOk();
-    expect($created->json('slug'))->toBe('zgrzewki');
+    // "wiązki" stays free of every shipped built-in label, including Polish multipack "Zgrzewki".
+    $created = actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'wiązki'])->assertOk();
+    expect($created->json('slug'))->toBe('wiazki');
 
     actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
-        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'zgrzewki',
+        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'wiazki',
     ])->assertRedirect();
     $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first();
-    expect($item->quantity)->toBe('3 zgrzewki');
+    expect($item->quantity)->toBe('3 wiązki');
 
-    $unit = ShoppingUnit::withoutGlobalScopes()->where('slug', 'zgrzewki')->first();
-    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['name' => 'zgrzewka'])->assertOk();
-    expect($unit->fresh()->slug)->toBe('zgrzewki')->and($item->fresh()->quantity)->toBe('3 zgrzewka');
+    $unit = ShoppingUnit::withoutGlobalScopes()->where('slug', 'wiazki')->first();
+    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['name' => 'wiązka'])->assertOk();
+    expect($unit->fresh()->slug)->toBe('wiazki')->and($item->fresh()->quantity)->toBe('3 wiązka');
 
     actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['archived' => true])->assertOk();
-    expect($item->fresh()->quantity_unit)->toBe('zgrzewki')->and($item->fresh()->quantity)->toBe('3 zgrzewka');
+    expect($item->fresh()->quantity_unit)->toBe('wiazki')->and($item->fresh()->quantity)->toBe('3 wiązka');
 
     actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
-        'quantity_mode' => 'structured', 'quantity_amount' => '4', 'quantity_unit' => 'zgrzewki',
+        'quantity_mode' => 'structured', 'quantity_amount' => '4', 'quantity_unit' => 'wiazki',
     ])->assertRedirect();
-    expect($item->fresh()->quantity)->toBe('4 zgrzewka');
+    expect($item->fresh()->quantity)->toBe('4 wiązka');
 
     actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
-        'name' => 'Water', 'quantity_mode' => 'structured', 'quantity_amount' => '1', 'quantity_unit' => 'zgrzewki',
+        'name' => 'Water', 'quantity_mode' => 'structured', 'quantity_amount' => '1', 'quantity_unit' => 'wiazki',
     ])->assertSessionHasErrors('quantity_unit');
 });
 
@@ -320,67 +322,71 @@ it('adds the grocery units and keeps a custom unit that already uses one of thos
 
 it('rejects a custom unit that matches a built-in symbol or a shipped label', function () {
     [, $users] = shoppingFamily();
-    foreach (['KG', 'pcs', 'Kilograms', 'Kilogrammes', 'No unit'] as $name) {
+    foreach (['KG', 'pcs', 'Kilograms', 'Kilogrammes', 'No unit', 'Zgrzewki', 'Butelki'] as $name) {
         actingAs($users[0])->postJson('/m/shopping/units', ['name' => $name])->assertStatus(422)->assertJsonValidationErrors('name');
     }
     expect(ShoppingUnit::withoutGlobalScopes()->count())->toBe(0);
+    expect(Quantity::nameIsReserved(Quantity::nameKey('Zgrzewki')))->toBeTrue();
 });
 
 it('reserves an archived name and refuses a rename onto another unit', function () {
     [, $users] = shoppingFamily();
     actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
     $list = ShoppingList::withoutGlobalScopes()->first();
-    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'zgrzewki'])->assertOk();
-    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'butelki'])->assertOk();
-    $zgrzewki = ShoppingUnit::withoutGlobalScopes()->where('slug', 'zgrzewki')->first();
-    $butelki = ShoppingUnit::withoutGlobalScopes()->where('slug', 'butelki')->first();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'wiązki'])->assertOk();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'paczki'])->assertOk();
+    $wiazki = ShoppingUnit::withoutGlobalScopes()->where('slug', 'wiazki')->first();
+    $paczki = ShoppingUnit::withoutGlobalScopes()->where('slug', 'paczki')->first();
 
     actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
-        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'butelki',
+        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'paczki',
     ])->assertRedirect();
 
-    actingAs($users[0])->patchJson("/m/shopping/units/{$butelki->id}", ['name' => '  Zgrzewki '])->assertStatus(422);
-    expect($butelki->fresh()->slug)->toBe('butelki')->and($butelki->fresh()->name)->toBe('butelki');
-    expect(ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first()->quantity)->toBe('3 butelki');
+    actingAs($users[0])->patchJson("/m/shopping/units/{$paczki->id}", ['name' => '  wiązki '])->assertStatus(422);
+    expect($paczki->fresh()->slug)->toBe('paczki')->and($paczki->fresh()->name)->toBe('paczki');
+    expect(ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first()->quantity)->toBe('3 paczki');
 
-    actingAs($users[0])->patchJson("/m/shopping/units/{$zgrzewki->id}", ['archived' => true])->assertOk();
-    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Zgrzewki'])->assertStatus(422);
-    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Zgrzewki', 'reuse' => true])->assertStatus(422);
-    actingAs($users[0])->patchJson("/m/shopping/units/{$butelki->id}", ['name' => 'zgrzewki'])->assertStatus(422);
+    // Polish multipack label stays reserved even when no custom unit owns that name.
+    actingAs($users[0])->patchJson("/m/shopping/units/{$paczki->id}", ['name' => '  Zgrzewki '])->assertStatus(422);
+
+    actingAs($users[0])->patchJson("/m/shopping/units/{$wiazki->id}", ['archived' => true])->assertOk();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'wiązki'])->assertStatus(422);
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'wiązki', 'reuse' => true])->assertStatus(422);
+    actingAs($users[0])->patchJson("/m/shopping/units/{$paczki->id}", ['name' => 'wiązki'])->assertStatus(422);
     expect(ShoppingUnit::withoutGlobalScopes()->count())->toBe(2);
 
-    actingAs($users[0])->patchJson("/m/shopping/units/{$zgrzewki->id}", ['archived' => false])->assertOk();
-    expect($zgrzewki->fresh()->archived_at)->toBeNull()->and($zgrzewki->fresh()->slug)->toBe('zgrzewki');
+    actingAs($users[0])->patchJson("/m/shopping/units/{$wiazki->id}", ['archived' => false])->assertOk();
+    expect($wiazki->fresh()->archived_at)->toBeNull()->and($wiazki->fresh()->slug)->toBe('wiazki');
 });
 
 it('rewrites the quantity string when a rename only changes case or spacing', function () {
     [, $users] = shoppingFamily();
     actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
     $list = ShoppingList::withoutGlobalScopes()->first();
-    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Zgrzewki'])->assertOk();
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Wiązki'])->assertOk();
     actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
-        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'zgrzewki',
+        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'wiazki',
     ])->assertRedirect();
 
-    $unit = ShoppingUnit::withoutGlobalScopes()->where('slug', 'zgrzewki')->first();
-    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['name' => '  zgrzewki  '])->assertOk();
+    $unit = ShoppingUnit::withoutGlobalScopes()->where('slug', 'wiazki')->first();
+    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['name' => '  wiązki  '])->assertOk();
     $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first();
-    expect($unit->fresh()->slug)->toBe('zgrzewki')
-        ->and($unit->fresh()->name)->toBe('zgrzewki')
-        ->and($unit->fresh()->name_key)->toBe('zgrzewki')
-        ->and($item->quantity)->toBe('3 zgrzewki')
-        ->and($item->quantity_unit)->toBe('zgrzewki');
+    expect($unit->fresh()->slug)->toBe('wiazki')
+        ->and($unit->fresh()->name)->toBe('wiązki')
+        ->and($unit->fresh()->name_key)->toBe('wiązki')
+        ->and($item->quantity)->toBe('3 wiązki')
+        ->and($item->quantity_unit)->toBe('wiazki');
 
     actingAs($users[0])->patch("/m/shopping/items/{$item->id}", ['note' => 'cold'])->assertRedirect();
     expect($item->fresh()->note)->toBe('cold')
-        ->and($item->fresh()->quantity)->toBe('3 zgrzewki')
+        ->and($item->fresh()->quantity)->toBe('3 wiązki')
         ->and($item->fresh()->quantity_amount)->toBe('3')
         ->and($item->fresh()->quantity_mode)->toBe('structured');
 
     actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
-        'quantity_mode' => 'structured', 'quantity_amount' => '4', 'quantity_unit' => 'zgrzewki',
+        'quantity_mode' => 'structured', 'quantity_amount' => '4', 'quantity_unit' => 'wiazki',
     ])->assertRedirect();
-    expect($item->fresh()->quantity)->toBe('4 zgrzewki');
+    expect($item->fresh()->quantity)->toBe('4 wiązki');
 });
 
 it('stores the widest safe decimal and rejects one that does not fit', function () {
@@ -410,26 +416,69 @@ it('reuses the unit that won a concurrent create', function () {
     [$family, $users] = shoppingFamily();
     $inserted = false;
     ShoppingUnit::creating(function (ShoppingUnit $unit) use (&$inserted, $family) {
-        if ($inserted || $unit->name_key !== 'zgrzewki') {
+        if ($inserted || $unit->name_key !== 'wiązki') {
             return;
         }
         $inserted = true;
         ShoppingUnit::withoutEvents(function () use ($family) {
-            $winner = new ShoppingUnit(['slug' => 'winner', 'name' => 'zgrzewki', 'name_key' => 'zgrzewki']);
+            $winner = new ShoppingUnit(['slug' => 'winner', 'name' => 'wiązki', 'name_key' => 'wiązki']);
             $winner->family_id = $family->id;
             $winner->save();
         });
     });
 
-    $created = actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'zgrzewki', 'reuse' => true])->assertOk();
+    $created = actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'wiązki', 'reuse' => true])->assertOk();
     expect($created->json('slug'))->toBe('winner')->and($created->json('reused'))->toBeTrue();
     expect(ShoppingUnit::withoutGlobalScopes()->where('family_id', $family->id)->count())->toBe(1);
 
     expect(function () use ($family) {
-        $dup = new ShoppingUnit(['slug' => 'other', 'name' => 'zgrzewki', 'name_key' => 'zgrzewki']);
+        $dup = new ShoppingUnit(['slug' => 'other', 'name' => 'wiązki', 'name_key' => 'wiązki']);
         $dup->family_id = $family->id;
         $dup->save();
     })->toThrow(UniqueConstraintViolationException::class);
+});
+
+// A family that already stored "Zgrzewki" before Polish reserved that multipack label keeps the row.
+it('keeps a pre-Polish custom Zgrzewki unit usable beside the built-in multipack label', function () {
+    [$family, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    $unit = new ShoppingUnit(['slug' => 'zgrzewki', 'name' => 'Zgrzewki', 'name_key' => 'zgrzewki']);
+    $unit->family_id = $family->id;
+    $unit->save();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Cola', 'quantity_mode' => 'structured', 'quantity_amount' => '3', 'quantity_unit' => 'zgrzewki',
+    ])->assertRedirect();
+    $item = ShoppingItem::withoutGlobalScopes()->where('name', 'Cola')->first();
+    expect($item->quantity)->toBe('3 Zgrzewki')->and($item->quantity_unit)->toBe('zgrzewki');
+
+    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['name' => '  zgrzewki  '])->assertOk();
+    expect($unit->fresh()->slug)->toBe('zgrzewki')
+        ->and($unit->fresh()->name)->toBe('zgrzewki')
+        ->and($unit->fresh()->name_key)->toBe('zgrzewki')
+        ->and($item->fresh()->quantity)->toBe('3 zgrzewki');
+
+    actingAs($users[0])->patch("/m/shopping/items/{$item->id}", [
+        'quantity_mode' => 'structured', 'quantity_amount' => '4', 'quantity_unit' => 'zgrzewki',
+    ])->assertRedirect();
+    expect($item->fresh()->quantity)->toBe('4 zgrzewki');
+
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Zgrzewki'])->assertStatus(422);
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'Zgrzewki', 'reuse' => true])->assertStatus(422);
+
+    actingAs($users[0])->postJson('/m/shopping/units', ['name' => 'wiązki'])->assertOk();
+    $other = ShoppingUnit::withoutGlobalScopes()->where('slug', 'wiazki')->first();
+    actingAs($users[0])->patchJson("/m/shopping/units/{$other->id}", ['name' => 'Zgrzewki'])->assertStatus(422);
+    expect($other->fresh()->name)->toBe('wiązki');
+
+    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['archived' => true])->assertOk();
+    actingAs($users[0])->patchJson("/m/shopping/units/{$unit->id}", ['archived' => false])->assertOk();
+    expect($unit->fresh()->archived_at)->toBeNull()->and($unit->fresh()->slug)->toBe('zgrzewki');
+    expect(ShoppingUnit::withoutGlobalScopes()->where('slug', 'zgrzewki')->value('name'))->toBe('zgrzewki');
+    expect(Quantity::nameIsReserved('zgrzewki'))->toBeTrue();
+    expect(Translations::get('shopping.unit_multipack', 'pl'))->toBe('Zgrzewki');
 });
 
 it('keeps both rows when a later migration meets duplicate labels', function () {

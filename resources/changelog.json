@@ -1,5 +1,18 @@
 [
     {
+        "version": "1.20",
+        "date": "2026-12-06",
+        "items": [
+            {
+                "module": "app",
+                "title": "FamilyWell in Polish",
+                "text": "You can use FamilyWell in Polish. Choose it under Settings, then Me. Dates, numbers, and reminders follow that choice. Notes and names your family already wrote stay as they are.",
+                "href": "/settings/language"
+            }
+        ],
+        "fixes": []
+    },
+    {
         "version": "1.19",
         "date": "2026-12-06",
         "items": [

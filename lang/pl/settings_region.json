@@ -1,0 +1,16 @@
+{
+    "title": "Region i jednostki",
+    "country": "Kraj lub region",
+    "country_pick": "Wybierz, a reszta uzupełni się sama",
+    "units": "Jednostki",
+    "metric": "Metryczne",
+    "imperial": "Imperialne",
+    "currency": "Waluta",
+    "timezone": "Strefa czasowa",
+    "timezone_pick": "Wybierz strefę czasową",
+    "local_time": "Jest tam teraz :time",
+    "how_it_looks": "Jak to wygląda",
+    "applies": "Dotyczy wszystkich w :family. Język zostaje twój, w twoich ustawieniach.",
+    "admin_only": "Zmienić to mogą tylko administratorzy rodziny. Język zostaje twój, w twoich ustawieniach.",
+    "done": "Gotowe"
+}
