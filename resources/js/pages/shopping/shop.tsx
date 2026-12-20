@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { BuyConfirm } from '@/components/shopping/buy-confirm';
 import { DepartmentChips, type DepartmentOption } from '@/components/shopping/department-chips';
+import { GroupSelect } from '@/components/shopping/group-select';
 import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
+import { SelectionBar } from '@/components/shopping/selection-bar';
 import { ViewBar } from '@/components/shopping/view-bar';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
 import { ShopLogo } from '@/components/shopping/shop-logo';
@@ -26,6 +28,8 @@ import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
 import { aisleIcon, composeQuantity, unitSuffix } from '@/lib/shopping';
 import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
+import { postBulkState } from '@/lib/shopping-bulk';
+import { BULK_MAX, groupCheck, pruneSelection, setIds, toggleId, uniqueIds } from '@/lib/shopping-selection';
 import { arrangeActive, comparePurchased, defaultShoppingUi, type ShoppingUi } from '@/lib/shopping-view';
 import { type BreadcrumbItem } from '@/types';
 
@@ -133,7 +137,16 @@ export default function ShopDetail({
             itemId: item.id,
         }).then(() => boughtOpt.clear(item.id));
     };
+    const [selecting, setSelecting] = useState(false);
+    const [selected, setSelected] = useState<Set<number>>(new Set());
+    const [bulkPending, setBulkPending] = useState(false);
+    const [bulkError, setBulkError] = useState<string | null>(null);
+    const [pendingBulk, setPendingBulk] = useState<{ bought: boolean; ids: number[] } | null>(null);
     const requestBuy = (item: Item, boughtValue: boolean, event?: { currentTarget: HTMLElement }) => {
+        if (selecting) {
+            setSelected((current) => toggleId(current, item.id));
+            return;
+        }
         buyOpener.current = event?.currentTarget ?? null;
         const needsConfirm = boughtValue ? ui.confirmPurchase : ui.confirmRestore;
         if (!needsConfirm) commitBuy(item, boughtValue);
@@ -144,6 +157,21 @@ export default function ShopDetail({
             setPendingBuy(null);
         }
     }, [serverItems, pendingBuy]);
+    useEffect(() => {
+        const live = new Set(serverItems.map((item) => item.id));
+        setSelected((current) => {
+            const next = pruneSelection(current, live);
+            return next.size === current.size ? current : next;
+        });
+    }, [serverItems]);
+    useEffect(() => {
+        if (pendingBulk === null) return;
+        const still = pendingBulk.ids.filter((id) => serverItems.some((item) => item.id === id && item.bought === !pendingBulk.bought));
+        if (still.length === 0) setPendingBulk(null);
+        else if (still.length !== pendingBulk.ids.length) setPendingBulk({ bought: pendingBulk.bought, ids: still });
+    }, [serverItems, pendingBulk]);
+    const selectedActive = items.filter((item) => selected.has(item.id) && !isBought(item));
+    const selectedBought = items.filter((item) => selected.has(item.id) && isBought(item));
     const qty = useOptimistic<Partial<Item>>();
     const displayItem = (item: Item): Item => ({ ...item, ...qty.get(item.id, {}) });
     const stepItem = (item: Item, delta: 1 | -1) => {
@@ -341,9 +369,58 @@ export default function ShopDetail({
             onToggle={(event) => requestBuy(item, boughtValue, event)}
             onEdit={() => openEdit(item)}
             onStep={(delta) => stepItem(item, delta)}
+            selecting={selecting}
+            selected={selected.has(item.id)}
+            selectLabel={t('shopping.select_items')}
         />
     );
     const remaining = toBuy.length;
+    const visibleIds = uniqueIds([...sections.flatMap((group) => group.items.map((item) => item.id)), ...done.map((item) => item.id)]);
+    const exitSelection = () => {
+        setSelecting(false);
+        setSelected(new Set());
+        setBulkError(null);
+        setPendingBulk(null);
+    };
+    const intendedBulkIds = (boughtValue: boolean, frozen?: number[]) => {
+        const live = (boughtValue ? selectedActive : selectedBought).map((item) => item.id);
+        const source = frozen ? frozen.filter((id) => live.includes(id)) : live;
+        return uniqueIds(source);
+    };
+    const runBulk = async (boughtValue: boolean, frozen?: number[]) => {
+        const ids = intendedBulkIds(boughtValue, frozen);
+        if (ids.length === 0) {
+            setPendingBulk(null);
+            return;
+        }
+        if (ids.length > BULK_MAX) {
+            setBulkError(t('shopping.bulk_limit', { count: BULK_MAX }));
+            setPendingBulk(null);
+            return;
+        }
+        setBulkPending(true);
+        setBulkError(null);
+        const result = await postBulkState(route('shopping.items.state'), ids, boughtValue);
+        setBulkPending(false);
+        setPendingBulk(null);
+        if (!result.ok) {
+            setSelected((current) => pruneSelection(current, serverItems.map((item) => item.id)));
+            setBulkError(result.message ?? t('shopping.bulk_failed'));
+            return;
+        }
+        exitSelection();
+    };
+    const requestBulk = (boughtValue: boolean) => {
+        const ids = intendedBulkIds(boughtValue);
+        if (ids.length === 0) return;
+        if (ids.length > BULK_MAX) {
+            setBulkError(t('shopping.bulk_limit', { count: BULK_MAX }));
+            return;
+        }
+        const needsConfirm = boughtValue ? ui.confirmPurchase : ui.confirmRestore;
+        if (!needsConfirm) void runBulk(boughtValue, ids);
+        else setPendingBulk({ bought: boughtValue, ids });
+    };
 
     const shopOptions = [...new Set([...shops, ...draft.shops].filter(Boolean))].map((s) => ({ value: s, label: s, icon: Store }));
 
@@ -378,6 +455,31 @@ export default function ShopDetail({
                     )}
                 </div>
 
+                <div className="flex justify-end">
+                    <Button type="button" variant={selecting ? 'secondary' : 'outline'} className="min-h-11" onClick={() => (selecting ? exitSelection() : setSelecting(true))}>
+                        {selecting ? t('shopping.cancel') : t('shopping.select_items')}
+                    </Button>
+                </div>
+
+                {selecting && (
+                    <SelectionBar
+                        countLabel={t('shopping.selected_count', { count: selected.size })}
+                        primaryLabel={selectedActive.length ? t('shopping.buy_selected') : null}
+                        secondaryLabel={selectedBought.length ? t('shopping.restore_selected') : null}
+                        clearLabel={t('shopping.clear_selection')}
+                        exitLabel={t('shopping.cancel')}
+                        selectAllLabel={t('shopping.select_all')}
+                        error={bulkError}
+                        pending={bulkPending}
+                        onPrimary={() => requestBulk(true)}
+                        onSecondary={() => requestBulk(false)}
+                        onClear={() => setSelected(new Set())}
+                        onExit={exitSelection}
+                        onSelectAll={() => setSelected((current) => setIds(current, visibleIds, groupCheck(visibleIds, current) !== 'checked'))}
+                        className="top-2"
+                    />
+                )}
+
                 {items.length === 0 && (
                     <div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
                         {virtual ? t('shopping.no_shop_empty') : t('shopping.nothing_needed_at', { store: shop.name })}
@@ -403,8 +505,21 @@ export default function ShopDetail({
                     const Icon = group.icon ? aisleIcon(group.icon) : null;
                     return (
                         <div key={group.key} className="flex flex-col gap-2">
-                            {group.label && (
+                            {(group.label || selecting) && (
                                 <div className="text-muted-foreground flex items-center gap-1.5 px-1 text-xs font-semibold tracking-widest uppercase">
+                                    {selecting && (
+                                        <GroupSelect
+                                            state={groupCheck(
+                                                group.items.map((item) => item.id),
+                                                selected,
+                                            )}
+                                            label={ui.grouping === 'shop' ? t('shopping.select_shop') : ui.grouping === 'department' ? t('shopping.select_department') : t('shopping.select_all')}
+                                            onToggle={() => {
+                                                const ids = group.items.map((item) => item.id);
+                                                setSelected((current) => setIds(current, ids, groupCheck(ids, current) !== 'checked'));
+                                            }}
+                                        />
+                                    )}
                                     {Icon && <Icon className="size-4" />} {group.label}
                                 </div>
                             )}
@@ -417,7 +532,22 @@ export default function ShopDetail({
 
                 {done.length > 0 && (
                     <div className="mt-2 flex flex-col gap-2">
-                        <div className="text-muted-foreground px-1 text-xs font-semibold tracking-widest uppercase">{t('shopping.purchased')}</div>
+                        <div className="text-muted-foreground flex items-center gap-1.5 px-1 text-xs font-semibold tracking-widest uppercase">
+                            {selecting && (
+                                <GroupSelect
+                                    state={groupCheck(
+                                        done.map((item) => item.id),
+                                        selected,
+                                    )}
+                                    label={t('shopping.select_all')}
+                                    onToggle={() => {
+                                        const ids = done.map((item) => item.id);
+                                        setSelected((current) => setIds(current, ids, groupCheck(ids, current) !== 'checked'));
+                                    }}
+                                />
+                            )}
+                            {t('shopping.purchased')}
+                        </div>
                         <div className={ui.display === 'tile' ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2' : 'flex flex-col gap-2'}>
                             {done.map((item) => card(item, false))}
                         </div>
@@ -683,6 +813,21 @@ export default function ShopDetail({
                     setPendingBuy(null);
                     if (!serverItems.some((item) => item.id === choice.item.id)) return;
                     commitBuy(choice.item, choice.bought);
+                }}
+            />
+            <BuyConfirm
+                open={pendingBulk !== null}
+                title={pendingBulk?.bought ? t('shopping.confirm_buy_selected_title') : t('shopping.confirm_restore_selected_title')}
+                description={t(pendingBulk?.bought ? 'shopping.confirm_buy_selected_body' : 'shopping.confirm_restore_selected_body', {
+                    count: pendingBulk?.ids.length ?? 0,
+                })}
+                confirmLabel={t('shopping.confirm')}
+                cancelLabel={t('shopping.cancel')}
+                pending={bulkPending}
+                onCancel={() => setPendingBulk(null)}
+                onConfirm={() => {
+                    if (pendingBulk === null) return;
+                    void runBulk(pendingBulk.bought, pendingBulk.ids);
                 }}
             />
         </AppLayout>

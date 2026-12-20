@@ -925,6 +925,37 @@ class ShoppingController extends Controller
         return back();
     }
 
+    // Desired bought state for many items on one list. Duplicates are ignored. Any stale,
+    // deleted, or cross-list id rejects the whole batch before a row is written.
+    public function setListItemsState(Request $request, ShoppingList $list): RedirectResponse
+    {
+        abort_unless($this->access->roleFor($request->user(), $list) !== null, 403);
+
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['integer'],
+            'bought' => ['required', 'boolean'],
+        ]);
+
+        app(ShoppingBulkState::class)->apply($request->user(), $data['ids'], $request->boolean('bought'), $list);
+
+        return back();
+    }
+
+    // Same operation for the shop page, where the visible items can belong to more than one list.
+    public function setItemsState(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['integer'],
+            'bought' => ['required', 'boolean'],
+        ]);
+
+        app(ShoppingBulkState::class)->apply($request->user(), $data['ids'], $request->boolean('bought'));
+
+        return back();
+    }
+
     public function updateItem(Request $request, ShoppingItem $item): RedirectResponse
     {
         abort_unless($this->access->roleFor($request->user(), $item->list) !== null, 403);
