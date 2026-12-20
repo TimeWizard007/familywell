@@ -298,6 +298,8 @@ class ShoppingServiceProvider extends ServiceProvider
                 Route::delete('/lists/{list}', [ShoppingController::class, 'destroyList'])->name('lists.destroy');
                 Route::post('/lists/{list}/items', [ShoppingController::class, 'storeItem'])->name('items.store');
                 Route::post('/lists/{list}/items/bulk', [ShoppingController::class, 'storeItems'])->name('items.bulk');
+                Route::post('/lists/{list}/items/state', [ShoppingController::class, 'setListItemsState'])->name('items.state.list');
+                Route::post('/items/state', [ShoppingController::class, 'setItemsState'])->name('items.state');
                 Route::post('/lists/{list}/parse', [ShoppingController::class, 'parseVoice'])->middleware('throttle:20,1')->name('parse');
                 Route::post('/lists/{list}/paste', [ShoppingController::class, 'parsePaste'])->middleware('throttle:20,1')->name('paste');
                 Route::post('/units', [ShoppingController::class, 'storeUnit'])->name('units.store');

@@ -50,8 +50,8 @@ Keep these apart:
 | Kind | Current value |
 |---|---|
 | Upstream git tag | `v1.3.0` (`8d9bb3a`). The matching producer image does not contain invite-only registration. |
-| In-app "What's new" | `resources/changelog.json` version `1.21`, dated 2026-12-19 (fuel cards). Prior entry: `1.20`. |
-| Fork image tag | Candidate `v1.3.0-invite.9` for fuel cards on `feature/fuel-cards-fw007`. The release is not created yet. |
+| In-app "What's new" | `resources/changelog.json` version `1.22`, dated 2026-12-20 (shopping bulk actions). Prior entry: `1.21`. |
+| Fork image tag | Candidate `v1.3.0-invite.10` for shopping bulk actions on `feature/shopping-bulk-actions-fw008`. The release is not created yet. Prior production: `v1.3.0-invite.9`. |
 
 Which image a given install runs is outside this repository.
 

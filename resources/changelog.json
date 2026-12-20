@@ -1,5 +1,18 @@
 [
     {
+        "version": "1.22",
+        "date": "2026-12-20",
+        "items": [
+            {
+                "module": "shopping",
+                "title": "Select several products at once",
+                "text": "Turn on selection, tick the products you want, and mark them purchased or put them back in one step.",
+                "href": "/m/shopping"
+            }
+        ],
+        "fixes": []
+    },
+    {
         "version": "1.21",
         "date": "2026-12-19",
         "items": [

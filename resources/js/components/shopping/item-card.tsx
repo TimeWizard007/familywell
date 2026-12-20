@@ -62,6 +62,9 @@ export function ItemCard({
     onStep,
     onRemove,
     removeLabel,
+    selecting = false,
+    selected = false,
+    selectLabel,
 }: {
     item: ShoppingCardItem;
     display: 'list' | 'tile';
@@ -75,14 +78,28 @@ export function ItemCard({
     onStep: (delta: 1 | -1) => void;
     onRemove?: () => void;
     removeLabel?: string;
+    selecting?: boolean;
+    selected?: boolean;
+    selectLabel?: string;
 }) {
     const done = item.bought;
-    const checkbox = (
+    const checkbox = selecting ? (
+        <button
+            type="button"
+            onClick={onToggle}
+            role="checkbox"
+            aria-label={selectLabel ?? boughtLabel}
+            aria-checked={selected}
+            className={`${control} rounded-md border-2 ${selected ? 'border-primary bg-primary text-accent-strong' : 'border-primary/70'}`}
+        >
+            {selected && <Check className="size-4" strokeWidth={3} />}
+        </button>
+    ) : (
         <button type="button" onClick={onToggle} aria-label={boughtLabel} aria-pressed={done} className={`${control} border-2 ${done ? 'border-primary bg-primary text-accent-strong' : 'border-primary/70'}`}>
             {done && <Check className="size-4" strokeWidth={3} />}
         </button>
     );
-    const steppers = !done && (
+    const steppers = !done && !selecting && (
         <div className="flex shrink-0 items-center">
             <button type="button" onClick={() => onStep(-1)} disabled={!canStep(item, -1)} aria-label={decreaseLabel} className={`${control} text-primary disabled:opacity-40`}>
                 <Minus className="size-4" />
@@ -104,10 +121,10 @@ export function ItemCard({
             <article className="bg-surface-card flex min-w-0 flex-col gap-2 rounded-2xl border p-3">
                 <div className="flex items-start gap-2">
                     {checkbox}
-                    <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
+                    <button type="button" onClick={selecting ? (event) => onToggle(event) : onEdit} className="min-w-0 flex-1 text-left">
                         <span className={`block truncate text-base font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>{item.name}</span>
                     </button>
-                    {edit}
+                    {!selecting && edit}
                 </div>
                 {steppers}
                 {meta && <p className="text-muted-foreground line-clamp-2 text-xs">{meta}</p>}
@@ -118,13 +135,13 @@ export function ItemCard({
     return (
         <div className="flex min-w-0 items-center gap-1 py-0.5 pr-1 pl-1">
             {checkbox}
-            <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
+            <button type="button" onClick={selecting ? (event) => onToggle(event) : onEdit} className="min-w-0 flex-1 text-left">
                 <span className={`block truncate text-[15px] font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>{item.name}</span>
                 {meta && <span className="text-muted-foreground block truncate text-xs">{meta}</span>}
             </button>
             {steppers}
-            {edit}
-            {onRemove && (
+            {!selecting && edit}
+            {!selecting && onRemove && (
                 <button type="button" onClick={onRemove} aria-label={removeLabel} className={`${control} text-muted-foreground hover:text-destructive hidden md:flex`}>
                     <Trash2 className="size-4" />
                 </button>
