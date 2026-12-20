@@ -133,10 +133,18 @@ export default function VehicleAnalyticsPage({ vehicle, unitSystem, period, rang
                     </div>
                 )}
 
+                {analytics.incomplete && (
+                    <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                        {t('vehicles.operating_incomplete', { count: analytics.incompleteCount ?? 0 })}
+                    </p>
+                )}
+
                 {/* Headline row: total spent this period + the operating cost per km derived from it. */}
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="bg-surface-card flex flex-col gap-1 rounded-xl border p-5">
-                        <span className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{t('vehicles.total_spent')}</span>
+                        <span className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
+                            {analytics.incomplete ? t('vehicles.operating_incomplete_total') : t('vehicles.total_spent')}
+                        </span>
                         <span className="text-primary font-mono text-3xl font-semibold tabular-nums">{money(animatedTotal, analytics.currency)}</span>
                         <span className="text-muted-foreground text-xs">
                             {analytics.count} {t(analytics.count === 1 ? 'vehicles.expense_one' : 'vehicles.expense_other')} · {periodLabel[period]}

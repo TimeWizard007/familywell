@@ -36,7 +36,7 @@ class VehicleExpenses
      * doesn't have Spending enabled (the cost still lives on the maintenance history row regardless — we
      * simply don't mirror it into a module the family turned off).
      */
-    public static function record(Vehicle $vehicle, User $actor, float $amount, string $note, string $spentAt, ?int $maintenanceHistoryId = null, ?int $repairId = null, ?int $fuelEntryId = null, ?int $partRequestId = null): ?Spend
+    public static function record(Vehicle $vehicle, User $actor, float $amount, string $note, string $spentAt, ?int $maintenanceHistoryId = null, ?int $repairId = null, ?int $fuelEntryId = null, ?int $partRequestId = null, ?string $currency = null): ?Spend
     {
         $familyId = (int) $vehicle->family_id;
         if (! app(ModuleRegistry::class)->isEnabled('spending', $familyId)) {
@@ -47,10 +47,9 @@ class VehicleExpenses
         }
 
         $event = self::eventFor($familyId, $actor);
-        $currency = $event->currency;
+        $currency ??= $event->currency;
 
-        // buildSpend freezes the conversion to the event currency; here amount is already IN that currency
-        // (we default it to the family's currency), so base_amount == amount and no FX surprise appears.
+        // buildSpend freezes the conversion to the event currency.
         $spend = $event->spends()->create([
             'payer_id' => $actor->id,
             ...$event->buildSpend([

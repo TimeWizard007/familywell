@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Tenancy\BelongsToFamily;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -27,7 +28,10 @@ class VehicleFuelEntry extends Model
     protected $table = 'vehicles_fuel_entries';
 
     protected $fillable = [
-        'vehicle_id', 'filled_on', 'liters', 'cost', 'mileage', 'is_full_tank',
+        'vehicle_id', 'fuel_card_id', 'funding_source', 'filled_on', 'liters',
+        'volume_unit', 'volume_quantity', 'volume_nl', 'cost', 'currency', 'cost_minor',
+        'settled_money_minor', 'fx_rate', 'fx_status', 'operating_minor', 'operating_currency',
+        'operating_fx_status', 'period_starts_on', 'mileage', 'is_full_tank',
         'station', 'note', 'created_by', 'family_id',
     ];
 
@@ -37,11 +41,34 @@ class VehicleFuelEntry extends Model
         'cost' => 'float',
         'mileage' => 'integer',
         'is_full_tank' => 'boolean',
+        'volume_nl' => 'integer',
+        'cost_minor' => 'integer',
+        'settled_money_minor' => 'integer',
+        'operating_minor' => 'integer',
+        'period_starts_on' => 'date',
     ];
+
+    public const FUNDING_PERSONAL_CASH = 'personal_cash';
+
+    public const FUNDING_PERSONAL_CARD = 'personal_card';
+
+    public const FUNDING_PERSONAL_FUEL_CARD = 'personal_fuel_card';
+
+    public const FUNDING_EMPLOYER_FUEL_CARD = 'employer_fuel_card';
 
     public function vehicle(): BelongsTo
     {
         return $this->belongsTo(Vehicle::class, 'vehicle_id');
+    }
+
+    public function fuelCard(): BelongsTo
+    {
+        return $this->belongsTo(FuelCard::class, 'fuel_card_id');
+    }
+
+    public function expenseLink(): HasOne
+    {
+        return $this->hasOne(VehicleExpenseLink::class, 'fuel_entry_id');
     }
 
     public function creator(): BelongsTo
@@ -63,6 +90,18 @@ class VehicleFuelEntry extends Model
             'station' => $this->station,
             'note' => $this->note,
             'createdBy' => $this->created_by,
+            'fuelCardId' => $this->fuel_card_id,
+            'fundingSource' => $this->funding_source,
+            'volumeUnit' => $this->volume_unit,
+            'volumeQuantity' => $this->volume_quantity,
+            'currency' => $this->currency,
+            'costMinor' => $this->cost_minor,
+            'settledMoneyMinor' => $this->settled_money_minor,
+            'fxRate' => $this->fx_rate,
+            'fxStatus' => $this->fx_status,
+            'operatingMinor' => $this->operating_minor,
+            'operatingCurrency' => $this->operating_currency,
+            'operatingFxStatus' => $this->operating_fx_status,
         ];
     }
 }

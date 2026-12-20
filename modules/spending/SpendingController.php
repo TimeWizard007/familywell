@@ -1003,7 +1003,7 @@ class SpendingController extends Controller
     public function receiptFile(int $receipt): StreamedResponse
     {
         $receipt = SpendReceipt::findOrFail($receipt);
-        $spend = Spend::findOrFail($receipt->spend_id);
+        $spend = Spend::includingExcluded()->findOrFail($receipt->spend_id);
         abort_unless($this->access->canView(request()->user(), $this->event($spend->spend_event_id)), 403);
 
         // ?v=thumb serves the small variant (previews/library); default serves the full image.

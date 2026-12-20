@@ -1,0 +1,37 @@
+<?php
+
+namespace Modules\Vehicles;
+
+use App\Models\User;
+use App\Support\Tenancy\BelongsToFamily;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class FuelCardAlert extends Model
+{
+    use BelongsToFamily;
+
+    public const STATUS_CLAIMED = 'claimed';
+
+    public const STATUS_SENT = 'sent';
+
+    public const STATUS_FAILED = 'failed';
+
+    protected $table = 'vehicles_fuel_card_alerts';
+
+    protected $fillable = [
+        'family_id', 'fuel_card_id', 'period_id', 'recipient_id', 'identity',
+        'status', 'attempts', 'claimed_at', 'sent_at', 'last_error',
+    ];
+
+    protected $casts = [
+        'attempts' => 'integer',
+        'claimed_at' => 'datetime',
+        'sent_at' => 'datetime',
+    ];
+
+    public function recipient(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recipient_id');
+    }
+}

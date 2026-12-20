@@ -1,5 +1,26 @@
 [
     {
+        "version": "1.21",
+        "date": "2026-12-19",
+        "items": [
+            {
+                "module": "vehicles",
+                "title": "Fuel cards and allowances",
+                "text": "Keep a fuel card with a money limit, a volume limit, or both. See what is left in the current billing period, add a fill-up from the card, and get a reminder before it renews.",
+                "href": "/m/vehicles"
+            },
+            {
+                "module": "vehicles",
+                "title": "Employer fuel stays out of household totals",
+                "text": "A fill on an employer card still counts as a running cost for the car. It does not appear in household spending. You can convert an existing expense yourself, and undo that later.",
+                "href": "/m/vehicles/fuel-conversions"
+            }
+        ],
+        "fixes": [
+            "A car's running cost now says when a fill-up is missing a verified exchange rate, instead of showing a partial total as if it were complete."
+        ]
+    },
+    {
         "version": "1.20",
         "date": "2026-12-06",
         "items": [

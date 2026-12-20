@@ -15,7 +15,7 @@ class SpendingTrash implements TrashSource
     public static function list(User $user): Collection
     {
         $visible = SpendEvent::query()->visibleTo($user->id)->select('id');
-        $expenses = Spend::onlyTrashed()->with('event')
+        $expenses = Spend::includingExcluded()->onlyTrashed()->with('event')
             ->whereIn('spend_event_id', $visible)
             ->get()
             ->map(fn (Spend $s) => Trash::row($s, 'expense', self::title($s), $s->event?->name) + [
@@ -47,7 +47,7 @@ class SpendingTrash implements TrashSource
 
             return "/m/spending/events/{$transfer->spend_event_id}";
         }
-        $spend = $type === 'expense' ? Spend::onlyTrashed()->with('event')->find($id) : null;
+        $spend = $type === 'expense' ? Spend::includingExcluded()->onlyTrashed()->with('event')->find($id) : null;
         if (! $spend || ! $spend->event || ! app(ShareAccess::class)->canEdit($user, $spend->event)) {
             return null;
         }

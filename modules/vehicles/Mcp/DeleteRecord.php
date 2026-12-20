@@ -56,7 +56,8 @@ class DeleteRecord extends Tool
             'mileage' => $record->deleteReading(),
             'repair' => $record->deleteWithFiles(),
             'document' => $record->deleteWithFile(),
-            default => $record->delete(), // fuel fill; schedule (its past services stay in the history)
+            'fuel' => $record->fuel_card_id ? FuelRefuel::delete($record) : $record->delete(),
+            default => $record->delete(), // schedule (its past services stay in the history)
         };
 
         return Response::structured([

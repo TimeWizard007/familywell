@@ -92,7 +92,7 @@ class MediaLibraryController extends Controller
 
         if ($type === 'receipt') {
             $receipt = SpendReceipt::findOrFail($id);
-            $spend = Spend::findOrFail($receipt->spend_id); // family-scoped: 404s if not our family
+            $spend = Spend::includingExcluded()->findOrFail($receipt->spend_id); // family-scoped: 404s if not our family
             $event = SpendEvent::findOrFail($spend->spend_event_id);
             abort_unless($this->access->roleFor($request->user(), $event) !== null, 403);
             Storage::disk('r2')->delete($receipt->path);

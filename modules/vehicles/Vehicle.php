@@ -242,6 +242,10 @@ class Vehicle extends Model
      */
     public function logFuel(array $data, User $actor): VehicleFuelEntry
     {
+        if (! empty($data['fuel_card_id']) || ! empty($data['volume_quantity']) || ! empty($data['currency']) || ! empty($data['settled_amount'])) {
+            return FuelRefuel::create($this, $data, $actor);
+        }
+
         $entry = $this->fuelEntries()->create([
             'filled_on' => $data['filled_on'],
             'liters' => $data['liters'],

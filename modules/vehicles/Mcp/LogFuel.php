@@ -5,9 +5,11 @@ namespace Modules\Vehicles\Mcp;
 use App\Mcp\Tool;
 use App\Support\Tenancy\FamilyClock;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
+use Modules\Vehicles\VehicleExpenseLink;
 
 class LogFuel extends Tool
 {
@@ -32,7 +34,13 @@ class LogFuel extends Tool
             'full_tank' => $schema->boolean()->description('Filled to full (default true); needed for consumption figures.'),
             'station' => $schema->string()->description('Fuel station name.'),
             'note' => $schema->string()->description('Free-text note.'),
-            'add_expense' => $schema->boolean()->description('Also record the cost in Spending (default false, like the app).'),
+            'add_expense' => $schema->boolean()->description('Also record the cost in Spending (default false, like the app). Personal fuel cards default to true.'),
+            'fuel_card_id' => $schema->integer()->description('Optional fuel card id.'),
+            'volume_quantity' => $schema->number()->description('Original quantity in volume_unit. Defaults to liters.'),
+            'volume_unit' => $schema->string()->description('l, us_gal or imp_gal.'),
+            'currency' => $schema->string()->description('ISO currency of cost. Defaults to the card or family currency.'),
+            'settled_amount' => $schema->number()->description('Settled amount in the card currency when FX is unavailable.'),
+            'confirm_historical' => $schema->boolean()->description('Confirm opening a period before the earliest known card period.'),
         ];
     }
 
@@ -48,6 +56,12 @@ class LogFuel extends Tool
             'station' => ['nullable', 'string', 'max:120'],
             'note' => ['nullable', 'string', 'max:255'],
             'add_expense' => ['sometimes', 'boolean'],
+            'fuel_card_id' => ['nullable', 'integer'],
+            'volume_quantity' => ['nullable', 'numeric', 'gt:0'],
+            'volume_unit' => ['nullable', 'in:l,us_gal,imp_gal'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'settled_amount' => ['nullable', 'numeric', 'min:0'],
+            'confirm_historical' => ['sometimes', 'boolean'],
         ]);
         $v = VehicleData::vehicle($data['vehicle_id']);
         if (! $v) {
@@ -57,20 +71,35 @@ class LogFuel extends Tool
             return Response::error('Spending is not turned on for this family, so the fill cannot be recorded as an expense. Log it without add_expense.');
         }
 
-        $entry = $v->logFuel([
-            'filled_on' => $data['filled_on'] ?? FamilyClock::today(),
-            'liters' => $data['liters'],
-            'mileage' => (int) $data['mileage_km'],
-            'cost' => $data['cost'] ?? null,
-            'is_full_tank' => $data['full_tank'] ?? true,
-            'station' => $data['station'] ?? null,
-            'note' => $data['note'] ?? null,
-            'create_expense' => $data['add_expense'] ?? false,
-        ], $this->user());
+        try {
+            $payload = [
+                'filled_on' => $data['filled_on'] ?? FamilyClock::today(),
+                'liters' => $data['liters'],
+                'mileage' => (int) $data['mileage_km'],
+                'cost' => $data['cost'] ?? null,
+                'is_full_tank' => $data['full_tank'] ?? true,
+                'station' => $data['station'] ?? null,
+                'note' => $data['note'] ?? null,
+                'fuel_card_id' => $data['fuel_card_id'] ?? null,
+                'volume_quantity' => $data['volume_quantity'] ?? null,
+                'volume_unit' => $data['volume_unit'] ?? null,
+                'currency' => $data['currency'] ?? null,
+                'settled_amount' => $data['settled_amount'] ?? null,
+                'confirm_historical' => $data['confirm_historical'] ?? false,
+            ];
+            if (array_key_exists('add_expense', $data)) {
+                $payload['create_expense'] = (bool) $data['add_expense'];
+            }
+            $entry = $v->logFuel($payload, $this->user());
+        } catch (ValidationException $e) {
+            return Response::error(collect($e->errors())->flatten()->first() ?: 'Invalid fuel fill.');
+        }
+
+        $expenseRecorded = VehicleExpenseLink::where('fuel_entry_id', $entry->id)->exists();
 
         return Response::structured([
             'fuel_entry_id' => $entry->id,
-            'expense_recorded' => ($data['add_expense'] ?? false) && ! empty($data['cost']),
+            'expense_recorded' => $expenseRecorded,
             'vehicle' => VehicleData::summary($v->fresh(['maintenanceSchedules', 'documents'])),
         ]);
     }

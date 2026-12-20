@@ -5,10 +5,14 @@ namespace Modules\Vehicles;
 use App\Http\Controllers\Controller;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Spending\Currencies;
+use Modules\Spending\SpendSetting;
 
 /**
  * V1.1 Phase 1: FUEL — a lightweight per-vehicle fill-up log (NOT a full fuel-management system). The tab
@@ -40,6 +44,50 @@ class VehicleFuelController extends Controller
             'stats' => FuelStats::forEntries($entries),
             // Offer "also add to Spending" only when the family actually has Spending on.
             'canExpense' => app(ModuleRegistry::class)->isEnabled('spending', (int) CurrentFamily::id()),
+            'fuelCards' => FuelCard::query()->whereNull('archived_at')->orderBy('name')->get()
+                ->map(fn (FuelCard $card) => $card->toPayload(FuelCardPeriods::ensureCurrent($card)))->values(),
+            'currencies' => Currencies::ALL,
+            'defaultCurrency' => SpendSetting::defaultCurrency() ?? VehicleExpenses::currency((int) CurrentFamily::id()),
+            'prefillCardId' => $request->integer('card') ?: null,
+        ]);
+    }
+
+    /** Dry-run FX / allowance projection for the refuel form. Does not persist a fill. */
+    public function preview(Request $request, Vehicle $vehicle): JsonResponse
+    {
+        $this->authorizeVehicle($vehicle);
+        $data = $this->validateEntry($request);
+        try {
+            $normalized = FuelRefuel::normalize($vehicle, $data, null);
+        } catch (ValidationException $e) {
+            return response()->json(['ok' => false, 'errors' => $e->errors()], 422);
+        }
+
+        $card = ! empty($normalized['row']['fuel_card_id'])
+            ? FuelCard::query()->find($normalized['row']['fuel_card_id'])
+            : null;
+        $period = $card ? FuelCardPeriods::ensureContaining($card, $data['filled_on'], (bool) ($data['confirm_historical'] ?? false)) : null;
+        $usage = $period?->toPayload($card);
+        $addMoney = (int) ($normalized['row']['settled_money_minor'] ?? 0);
+        $addVolume = (int) ($normalized['row']['volume_nl'] ?? 0);
+
+        return response()->json([
+            'ok' => true,
+            'fxStatus' => $normalized['row']['fx_status'],
+            'fxRate' => $normalized['row']['fx_rate'],
+            'settledMoneyMinor' => $normalized['row']['settled_money_minor'],
+            'createExpense' => $normalized['create_expense'],
+            'fundingSource' => $normalized['row']['funding_source'],
+            'allowance' => $usage ? [
+                'moneyUsedMinor' => $usage['moneyUsedMinor'],
+                'volumeUsedNl' => $usage['volumeUsedNl'],
+                'moneyAvailableMinor' => $usage['moneyAvailableMinor'],
+                'volumeAvailableNl' => $usage['volumeAvailableNl'],
+                'projectedMoneyUsedMinor' => $usage['moneyUsedMinor'] + $addMoney,
+                'projectedVolumeUsedNl' => $usage['volumeUsedNl'] + $addVolume,
+                'moneyRemainingMinor' => $usage['moneyAvailableMinor'] === null ? null : $usage['moneyAvailableMinor'] - ($usage['moneyUsedMinor'] + $addMoney),
+                'volumeRemainingNl' => $usage['volumeAvailableNl'] === null ? null : $usage['volumeAvailableNl'] - ($usage['volumeUsedNl'] + $addVolume),
+            ] : null,
         ]);
     }
 
@@ -56,21 +104,12 @@ class VehicleFuelController extends Controller
         return back();
     }
 
-    /** Edit a fill's details. No expense/odometer side-effects — those are store-time only (avoids dupes). */
+    /** Edit a fill. Card-backed fills also refresh allowance usage and any linked household expense. */
     public function update(Request $request, Vehicle $vehicle, VehicleFuelEntry $entry): RedirectResponse
     {
         $this->authorizeEntry($vehicle, $entry);
-        $data = $this->validateEntry($request);
-
-        $entry->update([
-            'filled_on' => $data['filled_on'],
-            'liters' => $data['liters'],
-            'cost' => $data['cost'] ?? null,
-            'mileage' => $data['mileage'],
-            'is_full_tank' => $data['is_full_tank'] ?? true,
-            'station' => $data['station'] ?? null,
-            'note' => $data['note'] ?? null,
-        ]);
+        $data = $this->validateEntry($request, editing: true);
+        FuelRefuel::update($vehicle, $entry, $data, $request->user());
 
         return back();
     }
@@ -82,7 +121,11 @@ class VehicleFuelController extends Controller
     public function destroy(Request $request, Vehicle $vehicle, VehicleFuelEntry $entry): RedirectResponse
     {
         $this->authorizeEntry($vehicle, $entry);
-        $entry->delete();
+        if ($entry->fuel_card_id) {
+            FuelRefuel::delete($entry);
+        } else {
+            $entry->delete();
+        }
 
         return back();
     }
@@ -95,12 +138,19 @@ class VehicleFuelController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function validateEntry(Request $request): array
+    private function validateEntry(Request $request, bool $editing = false): array
     {
         return $request->validate([
             'filled_on' => ['required', 'date'],
-            'liters' => ['required', 'numeric', 'gt:0'],
+            'liters' => ['required_without:volume_quantity', 'nullable', 'numeric', 'gt:0'],
+            'volume_quantity' => ['nullable', 'numeric', 'gt:0'],
+            'volume_unit' => ['nullable', 'in:l,us_gal,imp_gal'],
             'cost' => ['nullable', 'numeric', 'min:0'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'settled_amount' => ['nullable', 'numeric', 'min:0'],
+            'fuel_card_id' => ['nullable', 'integer'],
+            'funding_source' => ['nullable', 'in:personal_cash,personal_card,personal_fuel_card,employer_fuel_card'],
+            'confirm_historical' => ['sometimes', 'boolean'],
             'mileage' => ['required', 'integer', 'min:0'],
             'is_full_tank' => ['sometimes', 'boolean'],
             'station' => ['nullable', 'string', 'max:120'],

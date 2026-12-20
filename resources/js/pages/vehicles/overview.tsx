@@ -552,7 +552,7 @@ function RunningCosts({ vehicle, analytics, unitSystem, t }: { vehicle: Vehicle;
     if (!analytics.hasData) return null;
 
     const stats: { icon: LucideIcon; label: string; value: string }[] = [
-        { icon: Receipt, label: t('vehicles.cost_ytd'), value: money(analytics.ytdTotal, analytics.currency) },
+        { icon: Receipt, label: t('vehicles.cost_ytd'), value: analytics.incomplete ? t('vehicles.operating_incomplete_short') : money(analytics.ytdTotal, analytics.currency) },
         { icon: Gauge, label: t('vehicles.operating_cost', { unit: distanceUnitLabel(unitSystem) }), value: costPerKmText(analytics.ytdCostPerKm, analytics.currency, unitSystem) },
         { icon: Fuel, label: t('vehicles.fuel_consumption_avg'), value: consumptionText(analytics.avgConsumption, unitSystem) },
     ];
@@ -568,6 +568,11 @@ function RunningCosts({ vehicle, analytics, unitSystem, t }: { vehicle: Vehicle;
                 </span>
                 <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
             </div>
+            {analytics.incomplete && (
+                <p className="text-sm text-amber-700 dark:text-amber-400">
+                    {t('vehicles.operating_incomplete', { count: analytics.incompleteCount ?? 0 })}
+                </p>
+            )}
             <div className="bg-border grid grid-cols-3 gap-px overflow-hidden rounded-xl border">
                 {stats.map((s) => (
                     <div key={s.label} className="bg-surface-card flex flex-col gap-0.5 p-3">

@@ -7,13 +7,14 @@
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use Modules\Notifications\PushAlert;
 use Modules\TaskReminders\ReminderDelivery;
 use Modules\TaskReminders\ReminderRecipientState;
 use Modules\TaskReminders\ReminderRule;
 use Modules\TaskReminders\ReminderSnooze;
-use Modules\Tasks\Task;
-use Modules\Tasks\TaskList;
 
 use function Pest\Laravel\actingAs;
 
@@ -109,7 +110,7 @@ it('backfills reminded_for into the delivery ledger as sent without inventing re
 
 it('still stamps reminded_for after a successful ledger send (observability mirror)', function () {
     [, $users, $list] = tickFamily();
-    \Illuminate\Support\Carbon::setTestNow('2026-12-10 16:50:00');
+    Carbon::setTestNow('2026-12-10 16:50:00');
     $task = addRemindedTask($users[0], $list, [
         'title' => 'Bins',
         'due_date' => '2026-12-10',
@@ -117,15 +118,15 @@ it('still stamps reminded_for after a successful ledger send (observability mirr
         'remind_offset_minutes' => 15,
     ]);
 
-    \Illuminate\Support\Facades\Notification::fake();
+    Notification::fake();
     test()->artisan('task-reminders:tick')->assertSuccessful();
-    \Illuminate\Support\Facades\Notification::assertSentTo($users[0], \Modules\Notifications\PushAlert::class);
+    Notification::assertSentTo($users[0], PushAlert::class);
     expect(ReminderRule::withoutGlobalScopes()->where('task_id', $task->id)->value('reminded_for'))
         ->toBe('2026-12-10T17:00')
         ->and(ReminderDelivery::withoutGlobalScopes()->where('task_id', $task->id)->where('status', 'sent')->count())
         ->toBe(1);
 
-    \Illuminate\Support\Carbon::setTestNow();
+    Carbon::setTestNow();
 });
 
 it('stores per-user snooze without changing task due date or time', function () {
@@ -138,6 +139,8 @@ it('stores per-user snooze without changing task due date or time', function () 
     ]);
     $key = ReminderRule::effectiveOccurrenceKey($task);
     $now = CarbonImmutable::parse('2026-12-10 16:00:00', 'UTC');
+    // activeFor() compares until_at with wall-clock now, so the assertion has to sit inside the snooze window.
+    Carbon::setTestNow($now);
 
     $snooze = ReminderSnooze::setFor($task, $users[0], $key, 15, $now);
     expect($snooze->duration_minutes)->toBe(15)
@@ -157,6 +160,8 @@ it('stores per-user snooze without changing task due date or time', function () 
     expect(ReminderSnooze::validDuration(15))->toBeTrue()
         ->and(ReminderSnooze::validDuration(7))->toBeFalse()
         ->and(ReminderSnooze::validDuration(ReminderSnooze::DEFAULT_DURATION))->toBeTrue();
+
+    Carbon::setTestNow();
 });
 
 it('rejects invalid advanced config helpers', function () {
