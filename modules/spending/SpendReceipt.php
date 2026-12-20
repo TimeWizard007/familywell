@@ -14,6 +14,6 @@ class SpendReceipt extends Model
 
     public function spend(): BelongsTo
     {
-        return $this->belongsTo(Spend::class, 'spend_id');
+        return $this->belongsTo(Spend::class, 'spend_id')->withoutGlobalScope('household');
     }
 }

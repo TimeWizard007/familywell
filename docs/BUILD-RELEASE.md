@@ -50,8 +50,8 @@ Keep these apart:
 | Kind | Current value |
 |---|---|
 | Upstream git tag | `v1.3.0` (`8d9bb3a`). The matching producer image does not contain invite-only registration. |
-| In-app "What's new" | `resources/changelog.json` version `1.20`, dated 2026-12-06 (FamilyWell in Polish). Prior entry: `1.19`. |
-| Fork image tag | Published `v1.3.0-invite.7`. Polish on `feature/polish-language-fw006` is the candidate for `v1.3.0-invite.8`. That tag does not exist yet. |
+| In-app "What's new" | `resources/changelog.json` version `1.21`, dated 2026-12-19 (fuel cards). Prior entry: `1.20`. |
+| Fork image tag | Candidate `v1.3.0-invite.9` for fuel cards on `feature/fuel-cards-fw007`. The release is not created yet. |
 
 Which image a given install runs is outside this repository.
 

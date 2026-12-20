@@ -47,7 +47,13 @@ class VehicleExpenseLink extends Model
 
     public function spend(): BelongsTo
     {
+        // Financial roll-ups keep the household scope. Conversion history loads excluded spends explicitly.
         return $this->belongsTo(Spend::class, 'spend_id');
+    }
+
+    public function spendIncludingExcluded(): BelongsTo
+    {
+        return $this->belongsTo(Spend::class, 'spend_id')->withoutGlobalScope('household');
     }
 
     public function history(): BelongsTo

@@ -1,5 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
-import { Bell, Send, Smartphone, UserPlus } from 'lucide-react';
+import { Bell, Fuel, Send, Smartphone, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { SettingsGroup, SettingsPage, SettingsRow, SettingsSwitch } from '@/components/settings-ui';
@@ -59,8 +59,9 @@ export default function Notifications({ categories }: { categories: Category[] }
     };
 
     // Module categories use the module's own name and icon (translated, like the nav); the rest are named here.
-    const label = (c: Category) => (MODULES[c.id] ? t(`nav.${c.id}`) : c.id === 'sharing' ? t('notifications.shared_with_me') : c.label);
-    const icon = (c: Category) => MODULES[c.id]?.icon ?? (c.id === 'sharing' ? UserPlus : Bell);
+    const label = (c: Category) =>
+        MODULES[c.id] ? t(`nav.${c.id}`) : c.id === 'sharing' ? t('notifications.shared_with_me') : c.id === 'fuel_cards' ? t('vehicles.fuel_cards') : c.label;
+    const icon = (c: Category) => MODULES[c.id]?.icon ?? (c.id === 'sharing' ? UserPlus : c.id === 'fuel_cards' ? Fuel : Bell);
     const blocked = !supported || needsInstall;
 
     return (

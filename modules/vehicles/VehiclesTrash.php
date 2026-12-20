@@ -48,7 +48,11 @@ class VehiclesTrash implements TrashSource
         if (! $record) {
             return null;
         }
-        $record->restore();
+        if ($type === 'fuel' && $record instanceof VehicleFuelEntry) {
+            FuelRefuel::restore($record);
+        } else {
+            $record->restore();
+        }
 
         return "/m/vehicles/{$record->vehicle_id}{$page}";
     }

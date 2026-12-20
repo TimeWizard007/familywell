@@ -5,7 +5,6 @@ namespace Modules\Vehicles;
 use App\Support\Tenancy\FamilyClock;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Modules\Spending\SpendSetting;
 
 /**
  * V1.1 Phase 3: per-vehicle COST & CONSUMPTION analytics. Derives everything from data already recorded in
@@ -59,17 +58,19 @@ class VehicleAnalytics
         // Display currency = the Vehicles event's currency (all linked spends share it). Fall back to the
         // family's spending default when there are no spends yet, so the header still reads sensibly.
         $currency = $links->first()?->spend?->currency
-            ?? SpendSetting::defaultCurrency((int) $vehicle->family_id)
-            ?? 'EUR';
+            ?? VehicleExpenses::currency((int) $vehicle->family_id);
 
         // Long ranges group the trend by month, else by day — same 90-day threshold the Spending screen uses.
         $byMonth = $start->diffInDays($end) > 90;
         $granularity = $byMonth ? 'month' : 'day';
 
         $total = 0;
+        $householdTotal = 0;
+        $employerFuelTotal = 0;
         $count = 0;
         $byType = array_fill_keys(self::TYPES, 0);
         $bucket = [];
+        $countedFillIds = [];
 
         foreach ($links as $link) {
             $spend = $link->spend;
@@ -78,12 +79,59 @@ class VehicleAnalytics
             }
             $cents = (int) $spend->base_amount;
             $total += $cents;
+            $householdTotal += $cents;
             $count++;
             $byType[self::typeOf($link)] += $cents;
+            if ($link->fuel_entry_id) {
+                $countedFillIds[$link->fuel_entry_id] = true;
+            }
 
             $key = $byMonth
                 ? $spend->spent_at->copy()->startOfMonth()->toDateString()
                 : $spend->spent_at->toDateString();
+            $bucket[$key] = ($bucket[$key] ?? 0) + $cents;
+        }
+
+        // Card-backed fills with no household Spend (employer fuel, or a personal-card opt-out) still
+        // belong in operating cost. Linked fills are already counted above, so they are skipped here.
+        $fills = $vehicle->fuelEntries()
+            ->whereNotNull('fuel_card_id')
+            ->whereBetween('filled_on', [$start->toDateString(), $end->toDateString()])
+            ->get();
+        $incompleteCount = 0;
+        foreach ($fills as $fill) {
+            if (isset($countedFillIds[$fill->id])) {
+                continue;
+            }
+            $unresolved = $fill->operating_fx_status === FuelFx::STATUS_UNRESOLVED
+                || ($fill->cost_minor !== null && $fill->operating_minor === null)
+                || ($fill->operating_currency && strtoupper((string) $fill->operating_currency) !== strtoupper($currency));
+            if ($unresolved) {
+                $incompleteCount++;
+
+                continue;
+            }
+            if ($fill->operating_minor === null) {
+                continue;
+            }
+            if ($fill->operating_currency && strtoupper((string) $fill->operating_currency) !== strtoupper($currency)) {
+                continue;
+            }
+            $cents = (int) $fill->operating_minor;
+            if ($cents <= 0) {
+                continue;
+            }
+            $total += $cents;
+            $count++;
+            $byType['fuel'] += $cents;
+            if ($fill->funding_source === VehicleFuelEntry::FUNDING_EMPLOYER_FUEL_CARD) {
+                $employerFuelTotal += $cents;
+            } else {
+                $householdTotal += $cents;
+            }
+            $key = $byMonth
+                ? $fill->filled_on->copy()->startOfMonth()->toDateString()
+                : $fill->filled_on->toDateString();
             $bucket[$key] = ($bucket[$key] ?? 0) + $cents;
         }
 
@@ -104,13 +152,17 @@ class VehicleAnalytics
         // measure the distance driven — e.g. too few odometer readings). Kept in cents-per-km so it shares
         // the money basis; the client formats it in the display currency + unit.
         $kmDriven = self::kmDriven($vehicle, $start, $endBound);
-        $costPerKm = ($kmDriven !== null && $kmDriven > 0 && $total > 0)
+        $costPerKm = ($incompleteCount === 0 && $kmDriven !== null && $kmDriven > 0 && $total > 0)
             ? round($total / $kmDriven, 2)
             : null;
 
         return [
             'currency' => $currency,
             'total' => $total,
+            'householdTotal' => $householdTotal,
+            'employerFuelTotal' => $employerFuelTotal,
+            'incomplete' => $incompleteCount > 0,
+            'incompleteCount' => $incompleteCount,
             'count' => $count,
             'byType' => $byTypeRows,
             'daily' => self::zeroFilled($bucket, $start, $end, $byMonth),
@@ -136,10 +188,12 @@ class VehicleAnalytics
         return [
             'currency' => $ytd['currency'],
             'ytdTotal' => $ytd['total'],
-            'ytdCostPerKm' => $ytd['costPerKm'],
+            'ytdCostPerKm' => $ytd['incomplete'] ? null : $ytd['costPerKm'],
             'avgConsumption' => $fuel['avgConsumption'],
+            'incomplete' => $ytd['incomplete'],
+            'incompleteCount' => $ytd['incompleteCount'],
             // Whether there's anything worth showing at all (so the Overview can hide an empty panel).
-            'hasData' => $ytd['total'] > 0 || $fuel['avgConsumption'] !== null,
+            'hasData' => $ytd['total'] > 0 || $fuel['avgConsumption'] !== null || $ytd['incomplete'],
         ];
     }
 
@@ -190,13 +244,20 @@ class VehicleAnalytics
                     ->where('vehicle_id', $vehicle->id)
                     ->join('spending_spends', 'spending_spends.id', '=', 'vehicles_expense_links.spend_id')
                     ->whereNull('spending_spends.deleted_at') // a raw join skips the SoftDeletes scope: leave trashed spends out
+                    ->where('spending_spends.household_excluded', false)
                     ->selectRaw('MIN(spending_spends.spent_at) as mn, MAX(spending_spends.spent_at) as mx')
                     ->first();
-                if (! $bounds || ! $bounds->mn || ! $bounds->mx) {
+                $fillBounds = $vehicle->fuelEntries()
+                    ->selectRaw('MIN(filled_on) as mn, MAX(filled_on) as mx')
+                    ->first();
+                $dates = array_filter([
+                    $bounds?->mn, $bounds?->mx, $fillBounds?->mn, $fillBounds?->mx,
+                ]);
+                if ($dates === []) {
                     return ['all_time', $today->copy()->startOfMonth(), $today->copy()];
                 }
 
-                return ['all_time', Carbon::parse($bounds->mn)->startOfDay(), Carbon::parse($bounds->mx)->startOfDay()];
+                return ['all_time', Carbon::parse(min($dates))->startOfDay(), Carbon::parse(max($dates))->startOfDay()];
             case 'custom':
                 $start = self::parseDate($from) ?? $today->copy()->startOfMonth();
                 $end = self::parseDate($to) ?? $today->copy();

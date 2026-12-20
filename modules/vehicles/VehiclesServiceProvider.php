@@ -23,13 +23,14 @@ use Modules\Notifications\NotificationCategories;
 use Modules\Shopping\ShoppingItem;
 use Modules\Tasks\Task;
 use Modules\Vehicles\Console\CheckVehicles;
+use Modules\Vehicles\Console\TickFuelCards;
 
 class VehiclesServiceProvider extends ServiceProvider
 {
     /** Register the daily sweep so `vehicles:check` is available to artisan + the scheduler. */
     public function register(): void
     {
-        $this->commands([CheckVehicles::class]);
+        $this->commands([CheckVehicles::class, TickFuelCards::class]);
     }
 
     public function boot(Hooks $hooks): void
@@ -70,6 +71,7 @@ class VehiclesServiceProvider extends ServiceProvider
         // Our notification category (maintenance-due pushes), so it gets its own on/off row on the
         // Notifications settings screen. Registration is idempotent (boot re-runs per request/worker).
         NotificationCategories::register('vehicles', 'Vehicles', 'car');
+        NotificationCategories::register('fuel_cards', 'Fuel cards', 'fuel', 'vehicles');
 
         // Km or miles: the "Region & units" sheet (onboarding step 1 and Settings, see App\Support\Region) guesses
         // it from a country (onboarding.region), shows the family's current one (family.region) and stores a
@@ -99,6 +101,7 @@ class VehiclesServiceProvider extends ServiceProvider
         // Deletes go to the 30-day trash (vehicles_list_trash / vehicles_restore).
         McpTools::register('vehicles', 'Vehicles', [
             Mcp\ListVehicles::class, Mcp\GetVehicle::class, Mcp\VehicleHistory::class, Mcp\ExportHistory::class,
+            Mcp\ListFuelCards::class, Mcp\GetFuelCard::class,
             Mcp\LogMileage::class, Mcp\LogFuel::class, Mcp\AddMaintenance::class, Mcp\UpdateMaintenance::class, Mcp\CompleteMaintenance::class,
             Mcp\AddRepair::class, Mcp\AddExpense::class, Mcp\AddDocument::class, Mcp\AttachFile::class,
             Mcp\DeleteRecord::class, Mcp\DeleteVehicle::class, Mcp\ListDeleted::class, Mcp\Restore::class,
@@ -147,6 +150,7 @@ class VehiclesServiceProvider extends ServiceProvider
         // whether the scheduler worker is live in prod (`php artisan vehicles:check`).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
             $schedule->command('vehicles:check')->dailyAt('07:00')->withoutOverlapping();
+            $schedule->command('vehicles:fuel-cards-tick')->everyMinute()->withoutOverlapping();
         });
 
         // Calendar: the next due date of each active maintenance schedule (explicit due_on, or computed from
@@ -220,6 +224,26 @@ class VehiclesServiceProvider extends ServiceProvider
                 Route::get('/providers/{provider}', [ServiceProvidersController::class, 'show'])->name('providers.show');
                 Route::patch('/providers/{provider}', [ServiceProvidersController::class, 'update'])->name('providers.update');
                 Route::delete('/providers/{provider}', [ServiceProvidersController::class, 'destroy'])->name('providers.destroy');
+
+                // FW-007 P1: fuel cards. STATIC paths before `/{vehicle}`. Reads are family-wide; writes are admin-only.
+                Route::get('/fuel-cards', [FuelCardsController::class, 'index'])->name('fuel-cards.index');
+                Route::get('/fuel-cards/new', [FuelCardsController::class, 'create'])->name('fuel-cards.create');
+                Route::get('/fuel-cards/period-preview', [FuelCardsController::class, 'periodPreview'])->name('fuel-cards.period-preview');
+                Route::post('/fuel-cards', [FuelCardsController::class, 'store'])->name('fuel-cards.store');
+                Route::get('/fuel-cards/{card}', [FuelCardsController::class, 'show'])->name('fuel-cards.show');
+                Route::get('/fuel-cards/{card}/edit', [FuelCardsController::class, 'edit'])->name('fuel-cards.edit');
+                Route::patch('/fuel-cards/{card}', [FuelCardsController::class, 'update'])->name('fuel-cards.update');
+                Route::post('/fuel-cards/{card}/archive', [FuelCardsController::class, 'archive'])->name('fuel-cards.archive');
+                Route::post('/fuel-cards/{card}/restore', [FuelCardsController::class, 'restore'])->name('fuel-cards.restore');
+                Route::get('/fuel-cards/{card}/periods', [FuelCardsController::class, 'periods'])->name('fuel-cards.periods');
+                Route::post('/fuel-cards/{card}/adjust', [FuelCardsController::class, 'adjust'])->name('fuel-cards.adjust');
+                // FW-007 P2: explicit existing-expense conversion. STATIC paths before `/{vehicle}`.
+                Route::get('/fuel-conversions', [FuelExpenseConversionController::class, 'index'])->name('fuel-conversions.index');
+                Route::get('/fuel-conversions/new', [FuelExpenseConversionController::class, 'create'])->name('fuel-conversions.create');
+                Route::post('/fuel-conversions/preview', [FuelExpenseConversionController::class, 'preview'])->name('fuel-conversions.preview');
+                Route::post('/fuel-conversions', [FuelExpenseConversionController::class, 'convert'])->name('fuel-conversions.convert');
+                Route::post('/fuel-conversions/{conversion}/reverse', [FuelExpenseConversionController::class, 'reverse'])->name('fuel-conversions.reverse');
+                Route::post('/{vehicle}/fuel-preview', [VehicleFuelController::class, 'preview'])->name('fuel.preview');
 
                 // Per-car Overview + edit + delete.
                 Route::get('/{vehicle}', [VehiclesController::class, 'show'])->name('show');

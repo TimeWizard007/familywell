@@ -35,8 +35,10 @@ class FuelStats
         $entryCount = $ordered->count();
         $totalLiters = round((float) $ordered->sum('liters'), 2);
 
-        $costEntries = $ordered->filter(fn (VehicleFuelEntry $e) => $e->cost !== null && $e->cost > 0);
-        $totalCost = round((float) $costEntries->sum('cost'), 2);
+        $incompleteCount = $ordered->filter(fn (VehicleFuelEntry $e) => $e->operating_fx_status === FuelFx::STATUS_UNRESOLVED
+            || ($e->cost_minor !== null && $e->operating_fx_status !== null && self::costMajor($e) === null))->count();
+        $costEntries = $ordered->filter(fn (VehicleFuelEntry $e) => self::costMajor($e) !== null && self::costMajor($e) > 0);
+        $totalCost = round((float) $costEntries->sum(fn (VehicleFuelEntry $e) => self::costMajor($e)), 2);
 
         // ---- Consumption: walk full-to-full segments -------------------------------------------------
         $segments = [];        // each: ['distance' => int km, 'liters' => float]
@@ -79,7 +81,7 @@ class FuelStats
             ? (int) $ordered->last()->mileage - (int) $ordered->first()->mileage
             : null;
 
-        $costPerKm = ($distanceTracked !== null && $distanceTracked > 0 && $totalCost > 0)
+        $costPerKm = ($incompleteCount === 0 && $distanceTracked !== null && $distanceTracked > 0 && $totalCost > 0)
             ? round($totalCost / $distanceTracked, 4)
             : null;
 
@@ -105,8 +107,10 @@ class FuelStats
             'avgConsumption' => $avgConsumption,
             'costPerKm' => $costPerKm,
             'distanceTracked' => $distanceTracked,
-            'monthlyCost' => $monthlyCost,
-            'annualCost' => $annualCost,
+            'monthlyCost' => $incompleteCount > 0 ? null : $monthlyCost,
+            'annualCost' => $incompleteCount > 0 ? null : $annualCost,
+            'incomplete' => $incompleteCount > 0,
+            'incompleteCount' => $incompleteCount,
         ];
     }
 
@@ -150,5 +154,18 @@ class FuelStats
         }
 
         return $points;
+    }
+
+    /** Household-consistent fill cost. Unresolved FX is omitted rather than summed in mixed currencies. */
+    public static function costMajor(VehicleFuelEntry $entry): ?float
+    {
+        if ($entry->operating_fx_status === FuelFx::STATUS_UNRESOLVED) {
+            return null;
+        }
+        if ($entry->operating_minor !== null) {
+            return ((int) $entry->operating_minor) / 100;
+        }
+
+        return $entry->cost !== null ? (float) $entry->cost : null;
     }
 }

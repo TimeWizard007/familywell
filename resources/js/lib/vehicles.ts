@@ -416,6 +416,18 @@ export type FuelEntry = {
     station: string | null;
     note: string | null;
     createdBy: number | null;
+    fuelCardId?: number | null;
+    fundingSource?: string | null;
+    volumeUnit?: string | null;
+    volumeQuantity?: string | number | null;
+    currency?: string | null;
+    costMinor?: number | null;
+    settledMoneyMinor?: number | null;
+    fxRate?: string | null;
+    fxStatus?: string | null;
+    operatingMinor?: number | null;
+    operatingCurrency?: string | null;
+    operatingFxStatus?: string | null;
 };
 
 // The computed fuel metrics for a vehicle (FuelStats::forEntries). All values metric; convert for display.
@@ -429,6 +441,8 @@ export type FuelStats = {
     distanceTracked: number | null; // km between first and last fill
     monthlyCost: number | null;
     annualCost: number | null;
+    incomplete?: boolean;
+    incompleteCount?: number;
 };
 
 // ---- Tyres (V1.1) ----------------------------------------------------------------------------------
@@ -500,6 +514,10 @@ export type VehicleAnalyticsData = {
     granularity: 'day' | 'month';
     kmDriven: number | null; // km driven across the period (from odometer history)
     costPerKm: number | null; // operating cost per km, in display CENTS per km
+    householdTotal?: number;
+    employerFuelTotal?: number;
+    incomplete?: boolean;
+    incompleteCount?: number;
 };
 
 // One consumption point (FuelStats::consumptionTrend) — L/100km at the fill that closed a full-to-full segment.
@@ -519,6 +537,8 @@ export type CompactAnalytics = {
     ytdCostPerKm: number | null; // display cents per km
     avgConsumption: number | null; // L/100km
     hasData: boolean;
+    incomplete?: boolean;
+    incompleteCount?: number;
 };
 
 // Colour per expense type, from the theme tokens so it tracks the active skin. Reuses the maintenance /

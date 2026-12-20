@@ -10,12 +10,12 @@ use App\Support\Modules\ModuleRegistry;
 // settings UI and the stacked-notification title. Registration is idempotent (boot re-runs per request).
 class NotificationCategories
 {
-    /** @var array<string, array{label: string, icon: string}> */
+    /** @var array<string, array{label: string, icon: string, module: ?string}> */
     private static array $categories = [];
 
-    public static function register(string $id, string $label, string $icon = 'bell'): void
+    public static function register(string $id, string $label, string $icon = 'bell', ?string $module = null): void
     {
-        self::$categories[$id] = ['label' => $label, 'icon' => $icon];
+        self::$categories[$id] = ['label' => $label, 'icon' => $icon, 'module' => $module];
     }
 
     /** @return array<string, array{label: string, icon: string}> */
@@ -37,7 +37,11 @@ class NotificationCategories
         $modules = array_map(fn ($m) => $m->id, $registry->discover());
         $enabled = $familyId ? $registry->enabledIds($familyId) : [];
 
-        return array_filter(self::$categories, fn ($id) => ! in_array($id, $modules, true) || in_array($id, $enabled, true), ARRAY_FILTER_USE_KEY);
+        return array_filter(self::$categories, function (array $meta, string $id) use ($modules, $enabled) {
+            $owner = $meta['module'] ?? $id;
+
+            return ! in_array($owner, $modules, true) || in_array($owner, $enabled, true);
+        }, ARRAY_FILTER_USE_BOTH);
     }
 
     public static function label(string $id): string

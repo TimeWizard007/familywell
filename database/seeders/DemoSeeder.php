@@ -46,7 +46,11 @@ use Modules\Spending\SpendEvent;
 use Modules\Spending\SpendSetting;
 use Modules\Tasks\Task;
 use Modules\Tasks\TaskList;
+use Modules\Vehicles\FuelCard;
+use Modules\Vehicles\FuelCardPeriods;
+use Modules\Vehicles\FuelRefuel;
 use Modules\Vehicles\Vehicle;
+use Modules\Vehicles\VehicleFuelEntry;
 use Modules\Vehicles\VehicleSetting;
 
 /**
@@ -488,6 +492,67 @@ class DemoSeeder extends Seeder
             'title' => $this->t('Replaced starter motor'), 'occurred_on' => $this->today->copy()->subDays(210), 'mileage' => $mi(94300),
             'cost' => 386.00, 'provider' => $this->t('Jiffy Lube'), 'notes' => $this->t('Intermittent no-start on cold mornings.'), 'created_by' => $david->id,
         ]);
+
+        $this->fuelCards($family, $crv, $camry, $sarah, $david, $mi, $gal);
+    }
+
+    private function fuelCards(Family $family, Vehicle $crv, Vehicle $camry, $sarah, $david, $mi, $gal): void
+    {
+        $currency = $this->currency();
+        $personal = FuelCard::create([
+            'name' => $this->t('Household fuel card'),
+            'description' => $this->t('Shared card for the family cars.'),
+            'icon' => 'fuel', 'color' => '#2F6B44', 'assigned_user_id' => $sarah->id, 'vehicle_id' => $crv->id,
+            'currency' => $currency, 'volume_unit' => $this->units() === 'imperial' ? 'us_gal' : 'l',
+            'funding_source' => 'personal', 'billing_start_day' => 1,
+            'money_limit_minor' => 25000, 'volume_limit_nl' => $this->units() === 'imperial' ? 151416471360 : 40000000000,
+            'rollover_money' => false, 'rollover_volume' => false, 'created_by' => $sarah->id,
+        ]);
+        $employer = FuelCard::create([
+            'name' => $this->t('Employer fleet card with a very long display name for wrap checks'),
+            'icon' => 'credit-card', 'color' => '#3E6E8E', 'assigned_user_id' => $david->id, 'vehicle_id' => $camry->id,
+            'currency' => $currency, 'volume_unit' => $this->units() === 'imperial' ? 'us_gal' : 'l',
+            'funding_source' => 'employer', 'billing_start_day' => 10,
+            'money_limit_minor' => 8000, 'volume_limit_nl' => $this->units() === 'imperial' ? 45424941312 : 12000000000,
+            'created_by' => $sarah->id,
+        ]);
+        $unlimited = FuelCard::create([
+            'name' => $this->t('Unlimited workshop card'),
+            'icon' => 'fuel', 'color' => '#C99A3A', 'vehicle_id' => $crv->id,
+            'currency' => $currency, 'volume_unit' => 'l',
+            'funding_source' => 'personal', 'billing_start_day' => 1,
+            'money_limit_minor' => null, 'volume_limit_nl' => null, 'created_by' => $sarah->id,
+        ]);
+        FuelCardPeriods::ensureCurrent($personal);
+        FuelCardPeriods::ensureCurrent($employer);
+        FuelCardPeriods::ensureCurrent($unlimited);
+
+        $unit = $personal->volume_unit;
+        FuelRefuel::create($crv, [
+            'filled_on' => $this->today->copy()->subDays(3)->toDateString(),
+            'volume_quantity' => $unit === 'us_gal' ? '11.2' : '42.4',
+            'volume_unit' => $unit, 'liters' => $gal(11.2),
+            'cost' => 48.90, 'currency' => $currency, 'mileage' => $mi(62380),
+            'is_full_tank' => true, 'station' => $this->t('Costco Gas'),
+            'fuel_card_id' => $personal->id, 'create_expense' => true,
+        ], $sarah);
+        FuelRefuel::create($camry, [
+            'filled_on' => $this->today->copy()->subDays(2)->toDateString(),
+            'volume_quantity' => $unit === 'us_gal' ? '14.5' : '54.9',
+            'volume_unit' => $unit, 'liters' => $gal(14.5),
+            'cost' => 92.40, 'currency' => $currency, 'mileage' => $mi(98190),
+            'is_full_tank' => true, 'station' => $this->t('Shell'),
+            'fuel_card_id' => $employer->id,
+        ], $david);
+        FuelRefuel::create($crv, [
+            'filled_on' => $this->today->copy()->subDay()->toDateString(),
+            'volume_quantity' => '18', 'volume_unit' => 'l', 'liters' => 18,
+            'cost' => 22.00, 'currency' => $currency === 'USD' ? 'EUR' : 'USD',
+            'settled_amount' => 22.00, 'mileage' => $mi(62400),
+            'fuel_card_id' => $unlimited->id, 'create_expense' => false,
+        ], $sarah);
+        $orphan = VehicleFuelEntry::query()->where('fuel_card_id', $unlimited->id)->latest('id')->first();
+        $orphan?->forceFill(['operating_fx_status' => 'unresolved', 'operating_minor' => null])->save();
     }
 
     // ---- Tasks ---------------------------------------------------------------------------------------

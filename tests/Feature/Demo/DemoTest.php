@@ -60,7 +60,7 @@ function demoSnapshot(int $familyId, bool $exact): array
             ->map(fn ($r) => collect((array) $r)
                 // *_ids: id lists (days_days.person_ids) shift between resets just like *_id columns.
                 // url: calendar_subscriptions.url is encrypted with a random IV, so the same link never encrypts the same twice.
-                ->when(! $exact, fn ($c) => $c->except(['id', 'created_at', 'updated_at', 'touched_at', 'done_at', 'bought_at', 'url'])->reject(fn ($v, $k) => $k !== 'family_id' && (str_ends_with($k, '_id') || str_ends_with($k, '_ids'))))
+                ->when(! $exact, fn ($c) => $c->except(['id', 'created_at', 'updated_at', 'touched_at', 'done_at', 'bought_at', 'claimed_at', 'sent_at', 'url'])->reject(fn ($v, $k) => $k !== 'family_id' && (str_ends_with($k, '_id') || str_ends_with($k, '_ids'))))
                 ->sortKeys()->toJson())
             ->sort()->values()->all();
     }
@@ -100,7 +100,8 @@ it('creates the flagged demo family with five members and every module filled', 
         ->and($count('inventory_items'))->toBeGreaterThan(20)
         ->and($count('vehicles_vehicles'))->toBe(2)
         ->and($count('vehicles_maintenance_schedules'))->toBe(10)
-        ->and($count('vehicles_fuel_entries'))->toBe(8)
+        ->and($count('vehicles_fuel_entries'))->toBe(11)
+        ->and($count('vehicles_fuel_cards'))->toBe(3)
         ->and($count('vehicles_repairs'))->toBe(2)
         ->and($count('tasks_lists'))->toBe(3)
         ->and($count('notes_notes'))->toBe(7)

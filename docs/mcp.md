@@ -40,7 +40,7 @@ per-module `TrashSource`); `trash:purge` removes it for good afterwards.
 | Shopping | `shopping_list_shopping_lists`, `shopping_get_list`, `shopping_search` | `shopping_create_list`, `shopping_update_list`, `shopping_add_item`, `shopping_update_item`, `shopping_delete_list`, `shopping_delete_item`, `shopping_list_trash`, `shopping_restore` |
 | Spending | `spending_list_expenses`, `spending_get_expense`, `spending_get_summary`, `spending_list_categories` | `spending_add_expense`, `spending_update_expense`, `spending_delete_expense`, `spending_list_trash`, `spending_restore` |
 | Notes | `notes_list`, `notes_get`, `notes_search` | `notes_create`, `notes_update`, `notes_delete`, `notes_list_trash`, `notes_restore` |
-| Vehicles | `vehicles_list`, `vehicles_get`, `vehicles_get_history`, `vehicles_export_history` (signed PDF link, 24 h) | `vehicles_log_mileage`, `vehicles_log_fuel`, `vehicles_add_maintenance`, `vehicles_update_maintenance`, `vehicles_complete_maintenance`, `vehicles_add_repair`, `vehicles_add_expense`, `vehicles_add_document`, `vehicles_attach_file`, `vehicles_delete_record`, `vehicles_delete_vehicle` |
+| Vehicles | `vehicles_list`, `vehicles_get`, `vehicles_get_history`, `vehicles_export_history` (signed PDF link, 24 h), `vehicles_list_fuel_cards`, `vehicles_get_fuel_card` | `vehicles_log_mileage`, `vehicles_log_fuel`, `vehicles_add_maintenance`, `vehicles_update_maintenance`, `vehicles_complete_maintenance`, `vehicles_add_repair`, `vehicles_add_expense`, `vehicles_add_document`, `vehicles_attach_file`, `vehicles_delete_record`, `vehicles_delete_vehicle` |
 | Contacts | `contacts_list` (with search), `contacts_get` | `contacts_create`, `contacts_update`, `contacts_delete` |
 | Birthdays | `birthdays_list` (soonest first, `within_days`) | `birthdays_add`, `birthdays_update`, `birthdays_delete` |
 | Recipes | `recipes_list` (search title / tag / ingredient), `recipes_get`, `recipes_scale` | `recipes_create`, `recipes_update`, `recipes_set_photo`, `recipes_add_to_shopping`, `recipes_delete` |
@@ -63,6 +63,8 @@ the bytes. URL downloads are https-only, refuse private/reserved addresses on ev
 and stop reading past the size cap. A service invoice/deviz is filed as a `service_invoice` document (service
 records have no attachments of their own). Claude.ai cannot pass the bytes of a chat attachment; there the
 assistant creates the record and links the person to the app page to upload the file.
+
+**Fuel cards:** `vehicles_list_fuel_cards` and `vehicles_get_fuel_card` return authorized cards with current allowance usage and period history. `vehicles_log_fuel` still accepts the original litres/cost fields. Optional `fuel_card_id`, original quantity/unit, currency and `settled_amount` follow the same authorization, FX and accounting rules as the web form. Employer-funded fills do not create a household expense. Ordinary Spending MCP summaries omit household-excluded expenses.
 
 **Mileage dates:** `vehicles_log_mileage` takes an optional past `date`. A reading dated before today goes into the
 history at that date, must fit between the readings around it (and not exceed today's odometer), and leaves the

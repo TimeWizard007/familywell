@@ -39,11 +39,15 @@ class VehiclesController extends Controller
         $vehicles = Vehicle::query()->with('maintenanceSchedules')->orderBy('make')->orderBy('model')->get()
             ->map(fn (Vehicle $v) => $this->cardPayload($v))->values();
 
+        $fuelCards = FuelCard::query()->whereNull('archived_at')->orderBy('name')->get()
+            ->map(fn (FuelCard $card) => $card->toPayload(FuelCardPeriods::ensureCurrent($card)))->values();
+
         return Inertia::render('vehicles/index', [
             'vehicles' => $vehicles,
             'unitSystem' => VehicleSetting::current()->unit_system,
             // The settings gear is admin-only (writes are gated server-side); hide the control for members.
             'canManage' => $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
+            'fuelCards' => $fuelCards,
         ]);
     }
 

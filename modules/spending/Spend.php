@@ -29,7 +29,7 @@ class Spend extends Model
     protected $table = 'spending_spends';
 
     // receipt_path is legacy (single receipt); receipts are now rows in spending_receipts.
-    protected $fillable = ['spend_event_id', 'payer_id', 'payer_guest_id', 'source_id', 'amount', 'currency', 'base_amount', 'rate', 'category', 'store', 'note', 'receipt_path', 'spent_at', 'created_by', 'count_in_monthly'];
+    protected $fillable = ['spend_event_id', 'payer_id', 'payer_guest_id', 'source_id', 'amount', 'currency', 'base_amount', 'rate', 'category', 'store', 'note', 'receipt_path', 'spent_at', 'created_by', 'count_in_monthly', 'household_excluded'];
 
     protected $casts = [
         'amount' => 'integer',      // original amount in `currency`, minor units
@@ -37,6 +37,7 @@ class Spend extends Model
         'rate' => 'decimal:8',
         'spent_at' => 'date',
         'count_in_monthly' => 'boolean', // null = follow the list (SpendEvent::count_in_monthly)
+        'household_excluded' => 'boolean',
     ];
 
     // Mirror the column default so a freshly created model reads 'other' without a refresh.
@@ -44,6 +45,12 @@ class Spend extends Model
 
     protected static function booted(): void
     {
+        // Employer-funded fuel conversions keep the Spend row but must vanish from every household
+        // total, list balance and settle-up. Conversion/reversal load them without this scope.
+        static::addGlobalScope('household', function (Builder $builder) {
+            $builder->where($builder->getModel()->getTable().'.household_excluded', false);
+        });
+
         // Archived lists are read-only (SpendEvent::assertWritable). Checks the list it's in AND the one
         // it was in, so it can't be moved into or out of an archived list either. A trash restore
         // (deleted_at changing) is allowed: it puts back what was there. Trash purge (force delete) too.
@@ -72,6 +79,12 @@ class Spend extends Model
                 Storage::disk('r2')->delete($spend->receipt_path); // legacy single receipt, if present
             }
         });
+    }
+
+    /** Household totals stay scoped; authorized recovery, conversion and trash load excluded rows explicitly. */
+    public static function includingExcluded(): Builder
+    {
+        return static::withoutGlobalScope('household');
     }
 
     /**

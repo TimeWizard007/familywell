@@ -21,7 +21,8 @@ class PurgeTrash extends Command
         $cutoff = now()->subDays(Trash::days());
         foreach (Trash::models() as $model) {
             $count = 0;
-            $model::onlyTrashed()->where((new $model)->getDeletedAtColumn(), '<', $cutoff)
+            $query = method_exists($model, 'includingExcluded') ? $model::includingExcluded() : $model::query();
+            $query->onlyTrashed()->where((new $model)->getDeletedAtColumn(), '<', $cutoff)
                 ->chunkById(200, function ($rows) use (&$count) {
                     foreach ($rows as $row) {
                         $row->forceDelete();

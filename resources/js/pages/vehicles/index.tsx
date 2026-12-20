@@ -1,15 +1,18 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Car, ChevronRight, Gauge, Plus, Settings, Wrench } from 'lucide-react';
+import { Car, ChevronRight, CreditCard, Gauge, Plus, Settings, Wrench } from 'lucide-react';
 
 import AppLayout from '@/layouts/app-layout';
 import { useAddAction } from '@/lib/add-action';
 import { useT, type TFn } from '@/lib/i18n';
 import { mileageText, STATE_META, stateLabel, vehicleSubtitle, vehicleTitle, type UnitSystem, type Vehicle } from '@/lib/vehicles';
+import type { FuelCard } from '@/lib/fuel-cards';
 import type { BreadcrumbItem } from '@/types';
 
-type Props = { vehicles: Vehicle[]; unitSystem: UnitSystem; canManage: boolean };
+import { FuelCardSummary } from './fuel-cards/summary';
 
-export default function VehiclesIndex({ vehicles, unitSystem, canManage }: Props) {
+type Props = { vehicles: Vehicle[]; unitSystem: UnitSystem; canManage: boolean; fuelCards?: FuelCard[] };
+
+export default function VehiclesIndex({ vehicles, unitSystem, canManage, fuelCards = [] }: Props) {
     const t = useT();
     const breadcrumbs: BreadcrumbItem[] = [{ title: t('vehicles.title'), href: '/m/vehicles' }];
     // The mobile nav "+" adds a car from this screen.
@@ -47,6 +50,29 @@ export default function VehiclesIndex({ vehicles, unitSystem, canManage }: Props
                         <AddVehicleButton t={t} />
                     </div>
                 </header>
+
+                <section className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="font-heading text-primary flex items-center gap-2 text-lg">
+                            <CreditCard className="size-4" /> {t('vehicles.fuel_cards')}
+                        </h2>
+                        <div className="flex flex-wrap gap-2">
+                            <Link href="/m/vehicles/fuel-cards" className="text-muted-foreground hover:text-primary text-sm">
+                                {t('vehicles.fuel_cards_all')}
+                            </Link>
+                            {canManage && (
+                                <Link href="/m/vehicles/fuel-cards/new" className="text-primary text-sm font-medium">
+                                    {t('vehicles.fuel_card_add')}
+                                </Link>
+                            )}
+                        </div>
+                    </div>
+                    {fuelCards.length === 0 ? (
+                        <p className="text-muted-foreground text-sm">{t('vehicles.fuel_cards_empty')}</p>
+                    ) : (
+                        fuelCards.map((card) => <FuelCardSummary key={card.id} card={card} />)
+                    )}
+                </section>
 
                 {vehicles.length === 0 ? (
                     <EmptyState t={t} />
