@@ -10,13 +10,15 @@ export type InvUnit = 'pieces' | 'g' | 'kg' | 'ml' | 'L' | 'packs' | 'bottles' |
 export type InvItem = {
     id: number;
     name: string;
-    quantity: number | null;
+    quantity: number | string | null;
+    quantityExact?: string | null;
     unit: string;
     category: string | null;
     location: string | null;
     shop: string | null; // shop NAME (as Shopping stores it), or null for none
-    minQuantity: number;
-    targetQuantity: number | null;
+    minQuantity: number | string;
+    targetQuantity: number | string | null;
+    productPublicId?: string | null;
     expiresAt: string | null;
     autoReplenish: boolean;
     notes: string | null;
@@ -32,7 +34,16 @@ export type InvItem = {
 };
 
 export type InvCategory = { key: string; name: string; icon: string; color: string; isDefault: boolean };
-export type InvLocation = { key: string; name: string; icon: string; isDefault: boolean };
+export type InvLocation = {
+    key: string;
+    name: string;
+    icon: string;
+    isDefault: boolean;
+    publicId?: string | null;
+    parentId?: number | null;
+    depth?: number;
+    archived?: boolean;
+};
 
 // Colour per state, drawn from the theme tokens so it tracks the active skin: green = healthy,
 // amber = attention, red = urgent (empty/expired), grey = unknown. `tone` groups them for filters.
@@ -75,17 +86,18 @@ export const unitLabel = (t: TFn, unit: string): string => {
 };
 
 /** "4 pcs" / "Unknown" — the quantity as shown next to an item. */
-export const qtyText = (t: TFn, item: Pick<InvItem, 'quantity' | 'unit'>): string => {
-    if (item.quantity === null) return t('inventory.qty_unknown');
-    return `${fmtNumber(item.quantity)} ${unitLabel(t, item.unit)}`;
+export const qtyText = (t: TFn, item: Pick<InvItem, 'quantity' | 'quantityExact' | 'unit'>): string => {
+    const exact = item.quantityExact ?? (item.quantity == null ? null : String(item.quantity));
+    if (exact === null) return t('inventory.qty_unknown');
+    return `${fmtNumber(exact)} ${unitLabel(t, item.unit)}`;
 };
 
-/** Trim a decimal to a clean display (12.00 -> "12", 1.50 -> "1.5"). */
-export const fmtNumber = (n: number): string => {
-    if (Number.isInteger(n)) return String(n);
-    return String(Number(n.toFixed(2)));
+/** Trim a decimal to a clean display without IEEE stock arithmetic. */
+export const fmtNumber = (n: number | string): string => {
+    const raw = String(n);
+    if (!raw.includes('.')) return raw.replace(/^0+(?=\d)/, '') || '0';
+    return raw.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') || '0';
 };
 
 /** Index category/location payload rows by their `key`, for O(1) label/icon lookups in a render. */
-export const byKey = <T extends { key: string }>(rows: T[]): Record<string, T> =>
-    Object.fromEntries(rows.map((r) => [r.key, r]));
+export const byKey = <T extends { key: string }>(rows: T[]): Record<string, T> => Object.fromEntries(rows.map((r) => [r.key, r]));

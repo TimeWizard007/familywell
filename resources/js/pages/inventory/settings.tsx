@@ -14,10 +14,13 @@ type Settings = {
     unitSystem: string;
     autoAddLow: boolean;
     autoAddEmpty: boolean;
+    autoReceive: boolean;
     notifyLow: boolean;
     notifyEmpty: boolean;
     notifyExpired: boolean;
+    notifyExpiring: boolean;
     notifyStale: boolean;
+    offEnabled: boolean;
 };
 
 type Props = {
@@ -41,10 +44,13 @@ export default function InventorySettings({ settings, unitSystems, replenishment
         unit_system: string;
         auto_add_low: boolean;
         auto_add_empty: boolean;
+        auto_receive: boolean;
         notify_low: boolean;
         notify_empty: boolean;
         notify_expired: boolean;
+        notify_expiring: boolean;
         notify_stale: boolean;
+        off_enabled: boolean;
     }>;
     // Optimistic toggle overlay keyed by the request field name, so a switch flips instantly and only
     // snaps back if the patch fails. Render each toggle's `on` through `flag(field, serverValue)`.
@@ -125,6 +131,13 @@ export default function InventorySettings({ settings, unitSystems, replenishment
                         disabled={!canManage}
                         onToggle={() => toggle('auto_add_empty', flag('auto_add_empty', settings.autoAddEmpty))}
                     />
+                    <ToggleRow
+                        label={t('inventory.auto_receive')}
+                        hint={t('inventory.auto_receive_hint')}
+                        on={flag('auto_receive', settings.autoReceive)}
+                        disabled={!canManage}
+                        onToggle={() => toggle('auto_receive', flag('auto_receive', settings.autoReceive))}
+                    />
                 </section>
 
                 {/* Notifications: which conditions may raise an alert for the family. */}
@@ -152,12 +165,32 @@ export default function InventorySettings({ settings, unitSystems, replenishment
                         onToggle={() => toggle('notify_expired', flag('notify_expired', settings.notifyExpired))}
                     />
                     <ToggleRow
+                        label={t('inventory.notify_expiring')}
+                        on={flag('notify_expiring', settings.notifyExpiring)}
+                        disabled={!canManage}
+                        onToggle={() => toggle('notify_expiring', flag('notify_expiring', settings.notifyExpiring))}
+                    />
+                    <ToggleRow
                         label={t('inventory.notify_stale')}
                         on={flag('notify_stale', settings.notifyStale)}
                         disabled={!canManage}
                         onToggle={() => toggle('notify_stale', flag('notify_stale', settings.notifyStale))}
                     />
                     <p className="text-muted-foreground mt-2 text-xs">{t('inventory.notify_footnote')}</p>
+                </section>
+
+                <section className="bg-surface-card flex flex-col gap-1 rounded-xl border p-5">
+                    <div className="mb-2">
+                        <h2 className="font-heading text-primary text-lg">{t('inventory.off_settings')}</h2>
+                        <p className="text-muted-foreground text-sm">{t('inventory.off_settings_desc')}</p>
+                    </div>
+                    <ToggleRow
+                        label={t('inventory.off_enabled')}
+                        hint={t('inventory.off_enabled_hint')}
+                        on={flag('off_enabled', settings.offEnabled)}
+                        disabled={!canManage}
+                        onToggle={() => toggle('off_enabled', flag('off_enabled', settings.offEnabled))}
+                    />
                 </section>
 
                 {/* Manage the family's categories/locations (defined elsewhere; linked here per the spec). */}

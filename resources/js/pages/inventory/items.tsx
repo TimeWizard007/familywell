@@ -10,6 +10,7 @@ import { useAddAction } from '@/lib/add-action';
 import { openNewOnArrival } from '@/lib/create-intent';
 import { useT, type TFn } from '@/lib/i18n';
 import { byKey, catLabel, locLabel, stateLabel, type InvCategory, type InvItem, type InvLocation, type InvState } from '@/lib/inventory';
+import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { relativeTime } from '@/lib/notifications';
 import type { BreadcrumbItem } from '@/types';
 
@@ -19,6 +20,7 @@ type Props = {
     locations: InvLocation[];
     shops: string[];
     statuses: InvState[];
+    familyId?: number;
 };
 
 // Read a query param once for the initial filter (e.g. arriving from a category browse card).
@@ -27,8 +29,9 @@ function initialParam(name: string): string {
     return new URLSearchParams(window.location.search).get(name) ?? 'all';
 }
 
-export default function InventoryItems({ items, categories, locations, shops, statuses }: Props) {
+export default function InventoryItems({ items, categories, locations, shops, statuses, familyId }: Props) {
     const t = useT();
+    useInventoryRealtime(familyId);
     const catMap = byKey(categories);
     const locMap = byKey(locations);
     const breadcrumbs: BreadcrumbItem[] = [

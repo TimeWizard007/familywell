@@ -7,6 +7,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
+use Modules\Inventory\ExactQty;
 
 // Not #[IsIdempotent]: a relative `change` applied twice moves the stock twice.
 class AdjustQuantity extends Tool
@@ -25,8 +26,8 @@ class AdjustQuantity extends Tool
     {
         return [
             'item_id' => $schema->integer()->description('Stock item id, from inventory_list.')->required(),
-            'change' => $schema->number()->description('Signed amount, e.g. -1 for one used, 6 for six bought.'),
-            'quantity' => $schema->number()->description('The new total in stock (instead of change).'),
+            'change' => $schema->string()->description('Signed exact decimal string, e.g. "-1" for one used, "6" for six bought. JSON numbers remain accepted.'),
+            'quantity' => $schema->string()->description('The new total in stock as an exact decimal string (instead of change). JSON numbers remain accepted.'),
         ];
     }
 
@@ -34,19 +35,32 @@ class AdjustQuantity extends Tool
     {
         $data = $request->validate([
             'item_id' => ['required', 'integer'],
-            'change' => ['nullable', 'numeric', 'required_without:quantity', 'prohibits:quantity'],
-            'quantity' => ['nullable', 'numeric', 'min:0', 'required_without:change'],
+            'change' => ['nullable', 'required_without:quantity', 'prohibits:quantity'],
+            'quantity' => ['nullable', 'required_without:change'],
         ]);
         $item = InventoryData::item($data['item_id']);
         if (! $item) {
             return $this->notFound('Item');
         }
 
-        // The app's quick update takes an absolute amount; a change is resolved against the current stock
-        // ("unknown" counts as 0, same as the app's delta) and must not go below zero (its min:0 rule).
-        $after = isset($data['quantity']) ? (float) $data['quantity'] : (float) ($item->quantity ?? 0) + (float) $data['change'];
-        if ($after < 0) {
-            return Response::error("Only {$item->quantity} {$item->unit} of {$item->name} in stock, so it cannot go down by ".abs((float) $data['change']).'.');
+        $current = $item->authoritativeQuantity() ?? '0';
+        if (isset($data['quantity'])) {
+            $after = ExactQty::fromInput($data['quantity']);
+        } else {
+            $rawChange = $data['change'];
+            if (is_int($rawChange)) {
+                $signed = ExactQty::signed((string) $rawChange);
+            } elseif (is_float($rawChange)) {
+                $signed = ExactQty::signed(rtrim(rtrim(sprintf('%.6F', $rawChange), '0'), '.') ?: '0');
+            } else {
+                $signed = ExactQty::signed((string) $rawChange);
+            }
+            $negative = ExactQty::isNegative($signed);
+            $magnitude = ExactQty::abs($signed);
+            $after = $negative ? ExactQty::sub($current, $magnitude) : ExactQty::add($current, $magnitude);
+        }
+        if (ExactQty::isNegative($after)) {
+            return Response::error("Only {$current} {$item->unit} of {$item->name} in stock, so it cannot go down by ".ExactQty::abs((string) $data['change']).'.');
         }
         $item->setQuantity($after, $this->user()->id);
 

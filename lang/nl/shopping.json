@@ -374,5 +374,11 @@
     "bulk_stale": "Sommige geselecteerde producten staan niet meer op deze lijst. Er is niets gewijzigd.",
     "bulk_wrong_list": "Sommige geselecteerde producten horen bij een andere lijst. Er is niets gewijzigd.",
     "bulk_empty": "Selecteer minstens één product.",
-    "bulk_limit": "Selecteer maximaal :count producten tegelijk."
+    "bulk_limit": "Selecteer maximaal :count producten tegelijk.",
+    "inventory_product_label": "Voorraadproduct",
+    "inventory_product_none": "Niet gekoppeld",
+    "inventory_link_forbidden": "Deze lijst kan geen voorraadproducten koppelen.",
+    "inventory_link_invalid": "Kies een product uit de catalogus van dit gezin.",
+    "put_away_purchases": "Gekoppelde aankopen opbergen",
+    "scan_product": "Product scannen"
 }

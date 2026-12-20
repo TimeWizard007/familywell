@@ -1,10 +1,11 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Check, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { FormEventHandler, useState } from 'react';
 
 import { IconPicker } from '@/components/icon-picker';
 import InputError from '@/components/input-error';
 import { LucideIcon } from '@/components/lucide-icon';
+import { Picker } from '@/components/picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,7 +18,7 @@ import { save } from '@/lib/save';
 import type { BreadcrumbItem } from '@/types';
 
 // A location card carries its item tallies plus the DB id used by the manage endpoints.
-type LocRow = InvLocation & { id: number; count: number; low: number; empty: number };
+type LocRow = InvLocation & { id: number; count: number; low: number; empty: number; parentId?: number | null; depth?: number; archived?: boolean };
 
 type Props = { locations: LocRow[]; canManage: boolean };
 
@@ -47,14 +48,14 @@ export default function InventoryLocations({ locations, canManage }: Props) {
                         {t('inventory.no_locations')}
                     </p>
                 ) : (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                         {locations.map((l) => (
-                            <LocationRow key={l.key} l={l} canManage={canManage} locMap={locMap} />
+                            <LocationRow key={l.key} l={l} canManage={canManage} locMap={locMap} locations={locations} />
                         ))}
                     </div>
                 )}
 
-                {canManage ? <AddForm /> : <p className="text-muted-foreground text-xs">{t('inventory.manage_hint_admins')}</p>}
+                {canManage ? <AddForm locations={locations} /> : <p className="text-muted-foreground text-xs">{t('inventory.manage_hint_admins')}</p>}
             </div>
         </AppLayout>
     );
@@ -63,7 +64,17 @@ export default function InventoryLocations({ locations, canManage }: Props) {
 // One location card. Admins can rename it inline, change its icon (via the IconPicker tile) and delete it
 // — this now covers the seeded defaults (Kitchen/Pantry/…) too, not just custom locations. A delete is
 // blocked while any item still uses the location; we surface the exact count inline instead of orphaning.
-function LocationRow({ l, canManage, locMap }: { l: LocRow; canManage: boolean; locMap: Record<string, InvLocation> }) {
+function LocationRow({
+    l,
+    canManage,
+    locMap,
+    locations,
+}: {
+    l: LocRow;
+    canManage: boolean;
+    locMap: Record<string, InvLocation>;
+    locations: LocRow[];
+}) {
     const t = useT();
     const [editing, setEditing] = useState(false);
     const [name, setName] = useState('');
@@ -74,7 +85,7 @@ function LocationRow({ l, canManage, locMap }: { l: LocRow; canManage: boolean; 
     const label = useOptimistic<string>();
     const removed = useOptimistic<boolean>();
     // lib/save: the request can't be cancelled by the next tap, and the overlay clears once the reload shows the real value.
-    const send = (method: 'patch' | 'delete', url: string, o: { clear: (id: number) => void }, data?: object) =>
+    const send = (method: 'patch' | 'delete' | 'post', url: string, o: { clear: (id: number) => void }, data?: object) =>
         void save(method, url, data).then(() => o.clear(l.id));
 
     const changeIcon = (next: string | null) => {
@@ -115,7 +126,10 @@ function LocationRow({ l, canManage, locMap }: { l: LocRow; canManage: boolean; 
         .join(' · ');
 
     return (
-        <div className="bg-surface-card flex flex-col gap-1 rounded-xl border px-3 py-3">
+        <div
+            className="bg-surface-card flex flex-col gap-1 rounded-xl border px-3 py-3"
+            style={{ marginLeft: `${Math.max(0, (l.depth ?? 1) - 1) * 12}px` }}
+        >
             <div className="flex items-center gap-3">
                 {canManage ? (
                     <IconPicker
@@ -165,7 +179,10 @@ function LocationRow({ l, canManage, locMap }: { l: LocRow; canManage: boolean; 
                     </div>
                 ) : (
                     <>
-                        <Link href={`/m/inventory/items?location=${encodeURIComponent(l.key)}`} className="flex min-w-0 flex-1 items-center gap-2">
+                        <Link
+                            href={l.publicId ? `/m/inventory/l/${l.publicId}` : `/m/inventory/items?location=${encodeURIComponent(l.key)}`}
+                            className="flex min-w-0 flex-1 items-center gap-2"
+                        >
                             <span className="min-w-0 flex-1">
                                 <span className="text-primary block truncate text-sm font-medium">{label.get(l.id, locLabel(t, l.key, locMap))}</span>
                                 <span className="text-muted-foreground block truncate text-xs">{subtitle}</span>
@@ -201,16 +218,63 @@ function LocationRow({ l, canManage, locMap }: { l: LocRow; canManage: boolean; 
             {blocked && l.count > 0 && (
                 <p className="text-destructive pl-[3.25rem] text-xs">{t('inventory.location_in_use_n', { count: l.count })}</p>
             )}
+            {canManage && !editing ? (
+                <div className="flex flex-wrap items-center gap-2 pl-[3.25rem]">
+                    <Picker
+                        searchable={false}
+                        fallbackIcon={MapPin}
+                        ariaLabel={t('inventory.location_parent')}
+                        options={[
+                            { value: '', label: t('inventory.location_root') },
+                            ...locations
+                                .filter((o) => !o.archived && !isSelfOrDescendant(l.id, o.id, locations))
+                                .map((o) => ({ value: String(o.id), label: locLabel(t, o.key, locMap) })),
+                        ]}
+                        selected={[l.parentId ? String(l.parentId) : '']}
+                        onChange={(v) => send('patch', route('inventory.locations.update', l.id), label, { parent_id: v[0] ? Number(v[0]) : null })}
+                    />
+                    {l.archived ? (
+                        <button
+                            type="button"
+                            className="text-primary text-xs"
+                            onClick={() => send('post', route('inventory.locations.restore', l.id), label)}
+                        >
+                            {t('inventory.restore_location')}
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            className="text-muted-foreground text-xs"
+                            onClick={() => send('post', route('inventory.locations.archive', l.id), label)}
+                        >
+                            {t('inventory.archive_location')}
+                        </button>
+                    )}
+                </div>
+            ) : null}
         </div>
     );
 }
 
+function isSelfOrDescendant(rootId: number, candidateId: number, locations: LocRow[]): boolean {
+    if (candidateId === rootId) return true;
+    let walk = locations.find((o) => o.id === candidateId);
+    let guard = 0;
+    while (walk?.parentId && guard++ < 4) {
+        if (walk.parentId === rootId) return true;
+        walk = locations.find((o) => o.id === walk?.parentId);
+    }
+    return false;
+}
+
 // Add a custom location: an optional icon (defaults to the map-pin) + a name.
-function AddForm() {
+function AddForm({ locations }: { locations: LocRow[] }) {
     const t = useT();
-    const form = useForm<{ name: string; icon: string | null }>({ name: '', icon: null });
+    const locMap = byKey(locations);
+    const form = useForm<{ name: string; icon: string | null; parent_id: string }>({ name: '', icon: null, parent_id: '' });
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        form.transform((data) => ({ ...data, parent_id: data.parent_id ? Number(data.parent_id) : null }));
         form.post(route('inventory.locations.store'), { preserveScroll: true, onSuccess: () => form.reset() });
     };
     return (
@@ -228,11 +292,25 @@ function AddForm() {
                         className="text-base md:text-sm"
                     />
                     <InputError message={form.errors.name} className="mt-1" />
+                    <InputError message={form.errors.parent_id} className="mt-1" />
                 </div>
                 <Button type="submit" disabled={form.processing || form.data.name.trim() === ''}>
                     <Plus className="size-4" /> {t('common.add')}
                 </Button>
             </div>
+            <Picker
+                searchable={false}
+                fallbackIcon={MapPin}
+                ariaLabel={t('inventory.location_parent')}
+                options={[
+                    { value: '', label: t('inventory.location_root') },
+                    ...locations
+                        .filter((o) => !o.archived && (o.depth ?? 1) < 3)
+                        .map((o) => ({ value: String(o.id), label: locLabel(t, o.key, locMap) })),
+                ]}
+                selected={[form.data.parent_id]}
+                onChange={(v) => form.setData('parent_id', v[0] ?? '')}
+            />
         </form>
     );
 }

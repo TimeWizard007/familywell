@@ -93,6 +93,7 @@ class ShoppingData
             'alt_stores' => $i->alt_stores ?? [],
             'bought' => $i->bought,
             'due_date' => $i->due_date?->toDateString(),
+            'inventory_product_id' => $i->inventory_product_id,
             'url' => self::url("/m/shopping/lists/{$i->shopping_list_id}"),
         ];
     }

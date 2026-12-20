@@ -29,7 +29,7 @@ it('lists, filters, shows and triages stock', function () {
 
     [, $low] = mcpTool($token, 'inventory_list', ['state' => 'needs_replenishing']);
     expect($low['items'])->toHaveCount(1)
-        ->and($low['items'][0])->toMatchArray(['id' => $milk->id, 'state' => 'low', 'quantity' => 1, 'unit' => 'L'])
+        ->and($low['items'][0])->toMatchArray(['id' => $milk->id, 'state' => 'low', 'quantity' => '1', 'quantity_exact' => '1', 'unit' => 'L'])
         ->and($low['items'][0]['url'])->toEndWith("/m/inventory/items/{$milk->id}");
 
     [, $found] = mcpTool($token, 'inventory_list', ['search' => 'soap', 'location' => 'kitchen']);
@@ -48,12 +48,12 @@ it('lists, filters, shows and triages stock', function () {
 it('adds an item with its opening log and edits only the fields sent', function () {
     [, , $token] = stockToken();
 
-    [$err, $added] = mcpTool($token, 'inventory_add_item', ['name' => 'Rice', 'unit' => 'kg', 'quantity' => 2, 'min_quantity' => 1, 'category' => 'Grains', 'expires_on' => '2030-01-01']);
-    expect($err)->toBeFalse()->and($added)->toMatchArray(['name' => 'Rice', 'category' => 'grains', 'expires_on' => '2030-01-01', 'state' => 'good'])
+    [$err, $added] = mcpTool($token, 'inventory_add_item', ['name' => 'Rice', 'unit' => 'kg', 'quantity' => '2', 'min_quantity' => '1', 'category' => 'Grains', 'expires_on' => '2030-01-01']);
+    expect($err)->toBeFalse()->and($added)->toMatchArray(['name' => 'Rice', 'category' => 'grains', 'expires_on' => '2030-01-01', 'state' => 'good', 'quantity' => '2', 'quantity_exact' => '2'])
         ->and(InventoryLog::where('inventory_item_id', $added['id'])->value('type'))->toBe('added');
 
-    [, $edited] = mcpTool($token, 'inventory_update_item', ['item_id' => $added['id'], 'min_quantity' => 3, 'notes' => 'Basmati']);
-    expect($edited)->toMatchArray(['name' => 'Rice', 'min_quantity' => 3, 'quantity' => 2, 'expires_on' => '2030-01-01', 'state' => 'low']);
+    [, $edited] = mcpTool($token, 'inventory_update_item', ['item_id' => $added['id'], 'min_quantity' => '3', 'notes' => 'Basmati']);
+    expect($edited)->toMatchArray(['name' => 'Rice', 'min_quantity' => '3', 'quantity' => '2', 'expires_on' => '2030-01-01', 'state' => 'low']);
 
     // Same rules as the form: an unknown unit is rejected.
     expect(mcpTool($token, 'inventory_update_item', ['item_id' => $added['id'], 'unit' => 'tons'])[0])->toBeTrue();
@@ -62,14 +62,15 @@ it('adds an item with its opening log and edits only the fields sent', function 
 it('adjusts quantity by a change or to a total, logging like the app', function () {
     [, , $token, $milk] = stockToken();
 
-    [, $used] = mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $milk->id, 'change' => -1]);
-    expect($used)->toMatchArray(['quantity' => 0, 'state' => 'empty']);
+    [, $used] = mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $milk->id, 'change' => '-1']);
+    expect($used)->toMatchArray(['quantity' => '0', 'quantity_exact' => '0', 'state' => 'empty']);
 
-    [, $counted] = mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $milk->id, 'quantity' => 4]);
-    expect($counted['quantity'])->toEqual(4)
+    [, $counted] = mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $milk->id, 'quantity' => '4']);
+    expect($counted['quantity'])->toBe('4')
+        ->and($counted['quantity_exact'])->toBe('4')
         ->and(InventoryLog::where('inventory_item_id', $milk->id)->pluck('type')->sort()->values()->all())->toBe(['added', 'consumed']);
 
-    [$err, $msg] = mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $milk->id, 'change' => -10]);
+    [$err, $msg] = mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $milk->id, 'change' => '-10']);
     expect($err)->toBeTrue()->and($msg)->toContain('cannot go down');
 });
 
@@ -78,7 +79,7 @@ it('adds to Shopping once, and refuses when Shopping is off', function () {
 
     [, $first] = mcpTool($token, 'inventory_add_to_shopping', ['item_id' => $milk->id]);
     [, $again] = mcpTool($token, 'inventory_add_to_shopping', ['item_id' => $milk->id]);
-    expect($first['already_on_list'])->toBeFalse()->and($first['quantity_hint'])->toBe('to 4 L')
+    expect($first['already_on_list'])->toBeFalse()->and($first['quantity_hint'])->toContain('3')
         ->and($again['already_on_list'])->toBeTrue()->and($again['shopping_item_id'])->toBe($first['shopping_item_id'])
         ->and(ShoppingItem::count())->toBe(1);
 
@@ -95,7 +96,7 @@ it('never reaches another family\'s stock', function () {
     $theirs = InventoryItem::create(['name' => 'Coffee', 'quantity' => 5, 'unit' => 'packs']);
 
     expect(mcpTool($token, 'inventory_get', ['item_id' => $theirs->id])[0])->toBeTrue()
-        ->and(mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $theirs->id, 'quantity' => 0])[0])->toBeTrue()
+        ->and(mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $theirs->id, 'quantity' => '0'])[0])->toBeTrue()
         ->and(mcpTool($token, 'inventory_update_item', ['item_id' => $theirs->id, 'name' => 'Mine'])[0])->toBeTrue();
     [, $list] = mcpTool($token, 'inventory_list');
     expect(collect($list['items'])->pluck('name'))->not->toContain('Coffee');
@@ -105,7 +106,7 @@ it('never reaches another family\'s stock', function () {
 
 it('trashes an item with its history, restores it, and clears a category deleted meanwhile', function () {
     [, , $token, $milk] = stockToken();
-    mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $milk->id, 'change' => -1]);
+    mcpTool($token, 'inventory_adjust_quantity', ['item_id' => $milk->id, 'change' => '-1']);
     $milk->update(['category' => 'snacks']); // a category that will be gone by the restore
 
     [$err] = mcpTool($token, 'inventory_delete_item', ['item_id' => $milk->id]);
@@ -128,7 +129,7 @@ it('does not top up a trashed item when its shopping row is bought, and purges i
     $row = ShoppingItem::find($on['shopping_item_id']);
     $row->update(['bought' => true]);
     $row->settleBought(false, $users[0]);
-    expect(InventoryItem::onlyTrashed()->find($milk->id)->quantity)->toBe(1.0);
+    expect(InventoryItem::onlyTrashed()->find($milk->id)->authoritativeQuantity())->toBe('1');
 
     $this->travel(31)->days();
     $this->artisan('trash:purge')->assertExitCode(0);

@@ -1,14 +1,16 @@
 import { Head, Link } from '@inertiajs/react';
-import { AlertTriangle, ChevronRight, LayoutGrid, MapPin, Package, Plus, Settings, ShoppingCart } from 'lucide-react';
+import { AlertTriangle, ChevronRight, LayoutGrid, MapPin, Package, Plus, Printer, Settings, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 
 import { CategoryTile, QtyBar, QtyText, StateBadge } from '@/components/inventory';
 import { ItemFormModal } from '@/components/inventory-modals';
+import { ScanLink } from '@/components/scan-link';
 import AppLayout from '@/layouts/app-layout';
 import { useAddAction } from '@/lib/add-action';
 import { openNewOnArrival } from '@/lib/create-intent';
 import { useT, type TFn } from '@/lib/i18n';
 import { byKey, catLabel, type InvCategory, type InvItem, type InvLocation } from '@/lib/inventory';
+import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { relativeTime } from '@/lib/notifications';
 import type { BreadcrumbItem } from '@/types';
 
@@ -34,9 +36,23 @@ type Props = {
     categoryCounts: CatCounts;
     itemNames: string[];
     shops: string[];
+    familyId?: number;
+    pendingReceipts?: number;
 };
 
-export default function InventoryOverview({ summary, attention, recent, categories, locations, categoryCounts, itemNames, shops }: Props) {
+export default function InventoryOverview({
+    summary,
+    attention,
+    recent,
+    categories,
+    locations,
+    categoryCounts,
+    itemNames,
+    shops,
+    familyId,
+    pendingReceipts = 0,
+}: Props) {
+    useInventoryRealtime(familyId);
     const t = useT();
     const catMap = byKey(categories);
     const breadcrumbs: BreadcrumbItem[] = [{ title: t('inventory.title'), href: '/m/inventory' }];
@@ -47,13 +63,17 @@ export default function InventoryOverview({ summary, attention, recent, categori
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('inventory.title')} />
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
-                <header className="flex items-start justify-between gap-3">
-                    <div>
+                <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
                         <h1 className="font-heading text-primary text-2xl">{t('inventory.title')}</h1>
                         <p className="text-muted-foreground text-sm">{t('inventory.subtitle')}</p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         {/* Browse/manage the family's categories + locations, and open module settings. */}
+                        <ScanLink prominent intent="lookup" returnTo="/m/inventory" label={t('inventory.scan_action')} />
+                        <IconLink href="/m/inventory/labels" label={t('inventory.labels_title')} icon={Printer} />
+                        <IconLink href="/m/inventory/products" label={t('inventory.view_products')} icon={Package} />
+                        <IconLink href="/m/inventory/movements" label={t('inventory.view_movements')} icon={Package} />
                         <IconLink href="/m/inventory/categories" label={t('inventory.view_categories')} icon={LayoutGrid} />
                         <IconLink href="/m/inventory/locations" label={t('inventory.view_locations')} icon={MapPin} />
                         <IconLink href="/m/inventory/settings" label={t('inventory.settings')} icon={Settings} />
@@ -66,6 +86,24 @@ export default function InventoryOverview({ summary, attention, recent, categori
                 ) : (
                     <>
                         <SummaryCards summary={summary} t={t} />
+
+                        {pendingReceipts > 0 && (
+                            <Link
+                                href="/m/inventory/receive"
+                                className="bg-accent-subtle/60 hover:bg-accent-subtle flex items-center gap-3 rounded-2xl border px-4 py-3 transition-colors"
+                            >
+                                <span className="bg-accent-strong text-accent-strong-foreground flex size-9 shrink-0 items-center justify-center rounded-lg">
+                                    <Package className="size-4" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="text-primary block text-sm font-medium">{t('inventory.receive_title')}</span>
+                                    <span className="text-muted-foreground block text-xs">
+                                        {t('inventory.receive_pending', { count: pendingReceipts })}
+                                    </span>
+                                </span>
+                                <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+                            </Link>
+                        )}
 
                         {/* Replenishment shortcut: the core loop, one tap from the overview when stock is short. */}
                         {summary.low + summary.empty > 0 && (

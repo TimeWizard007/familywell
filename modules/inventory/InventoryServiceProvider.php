@@ -40,14 +40,25 @@ class InventoryServiceProvider extends ServiceProvider
         $hooks->listen('shopping.item.bought', function (ShoppingItem $item) {
             app(InventoryReplenishment::class)->onShoppingItemBought($item);
         });
+        $hooks->listen('shopping.item.bought', function (ShoppingItem $item) {
+            InventoryPurchases::recover((int) $item->family_id);
+            $occurrence = InventoryShoppingOccurrence::query()
+                ->where('shopping_item_id', $item->id)
+                ->orderByDesc('occurrence_no')
+                ->first();
+            if ($occurrence) {
+                InventoryReceipts::tryAutomatic($occurrence, null);
+            }
+        });
 
         // MCP: tools an AI assistant can use on the family's stock, gated by the `inventory:read` /
         // `inventory:write` scopes granted on the consent screen (see docs/mcp.md).
         // Deletes go to the 30-day trash (inventory_list_trash / inventory_restore).
         McpTools::register('inventory', 'Inventory', [
-            Mcp\ListItems::class, Mcp\GetItem::class, Mcp\NeedsAttention::class,
+            Mcp\ListItems::class, Mcp\GetItem::class, Mcp\NeedsAttention::class, Mcp\LookupBarcode::class,
             Mcp\AddItem::class, Mcp\UpdateItem::class, Mcp\AdjustQuantity::class, Mcp\AddToShopping::class, Mcp\DeleteItem::class,
-            Mcp\ListDeleted::class, Mcp\Restore::class, ]);
+            Mcp\ListDeleted::class, Mcp\Restore::class,
+            Mcp\Receive::class, Mcp\Consume::class, Mcp\Transfer::class, Mcp\Waste::class, Mcp\ReverseMovement::class, ]);
 
         // 30-day trash: deleted items in Settings > Recently deleted (InventoryTrash).
         Trash::source('inventory', InventoryTrash::class);
@@ -64,6 +75,7 @@ class InventoryServiceProvider extends ServiceProvider
         // yet; the command is fully runnable by hand (`php artisan inventory:check`) regardless.
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
             $schedule->command('inventory:check')->dailyAt('07:00')->withoutOverlapping();
+            $schedule->command('inventory:check --retry')->everyTenMinutes()->withoutOverlapping();
         });
 
         // Full Inertia pages, gated by `module:inventory` so they only exist for families that enabled
@@ -83,6 +95,40 @@ class InventoryServiceProvider extends ServiceProvider
                 Route::get('/needs-attention', [InventoryController::class, 'needsAttention'])->name('needs-attention');
                 Route::get('/categories', [InventoryController::class, 'categories'])->name('categories');
                 Route::get('/locations', [InventoryController::class, 'locations'])->name('locations');
+                Route::get('/scan', [InventoryScanController::class, 'index'])->name('scan');
+                Route::post('/scan/resolve', [InventoryScanController::class, 'resolve'])->name('scan.resolve');
+                Route::post('/scan/create', [InventoryScanController::class, 'create'])->name('scan.create');
+                Route::post('/scan/assign', [InventoryScanController::class, 'assign'])->name('scan.assign');
+                Route::post('/scan/off', [InventoryScanController::class, 'off'])->name('scan.off');
+                Route::get('/p/{publicId}', [InventoryScanController::class, 'product'])->where('publicId', '[a-f0-9]{32}')->name('qr.product');
+                Route::get('/l/{publicId}', [InventoryScanController::class, 'location'])->where('publicId', '[a-f0-9]{32}')->name('qr.location');
+                Route::get('/labels', [InventoryLabelController::class, 'index'])->name('labels');
+                Route::get('/receive', [InventoryReceiptController::class, 'index'])->name('receive');
+                Route::post('/receive/{occurrence}', [InventoryReceiptController::class, 'store'])->name('receive.store');
+                Route::post('/receive-bulk', [InventoryReceiptController::class, 'bulk'])->name('receive.bulk');
+                Route::get('/movements', [InventoryStockController::class, 'movements'])->name('movements');
+                Route::post('/movements/{movement}/reverse', [InventoryStockController::class, 'reverse'])->name('movements.reverse');
+                Route::get('/products', [InventoryProductController::class, 'index'])->name('products');
+                Route::post('/products', [InventoryProductController::class, 'store'])->name('products.store');
+                Route::get('/products/{product}', [InventoryProductController::class, 'show'])->name('products.show');
+                Route::patch('/products/{product}', [InventoryProductController::class, 'update'])->name('products.update');
+                Route::post('/products/{product}/archive', [InventoryProductController::class, 'archive'])->name('products.archive');
+                Route::post('/products/{product}/restore', [InventoryProductController::class, 'restoreArchive'])->name('products.restore');
+                Route::post('/products/{product}/packages', [InventoryProductController::class, 'storePackage'])->name('products.packages.store');
+                Route::patch('/products/{product}/packages/{package}', [InventoryProductController::class, 'updatePackage'])->name('products.packages.update');
+                Route::delete('/products/{product}/packages/{package}', [InventoryProductController::class, 'destroyPackage'])->name('products.packages.destroy');
+                Route::post('/products/{product}/barcodes', [InventoryProductController::class, 'storeBarcode'])->name('products.barcodes.store');
+                Route::delete('/products/{product}/barcodes/{barcode}', [InventoryProductController::class, 'destroyBarcode'])->name('products.barcodes.destroy');
+                Route::post('/products/{product}/photo', [InventoryProductController::class, 'uploadPhoto'])->name('products.photo.upload');
+                Route::delete('/products/{product}/photo', [InventoryProductController::class, 'deletePhoto'])->name('products.photo.delete');
+                Route::get('/products/{product}/photo', [InventoryProductController::class, 'photo'])->name('products.photo');
+                Route::post('/products/{product}/fefo-preview', [InventoryStockController::class, 'preview'])->name('products.fefo');
+                Route::post('/products/{product}/receive', [InventoryStockController::class, 'operate'])->defaults('type', 'receipt')->name('products.receive');
+                Route::post('/products/{product}/consume', [InventoryStockController::class, 'operate'])->defaults('type', 'consume')->name('products.consume');
+                Route::post('/products/{product}/transfer', [InventoryStockController::class, 'operate'])->defaults('type', 'transfer')->name('products.transfer');
+                Route::post('/products/{product}/waste', [InventoryStockController::class, 'operate'])->defaults('type', 'waste')->name('products.waste');
+                Route::post('/products/{product}/correct', [InventoryStockController::class, 'operate'])->defaults('type', 'correct')->name('products.correct');
+                Route::post('/products/{product}/reconcile', [InventoryStockController::class, 'operate'])->defaults('type', 'reconcile')->name('products.reconcile');
 
                 // Phase 5: module settings (unit system, replenishment + notification policy) and the
                 // JSON feed the home-screen widget reads. Settings reads are open to members; the write
@@ -115,6 +161,8 @@ class InventoryServiceProvider extends ServiceProvider
                 Route::post('/locations', [InventoryController::class, 'storeLocation'])->name('locations.store');
                 Route::patch('/locations/{location}', [InventoryController::class, 'updateLocation'])->name('locations.update');
                 Route::delete('/locations/{location}', [InventoryController::class, 'destroyLocation'])->name('locations.destroy');
+                Route::post('/locations/{location}/archive', [InventoryController::class, 'archiveLocation'])->name('locations.archive');
+                Route::post('/locations/{location}/restore', [InventoryController::class, 'restoreLocation'])->name('locations.restore');
             });
     }
 }

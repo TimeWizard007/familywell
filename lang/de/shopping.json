@@ -374,5 +374,11 @@
     "bulk_stale": "Einige ausgewählte Produkte sind nicht mehr auf dieser Liste. Es wurde nichts geändert.",
     "bulk_wrong_list": "Einige ausgewählte Produkte gehören zu einer anderen Liste. Es wurde nichts geändert.",
     "bulk_empty": "Wähle mindestens ein Produkt.",
-    "bulk_limit": "Wähle höchstens :count Produkte auf einmal."
+    "bulk_limit": "Wähle höchstens :count Produkte auf einmal.",
+    "inventory_product_label": "Vorratsprodukt",
+    "inventory_product_none": "Nicht verknüpft",
+    "inventory_link_forbidden": "Diese Liste kann keine Vorratsprodukte verknüpfen.",
+    "inventory_link_invalid": "Wähle ein Produkt aus dem Katalog der Familie.",
+    "put_away_purchases": "Verknüpfte Einkäufe einräumen",
+    "scan_product": "Produkt scannen"
 }

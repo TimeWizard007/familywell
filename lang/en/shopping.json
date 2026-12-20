@@ -374,5 +374,11 @@
     "bulk_stale": "Some selected products are no longer on this list. Nothing was changed.",
     "bulk_wrong_list": "Some selected products belong to another list. Nothing was changed.",
     "bulk_empty": "Select at least one product.",
-    "bulk_limit": "Select at most :count products at a time."
+    "bulk_limit": "Select at most :count products at a time.",
+    "inventory_product_label": "Inventory product",
+    "inventory_product_none": "Not linked",
+    "inventory_link_forbidden": "This list cannot link inventory products.",
+    "inventory_link_invalid": "Choose a product from this family's catalog.",
+    "put_away_purchases": "Put away linked purchases",
+    "scan_product": "Scan a product"
 }

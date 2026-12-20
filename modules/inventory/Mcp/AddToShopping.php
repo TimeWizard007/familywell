@@ -19,7 +19,7 @@ class AddToShopping extends Tool
 
     protected string $name = 'inventory_add_to_shopping';
 
-    protected string $description = 'Use this when the user wants to restock an item by putting it on the family\'s "Replenish" shopping list. Repeating it adds nothing while the item is still on the list unbought. When it is marked bought in Shopping, the stock level is topped back up automatically.';
+    protected string $description = 'Use this when the user wants to restock an item by putting it on the family\'s "Replenish" shopping list. Repeating it adds nothing while the item is still on the list unbought. Buying the line creates a put-away, and stock moves only when the purchase is received.';
 
     protected string $title = 'Add stock item to shopping';
 
@@ -44,6 +44,9 @@ class AddToShopping extends Tool
         $linkedBefore = $item->shopping_item_id;
         // Same idempotent path as the app's "Add to Shopping" button (InventoryReplenishment owns the rules).
         $row = app(InventoryReplenishment::class)->addToShopping($item, $this->user());
+        if (! $row) {
+            return Response::error('That item does not need another shopping line right now.');
+        }
 
         return Response::structured([
             'already_on_list' => $linkedBefore === $row->id, // a stale link is replaced by a new row, so compare ids

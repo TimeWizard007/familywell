@@ -24,9 +24,11 @@ use Modules\ExpenseImport\ImportBatch;
 use Modules\ExpenseImport\Importer;
 use Modules\ExpenseImport\ImportSetting;
 use Modules\ImportantTodos\ImportantFlag;
+use Modules\Inventory\InventoryBarcodes;
 use Modules\Inventory\InventoryCategory;
 use Modules\Inventory\InventoryItem;
 use Modules\Inventory\InventoryLocation;
+use Modules\Inventory\InventoryProduct;
 use Modules\Inventory\InventorySetting;
 use Modules\Notes\Folder;
 use Modules\Notes\Note;
@@ -36,6 +38,7 @@ use Modules\Projects\Project;
 use Modules\Projects\ProjectLink;
 use Modules\Recipes\Recipe;
 use Modules\Shopping\DepartmentCatalog;
+use Modules\Shopping\Quantity;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
 use Modules\Shopping\ShoppingShop;
@@ -408,6 +411,29 @@ class DemoSeeder extends Seeder
                 'expires_at' => $expires === null ? null : $this->today->copy()->addDays($expires),
                 'auto_replenish' => true, 'created_by' => $this->u['Sarah']->id,
             ]);
+        }
+
+        $eggs = InventoryItem::query()->where('name', $this->t('Eggs'))->first();
+        $product = $eggs ? InventoryProduct::query()->where('legacy_item_id', $eggs->id)->first() : null;
+        if ($product && $product->barcodes()->doesntExist()) {
+            InventoryBarcodes::register($product, '4006381333931', 'ean13');
+        }
+        $list = ShoppingList::query()->orderBy('id')->first();
+        if ($product && $list) {
+            $row = ShoppingItem::create([
+                'shopping_list_id' => $list->id,
+                'name' => $eggs->name,
+                'department' => 'dairy',
+                'created_by' => $this->u['Sarah']->id,
+                'inventory_product_id' => $product->id,
+                'quantity_mode' => Quantity::STRUCTURED,
+                'quantity_amount' => '6',
+                'quantity_unit' => 'pcs',
+                'quantity' => '6 pcs',
+            ]);
+            $row->quantityIntent = Quantity::STRUCTURED;
+            $row->save();
+            $row->update(['bought' => true]);
         }
     }
 

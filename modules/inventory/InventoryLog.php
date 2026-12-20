@@ -21,7 +21,7 @@ class InventoryLog extends Model
 
     protected $fillable = ['inventory_item_id', 'delta', 'type', 'user_id', 'family_id'];
 
-    protected $casts = ['delta' => 'float'];
+    protected $casts = ['delta' => 'string'];
 
     // The reasons a quantity changed. Kept in code (not a DB enum) for the same reason as UNITS.
     public const TYPES = ['added', 'consumed', 'adjusted', 'purchased'];

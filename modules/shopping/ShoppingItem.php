@@ -9,6 +9,7 @@ use App\Support\Trash\CascadesTrash;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\Inventory\InventoryPurchases;
 use Modules\Notifications\Notify;
 
 class ShoppingItem extends Model
@@ -22,7 +23,7 @@ class ShoppingItem extends Model
 
     protected $table = 'shopping_items';
 
-    protected $fillable = ['shopping_list_id', 'name', 'quantity', 'quantity_amount', 'quantity_unit', 'quantity_mode', 'department', 'bought', 'note', 'assigned_to', 'due_date', 'position', 'created_by', 'store', 'alt_stores'];
+    protected $fillable = ['shopping_list_id', 'name', 'quantity', 'quantity_amount', 'quantity_unit', 'quantity_mode', 'department', 'bought', 'note', 'assigned_to', 'due_date', 'position', 'created_by', 'store', 'alt_stores', 'inventory_product_id'];
 
     // Set to "structured" before a save that keeps the amount and unit in step with the quantity string.
     // A save that changes only `quantity` is an older client, and the hook clears the structured columns.
@@ -57,6 +58,9 @@ class ShoppingItem extends Model
         });
         static::saved(function (self $item) {
             $item->quantityIntent = null;
+            if ($item->wasChanged('bought')) {
+                InventoryPurchases::syncFromItem($item);
+            }
         });
     }
 

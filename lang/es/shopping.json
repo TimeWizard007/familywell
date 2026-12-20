@@ -374,5 +374,11 @@
     "bulk_stale": "Algunos productos seleccionados ya no están en esta lista. No se cambió nada.",
     "bulk_wrong_list": "Algunos productos seleccionados pertenecen a otra lista. No se cambió nada.",
     "bulk_empty": "Selecciona al menos un producto.",
-    "bulk_limit": "Selecciona como máximo :count productos a la vez."
+    "bulk_limit": "Selecciona como máximo :count productos a la vez.",
+    "inventory_product_label": "Producto del inventario",
+    "inventory_product_none": "Sin vincular",
+    "inventory_link_forbidden": "Esta lista no puede vincular productos del inventario.",
+    "inventory_link_invalid": "Elige un producto del catálogo de la familia.",
+    "put_away_purchases": "Guardar compras vinculadas",
+    "scan_product": "Escanear un producto"
 }

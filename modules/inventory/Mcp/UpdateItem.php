@@ -41,9 +41,10 @@ class UpdateItem extends Tool
         // item's current values first, then goes through the same rules + applyEdit as the form — an
         // omitted field keeps its value instead of being reset to the form's default.
         $current = [
-            'name' => $item->name, 'quantity' => $item->quantity, 'unit' => $item->unit,
+            'name' => $item->name, 'quantity' => $item->authoritativeQuantity(), 'unit' => $item->unit,
             'category' => $item->category, 'location' => $item->location, 'shop' => $item->shop,
-            'min_quantity' => $item->min_quantity, 'target_quantity' => $item->target_quantity,
+            'min_quantity' => $item->getRawOriginal('min_quantity') ?? $item->min_quantity,
+            'target_quantity' => $item->getRawOriginal('target_quantity') ?? $item->target_quantity,
             'expires_at' => $item->expires_at?->toDateString(), 'auto_replenish' => $item->auto_replenish,
             'notes' => $item->notes,
         ];

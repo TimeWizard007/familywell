@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Modules\Inventory\InventoryLedger;
 use RuntimeException;
 
 /**
@@ -67,6 +68,27 @@ class DemoFamily
         DB::table('spending_event_user')->whereIn('spend_event_id', $events)->delete();
         DB::table('spending_spend_shares')->whereIn('spend_id', $spends)->delete();
         DB::table('spending_receipts')->whereIn('spend_id', $spends)->delete();
+
+        // Ledger children must go before batches/products. PostgreSQL enforces those foreign keys.
+        // Posted movements are otherwise append-only; demo reset is the explicit wipe path.
+        InventoryLedger::wipe(function () use ($id) {
+            foreach ([
+                'inventory_receipts',
+                'inventory_shopping_occurrences',
+                'inventory_movement_lines',
+                'inventory_movements',
+                'inventory_balances',
+                'inventory_product_barcodes',
+                'inventory_product_packages',
+                'inventory_batches',
+                'inventory_products',
+                'inventory_units',
+            ] as $table) {
+                if (Schema::hasTable($table) && in_array('family_id', Schema::getColumnListing($table), true)) {
+                    DB::table($table)->where('family_id', $id)->delete();
+                }
+            }
+        });
 
         // 3. Every family-scoped table (modules included, present and future). family_user and
         // family_modules are among them: members are re-attached and modules re-enabled by the seeder.

@@ -17,9 +17,17 @@ class InventoryLocation extends Model
 
     protected $table = 'inventory_locations';
 
-    protected $fillable = ['key', 'name', 'icon', 'is_default', 'position', 'family_id'];
+    protected $fillable = ['key', 'name', 'icon', 'is_default', 'position', 'family_id', 'parent_id', 'depth', 'public_id', 'archived_at'];
 
-    protected $casts = ['is_default' => 'boolean'];
+    protected $casts = ['is_default' => 'boolean', 'archived_at' => 'datetime', 'depth' => 'integer'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $location) {
+            $location->public_id ??= InventoryPublicId::make();
+            $location->depth ??= 1;
+        });
+    }
 
     /**
      * The built-in locations every family starts with, in display order. Icons are kebab-case lucide
@@ -57,7 +65,7 @@ class InventoryLocation extends Model
         $now = now();
         $rows = [];
         foreach (self::DEFAULTS as $i => $d) {
-            $rows[] = [...$d, 'family_id' => $familyId, 'is_default' => true, 'position' => $i, 'created_at' => $now, 'updated_at' => $now];
+            $rows[] = [...$d, 'family_id' => $familyId, 'is_default' => true, 'position' => $i, 'depth' => 1, 'public_id' => InventoryPublicId::make(), 'created_at' => $now, 'updated_at' => $now];
         }
         static::withoutGlobalScopes()->insertOrIgnore($rows);
     }
@@ -77,7 +85,7 @@ class InventoryLocation extends Model
     }
 
     /**
-     * @return array{key:string,name:string,icon:string,isDefault:bool}
+     * @return array{key:string,name:string,icon:string,isDefault:bool,id?:int,publicId:?string,parentId:?int,depth:int,archived:bool}
      */
     public function toPayload(): array
     {
@@ -86,6 +94,10 @@ class InventoryLocation extends Model
             'name' => $this->name,
             'icon' => $this->icon,
             'isDefault' => $this->is_default,
+            'publicId' => $this->public_id,
+            'parentId' => $this->parent_id,
+            'depth' => (int) ($this->depth ?? 1),
+            'archived' => $this->archived_at !== null,
         ];
     }
 
@@ -138,6 +150,7 @@ class InventoryLocation extends Model
             'icon' => self::CUSTOM_ICON,
             'is_default' => false,
             'position' => ($existing->max('position') ?? 0) + 1,
+            'depth' => 1,
         ]);
 
         return $key;

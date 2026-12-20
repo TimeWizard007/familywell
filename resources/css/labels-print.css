@@ -1,0 +1,83 @@
+#fw-label-print {
+    color: #000;
+    background: #fff;
+}
+
+.fw-label-page {
+    position: relative;
+    background: #fff;
+    color: #000;
+    break-after: page;
+    page-break-after: always;
+}
+
+.fw-label-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+}
+
+.fw-label {
+    position: absolute;
+    box-sizing: border-box;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    background: #fff;
+    color: #000;
+    display: flex;
+    align-items: center;
+    gap: 1.5mm;
+    padding: 1.5mm;
+}
+
+.fw-label svg {
+    flex: none;
+    width: 18mm;
+    height: 18mm;
+}
+
+.fw-label-text {
+    min-width: 0;
+    font: 9px/1.2 sans-serif;
+    color: #000;
+}
+
+.fw-label-name {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media print {
+    html,
+    body {
+        background: #fff !important;
+        color: #000 !important;
+    }
+
+    body * {
+        visibility: hidden !important;
+    }
+
+    #fw-label-print,
+    #fw-label-print * {
+        visibility: visible !important;
+    }
+
+    #fw-label-print {
+        position: absolute;
+        inset: 0;
+        overflow: visible !important;
+        background: #fff !important;
+        color: #000 !important;
+    }
+
+    .fw-label-page {
+        max-width: none !important;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+}

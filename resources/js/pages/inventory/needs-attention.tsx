@@ -6,6 +6,7 @@ import { AddToShoppingButton, CategoryTile, QtyBar, QtyText, StateBadge } from '
 import AppLayout from '@/layouts/app-layout';
 import { useT, type TFn } from '@/lib/i18n';
 import { byKey, type InvCategory, type InvItem, type InvLocation } from '@/lib/inventory';
+import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { backClick } from '@/lib/nav-origin';
 import type { BreadcrumbItem } from '@/types';
 
@@ -21,10 +22,12 @@ type Props = {
     total: number;
     categories: InvCategory[];
     locations: InvLocation[];
+    familyId?: number;
 };
 
-export default function InventoryNeedsAttention({ empty, low, expiring, stale, total, categories }: Props) {
+export default function InventoryNeedsAttention({ empty, low, expiring, stale, total, categories, familyId }: Props) {
     const t = useT();
+    useInventoryRealtime(familyId);
     const catMap = byKey(categories);
     const [addingAll, setAddingAll] = useState(false);
     const breadcrumbs: BreadcrumbItem[] = [

@@ -20,7 +20,7 @@ FW.start((d) => {
                 i.quantity = before;
             },
             tool: 'inventory_adjust_quantity',
-            args: { item_id: i.id, change: sign * step },
+            args: { item_id: i.id, change: String(sign * step) },
             tell: `${sign > 0 ? 'restocked' : 'used'} ${step} ${i.unit || ''} of "${i.name}"`,
         });
         if (out) {
