@@ -44,7 +44,7 @@ per-module `TrashSource`); `trash:purge` removes it for good afterwards.
 | Contacts | `contacts_list` (with search), `contacts_get` | `contacts_create`, `contacts_update`, `contacts_delete` |
 | Birthdays | `birthdays_list` (soonest first, `within_days`) | `birthdays_add`, `birthdays_update`, `birthdays_delete` |
 | Recipes | `recipes_list` (search title / tag / ingredient), `recipes_get`, `recipes_scale` | `recipes_create`, `recipes_update`, `recipes_set_photo`, `recipes_add_to_shopping`, `recipes_delete` |
-| Inventory | `inventory_list`, `inventory_get`, `inventory_list_needs_attention` | `inventory_add_item`, `inventory_update_item`, `inventory_adjust_quantity`, `inventory_add_to_shopping`, `inventory_delete_item` |
+| Inventory | `inventory_list`, `inventory_get`, `inventory_list_needs_attention`, `inventory_lookup_barcode` | `inventory_add_item`, `inventory_update_item`, `inventory_adjust_quantity`, `inventory_add_to_shopping`, `inventory_receive`, `inventory_consume`, `inventory_transfer`, `inventory_waste`, `inventory_reverse_movement`, `inventory_delete_item`, `inventory_list_trash`, `inventory_restore` |
 | Projects | `projects_list`, `projects_get` | `projects_create`, `projects_update`, `projects_add_task`, `projects_update_task`, `projects_delete_task`, `projects_delete` |
 | Calendar | `calendar_list_entries`, `calendar_get_event`, `calendar_list_categories` | `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, `calendar_add_todo`, `calendar_update_todo`, `calendar_delete_todo`, `calendar_add_mark`, `calendar_update_mark`, `calendar_delete_mark`, `calendar_set_day_note`, `calendar_delete_day_note`, `calendar_create_category`, `calendar_update_category`, `calendar_list_trash`, `calendar_restore` |
 
@@ -89,9 +89,17 @@ the public guest page have no session.
 tools run the same `task.serialize` and `task.saved` hooks as the web editor, and extensions add their tool
 parameters through the `task.mcp.schema` filter, so Tasks itself knows nothing about them.
 
-Contacts, birthdays, inventory items, projects and car records have no trash: their delete tools are permanent,
+Contacts, birthdays, projects and car records have no trash: their delete tools are permanent,
 marked destructive (clients ask before running them) and tell the assistant to confirm with the person first.
-Each runs the same path as the app's delete button and frees stored files. `vehicles_delete_record` also removes a
+Inventory items go to a 30-day trash (`inventory_list_trash` / `inventory_restore`). Archive hides a catalog
+product without deleting its ledger. Stock changes go through receive, consume, transfer and waste; posted
+movements can be reversed when the inverse is still possible. `inventory_lookup_barcode` is read-only and
+never changes stock. Open Food Facts is contacted only when `look_up_off` is true and the family enabled it.
+Inventory quantities are exact decimal strings. Read `quantity_exact` (also mirrored in `quantity`) and send
+receive, consume, transfer, waste, add, update and adjust amounts as strings such as `"1.001"`. A JSON number
+is formatted at six decimal places after PHP has already decoded it, so it is not the authoritative path.
+
+Vehicle deletes run the same path as the app's delete button and free stored files. `vehicles_delete_record` also removes a
 single mileage reading (the app has no button for that): deleting the newest reading, when the odometer still shows
 it, sets the odometer back to the previous reading.
 

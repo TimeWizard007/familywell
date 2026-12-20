@@ -8,16 +8,18 @@ import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { appLocale, useT, type TFn } from '@/lib/i18n';
 import { byKey, catLabel, fmtNumber, locLabel, unitLabel, type InvCategory, type InvItem, type InvLocation } from '@/lib/inventory';
+import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { backClick } from '@/lib/nav-origin';
 import { relativeTime } from '@/lib/notifications';
 import { save } from '@/lib/save';
 import type { BreadcrumbItem } from '@/types';
 
 type HistoryEntry = { id: number; type: string; delta: number | null; user: string | null; at: string | null };
-type Props = { item: InvItem; categories: InvCategory[]; locations: InvLocation[]; shops: string[]; history: HistoryEntry[] };
+type Props = { item: InvItem; categories: InvCategory[]; locations: InvLocation[]; shops: string[]; history: HistoryEntry[]; familyId?: number };
 
-export default function InventoryItem({ item, categories, locations, shops, history }: Props) {
+export default function InventoryItem({ item, categories, locations, shops, history, familyId }: Props) {
     const t = useT();
+    useInventoryRealtime(familyId);
     const catMap = byKey(categories);
     const locMap = byKey(locations);
     const [updating, setUpdating] = useState(false);
@@ -25,9 +27,9 @@ export default function InventoryItem({ item, categories, locations, shops, hist
     // Optimistic quantity overlay: the Quick-Update sheet applies the new amount here the moment Save is
     // tapped, so the hero number + "Current" row update instantly; state/bar stay server-derived and catch
     // up on the reload. Cleared once the request settles (see the modal's onReconcile below).
-    const qtyOpt = useOptimistic<number | null>();
-    const shownQuantity = qtyOpt.get(item.id, item.quantity);
-    const displayItem = { ...item, quantity: shownQuantity };
+    const qtyOpt = useOptimistic<string | number | null>();
+    const shownQuantity = qtyOpt.get(item.id, item.quantityExact ?? item.quantity);
+    const displayItem = { ...item, quantity: shownQuantity, quantityExact: shownQuantity == null ? null : String(shownQuantity) };
     // Optimistic "on a shopping list" flag for the Add-to-Shopping action (mirrors AddToShoppingButton).
     const [optAdded, setOptAdded] = useState(false);
     const onShoppingList = item.onShoppingList || optAdded;
@@ -41,7 +43,10 @@ export default function InventoryItem({ item, categories, locations, shops, hist
             label: t('inventory.current'),
             value: shownQuantity === null ? t('inventory.qty_unknown') : `${fmtNumber(shownQuantity)} ${unitLabel(t, item.unit)}`,
         },
-        { label: t('inventory.minimum'), value: item.minQuantity > 0 ? `${fmtNumber(item.minQuantity)} ${unitLabel(t, item.unit)}` : '—' },
+        {
+            label: t('inventory.minimum'),
+            value: item.minQuantity && String(item.minQuantity) !== '0' ? `${fmtNumber(item.minQuantity)} ${unitLabel(t, item.unit)}` : '—',
+        },
         { label: t('inventory.target'), value: item.targetQuantity ? `${fmtNumber(item.targetQuantity)} ${unitLabel(t, item.unit)}` : '—' },
         { label: t('inventory.category_label'), value: catLabel(t, item.category, catMap) },
         { label: t('inventory.location_label'), value: item.location ? locLabel(t, item.location, locMap) : t('inventory.no_location') },
@@ -194,7 +199,8 @@ export default function InventoryItem({ item, categories, locations, shops, hist
 // The plain-English replenishment explanation: on with a min, on without a min, or off.
 function automationText(t: TFn, item: InvItem): string {
     if (!item.autoReplenish) return t('inventory.automation_off');
-    if (item.minQuantity > 0) return t('inventory.automation_on', { min: fmtNumber(item.minQuantity), unit: unitLabel(t, item.unit) });
+    if (item.minQuantity && String(item.minQuantity) !== '0')
+        return t('inventory.automation_on', { min: fmtNumber(item.minQuantity), unit: unitLabel(t, item.unit) });
     return t('inventory.automation_no_min');
 }
 

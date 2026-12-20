@@ -400,5 +400,11 @@
     "bulk_stale": "Część zaznaczonych produktów nie ma już na tej liście. Nic nie zostało zmienione.",
     "bulk_wrong_list": "Część zaznaczonych produktów należy do innej listy. Nic nie zostało zmienione.",
     "bulk_empty": "Zaznacz co najmniej jeden produkt.",
-    "bulk_limit": "Można zaznaczyć najwyżej :count produktów naraz."
+    "bulk_limit": "Można zaznaczyć najwyżej :count produktów naraz.",
+    "inventory_product_label": "Produkt z zapasów",
+    "inventory_product_none": "Bez powiązania",
+    "inventory_link_forbidden": "Ta lista nie może powiązać produktów z zapasów.",
+    "inventory_link_invalid": "Wybierz produkt z katalogu rodziny.",
+    "put_away_purchases": "Odłóż powiązane zakupy",
+    "scan_product": "Skanuj produkt"
 }

@@ -4,7 +4,13 @@ namespace Modules\Inventory\Mcp;
 
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use Illuminate\Validation\ValidationException;
+use Modules\Inventory\ExactQty;
 use Modules\Inventory\InventoryItem;
+use Modules\Inventory\InventoryOff;
+use Modules\Inventory\InventoryProduct;
+use Modules\Inventory\InventoryScan;
+use Modules\Inventory\InventoryStock;
 
 // Shared lookups + payload shape for the Inventory MCP tools. Stock is family-wide (no per-item sharing:
 // every member sees and edits the same items, like the web UI), so the BelongsToFamily scope under
@@ -23,10 +29,11 @@ class InventoryData
             'id' => $i->id,
             'name' => $i->name,
             'state' => $i->state(), // expired | empty | expiring | low | unknown | good
-            'quantity' => $i->quantity, // null = never measured (the "unknown" state)
+            'quantity' => $i->authoritativeQuantity(), // decimal string; null = never measured
+            'quantity_exact' => $i->authoritativeQuantity(),
             'unit' => $i->unit,
-            'min_quantity' => $i->min_quantity,
-            'target_quantity' => $i->target_quantity,
+            'min_quantity' => ExactQty::fromDb($i->getRawOriginal('min_quantity') ?? $i->min_quantity) ?? '0',
+            'target_quantity' => ExactQty::fromDb($i->getRawOriginal('target_quantity') ?? $i->target_quantity),
             'category' => $i->category,
             'location' => $i->location,
             'shop' => $i->shop,
@@ -34,7 +41,78 @@ class InventoryData
             'auto_replenish' => $i->auto_replenish,
             'on_shopping_list' => $i->onShoppingList(),
             'url' => self::url("/m/inventory/items/{$i->id}"),
+            'product_id' => $i->product_id,
+            'product_public_id' => $i->product_id
+                ? InventoryProduct::query()->where('id', $i->product_id)->value('public_id')
+                : null,
         ];
+    }
+
+    public static function product(?string $publicId = null, mixed $itemId = null): ?InventoryProduct
+    {
+        if (is_string($publicId) && $publicId !== '') {
+            return InventoryProduct::query()->where('public_id', $publicId)->first();
+        }
+        if ($itemId) {
+            $item = InventoryItem::find((int) $itemId);
+
+            return $item?->product_id ? InventoryProduct::query()->find($item->product_id) : null;
+        }
+
+        return null;
+    }
+
+    /** @return array<string, mixed> */
+    public static function productPayload(InventoryProduct $product): array
+    {
+        $product->loadMissing(['stockUnit', 'packages.purchaseUnit', 'barcodes']);
+        $snapshot = InventoryStock::snapshot($product);
+
+        return [
+            'product_id' => $product->id,
+            'public_id' => $product->public_id,
+            'name' => $product->name,
+            'brand' => $product->brand,
+            'archived' => $product->archived_at !== null,
+            'unit' => $product->stockUnit?->key,
+            'stock_state' => $product->stock_state,
+            'on_hand' => $snapshot['onHand'],
+            'usable' => $snapshot['usable'],
+            'expired' => $snapshot['expired'],
+            'packages' => $product->packages->map(fn ($p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'stock_quantity' => ExactQty::fromDb($p->stock_quantity),
+                'purchase_unit' => $p->purchaseUnit?->key,
+            ])->values()->all(),
+            'barcodes' => $product->barcodes->map(fn ($b) => [
+                'code' => $b->code_raw,
+                'format' => $b->format,
+                'gtin14' => $b->gtin14,
+            ])->values()->all(),
+            'balances' => $snapshot['balances'],
+            'url' => self::url('/m/inventory/products/'.$product->public_id),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function lookup(string $code, ?string $format, bool $lookupOff): array
+    {
+        $resolved = InventoryScan::resolve($code, $format, true);
+        $resolved['off'] = null;
+        if ($lookupOff && ($resolved['kind'] ?? '') === 'unknown') {
+            try {
+                $resolved['off'] = InventoryOff::suggest($code, $format, false);
+            } catch (ValidationException $e) {
+                $resolved['off'] = [
+                    'kind' => 'unavailable',
+                    'reason' => InventoryOff::enabled() ? 'invalid' : 'disabled',
+                    'message' => collect($e->errors())->flatten()->first(),
+                ];
+            }
+        }
+
+        return $resolved;
     }
 
     /**
@@ -46,10 +124,10 @@ class InventoryData
     {
         return [
             'name' => $schema->string()->description('Item name, e.g. "Olive oil".'),
-            'quantity' => $schema->number()->description('How much is in stock now, in `unit`. Omit/null if unknown.'),
+            'quantity' => $schema->string()->description('Exact stock quantity as a decimal string, in `unit`. Omit/null if unknown.'),
             'unit' => $schema->string()->description('Unit the quantity is counted in.')->enum(InventoryItem::UNITS),
-            'min_quantity' => $schema->number()->description('At or below this the item is "low" (0 = no low alert).'),
-            'target_quantity' => $schema->number()->description('The "full" level a purchase tops it up to.'),
+            'min_quantity' => $schema->string()->description('At or below this the item is "low" (0 = no low alert). Exact decimal string.'),
+            'target_quantity' => $schema->string()->description('The "full" level a purchase tops it up to. Exact decimal string.'),
             'category' => $schema->string()->description('Category key or name; a new name creates the category.'),
             'location' => $schema->string()->description('Location key or name; a new name creates the location.'),
             'shop' => $schema->string()->description('Where it is usually bought (shop name).'),

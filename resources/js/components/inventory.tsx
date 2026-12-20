@@ -4,8 +4,8 @@ import { useState } from 'react';
 
 import { LucideIcon } from '@/components/lucide-icon';
 import { useT } from '@/lib/i18n';
-import { save } from '@/lib/save';
 import { fmtNumber, STATE_META, stateLabel, unitLabel, type InvCategory, type InvItem, type InvState } from '@/lib/inventory';
+import { save } from '@/lib/save';
 
 // A thin quantity bar (e.g. Eggs 4/12). The fill grows to `item.bar` (0..1), coloured by state; an
 // item with no measurable target (or unknown quantity) shows a faint empty track so rows stay aligned.
@@ -118,15 +118,21 @@ export function AddToShoppingButton({
 
 // The quantity, rendered as "4 / 12 pcs" when there's a target, "4 pcs" otherwise, and "Unknown" when
 // the quantity is null. Numbers are tabular so columns line up.
-export function QtyText({ item }: { item: Pick<InvItem, 'quantity' | 'unit' | 'targetQuantity'> }) {
+export function QtyText({ item }: { item: Pick<InvItem, 'quantity' | 'quantityExact' | 'unit' | 'targetQuantity'> }) {
     const t = useT();
-    if (item.quantity === null) {
+    const exact = item.quantityExact ?? (item.quantity == null ? null : String(item.quantity));
+    if (exact === null) {
         return <span className="text-muted-foreground">{t('inventory.qty_unknown')}</span>;
     }
     return (
         <span className="tabular-nums">
-            {fmtNumber(item.quantity)}
-            {item.targetQuantity ? <span className="text-muted-foreground"> {t('inventory.of')} {fmtNumber(item.targetQuantity)}</span> : null}{' '}
+            {fmtNumber(exact)}
+            {item.targetQuantity ? (
+                <span className="text-muted-foreground">
+                    {' '}
+                    {t('inventory.of')} {fmtNumber(item.targetQuantity)}
+                </span>
+            ) : null}{' '}
             <span className="text-muted-foreground">{unitLabel(t, item.unit)}</span>
         </span>
     );

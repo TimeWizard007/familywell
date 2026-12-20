@@ -374,5 +374,11 @@
     "bulk_stale": "Vissa valda produkter finns inte längre på den här listan. Inget ändrades.",
     "bulk_wrong_list": "Vissa valda produkter hör till en annan lista. Inget ändrades.",
     "bulk_empty": "Välj minst en produkt.",
-    "bulk_limit": "Välj högst :count produkter åt gången."
+    "bulk_limit": "Välj högst :count produkter åt gången.",
+    "inventory_product_label": "Lagerprodukt",
+    "inventory_product_none": "Inte kopplad",
+    "inventory_link_forbidden": "Den här listan kan inte koppla lagerprodukter.",
+    "inventory_link_invalid": "Välj en produkt från familjens katalog.",
+    "put_away_purchases": "Ställ undan länkade inköp",
+    "scan_product": "Skanna en produkt"
 }

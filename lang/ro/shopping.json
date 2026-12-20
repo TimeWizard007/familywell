@@ -386,5 +386,11 @@
     "bulk_stale": "Unele produse selectate nu mai sunt pe această listă. Nu s-a schimbat nimic.",
     "bulk_wrong_list": "Unele produse selectate aparțin altei liste. Nu s-a schimbat nimic.",
     "bulk_empty": "Selectează cel puțin un produs.",
-    "bulk_limit": "Selectează cel mult :count produse odată."
+    "bulk_limit": "Selectează cel mult :count produse odată.",
+    "inventory_product_label": "Produs din inventar",
+    "inventory_product_none": "Nelegat",
+    "inventory_link_forbidden": "Lista aceasta nu poate lega produse din inventar.",
+    "inventory_link_invalid": "Alege un produs din catalogul familiei.",
+    "put_away_purchases": "Pune la loc cumpărăturile legate",
+    "scan_product": "Scanează un produs"
 }

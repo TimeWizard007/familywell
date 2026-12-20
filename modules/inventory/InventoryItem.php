@@ -31,13 +31,14 @@ class InventoryItem extends Model
 
     protected $fillable = [
         'name', 'quantity', 'unit', 'category', 'location', 'shop', 'min_quantity',
-        'target_quantity', 'expires_at', 'auto_replenish', 'shopping_item_id', 'notes', 'created_by', 'family_id',
+        'target_quantity', 'expires_at', 'auto_replenish', 'shopping_item_id',         'notes', 'created_by', 'family_id', 'product_id', 'quantity_exact',
     ];
 
     protected $casts = [
-        'quantity' => 'float',          // NULL stays NULL (the "unknown" state); a number casts to float
-        'min_quantity' => 'float',
-        'target_quantity' => 'float',
+        'quantity' => 'string',
+        'quantity_exact' => 'string',
+        'min_quantity' => 'string',
+        'target_quantity' => 'string',
         'expires_at' => 'date',
         'auto_replenish' => 'boolean',
     ];
@@ -54,6 +55,25 @@ class InventoryItem extends Model
                 $item->location = null;
             }
         });
+
+        // Catalog metadata follows the live item. After P2, quantity is projected from the ledger.
+        static::saved(function (self $item) {
+            if (InventoryProjection::$writing || InventoryCatalog::$syncing) {
+                return;
+            }
+            InventoryCatalog::syncFromItem($item);
+            InventoryCutover::ensureOpened($item);
+        });
+        static::deleted(function (self $item) {
+            if ($item->isForceDeleting()) {
+                // Keep the product, batches, balances and ledger. Only the compatibility row goes away.
+                InventoryProduct::withTrashed()->where('legacy_item_id', $item->id)->update(['legacy_item_id' => null]);
+
+                return;
+            }
+            InventoryCatalog::syncTrash($item, true);
+        });
+        static::restored(fn (self $item) => InventoryCatalog::syncTrash($item, false));
     }
 
     // The units a quantity can be measured in. Kept here (not a DB enum) so adding a unit is a code
@@ -111,21 +131,24 @@ class InventoryItem extends Model
      */
     public function state(): string
     {
-        $qty = $this->quantity; // float|null
+        $qty = $this->authoritativeQuantity();
+        $today = FamilyClock::today($this->family_id);
+        $expires = optional($this->expires_at)->toDateString();
 
-        if ($this->expires_at !== null && $this->expires_at->isPast() && ! $this->expires_at->isToday()) {
+        if ($expires !== null && $expires < $today) {
             return 'expired';
         }
 
-        if ($qty !== null && $qty <= 0) {
+        if ($qty !== null && ExactQty::compare($qty, '0') <= 0) {
             return 'empty';
         }
 
-        if ($this->expires_at !== null && $this->expires_at->lte(FamilyClock::date($this->family_id)->addDays(self::EXPIRING_WITHIN_DAYS))) {
+        if ($expires !== null && $expires <= FamilyClock::date($this->family_id)->addDays(self::EXPIRING_WITHIN_DAYS)->toDateString()) {
             return 'expiring';
         }
 
-        if ($qty !== null && $this->min_quantity > 0 && $qty <= $this->min_quantity) {
+        $min = ExactQty::fromDb($this->getRawOriginal('min_quantity') ?? $this->min_quantity) ?? '0';
+        if ($qty !== null && ExactQty::compare($min, '0') === 1 && ExactQty::compare($qty, $min) <= 0) {
             return 'low';
         }
 
@@ -134,6 +157,24 @@ class InventoryItem extends Model
         }
 
         return 'good';
+    }
+
+    public function authoritativeQuantity(): ?string
+    {
+        if (InventoryProjection::ready()) {
+            $product = $this->product_id
+                ? InventoryProduct::withTrashed()->find($this->product_id)
+                : InventoryProduct::withTrashed()->where('legacy_item_id', $this->id)->first();
+            if ($product) {
+                return InventoryStock::onHand($product);
+            }
+        }
+        $exact = $this->getRawOriginal('quantity_exact');
+        if ($exact !== null && $exact !== '') {
+            return ExactQty::fromDb($exact);
+        }
+
+        return ExactQty::fromDb($this->getRawOriginal('quantity'));
     }
 
     // The states that mean "act on this now" — the stock is short or the item is going/gone off. Kept as
@@ -177,16 +218,9 @@ class InventoryItem extends Model
      * lift an empty/low item out of that state. Always returns a positive number, so a purchase always
      * records a concrete replenished amount and the item leaves the low/empty state.
      */
-    public function replenishTarget(): float
+    public function replenishTarget(): string
     {
-        if ($this->target_quantity !== null && $this->target_quantity > 0) {
-            return (float) $this->target_quantity;
-        }
-        if ($this->min_quantity > 0) {
-            return (float) $this->min_quantity * 2;
-        }
-
-        return max(1.0, (float) ($this->quantity ?? 0));
+        return InventoryStock::replenishTarget($this);
     }
 
     /**
@@ -212,16 +246,22 @@ class InventoryItem extends Model
      */
     public function barFraction(): ?float
     {
-        $qty = $this->quantity;
+        $qty = $this->authoritativeQuantity();
         if ($qty === null) {
             return null;
         }
-        $denominator = $this->target_quantity ?: ($this->min_quantity > 0 ? $this->min_quantity * 2 : null);
-        if (! $denominator || $denominator <= 0) {
+        $target = ExactQty::fromDb($this->getRawOriginal('target_quantity') ?? $this->target_quantity);
+        $min = ExactQty::fromDb($this->getRawOriginal('min_quantity') ?? $this->min_quantity) ?? '0';
+        $denominator = ($target !== null && ExactQty::compare($target, '0') === 1)
+            ? $target
+            : (ExactQty::compare($min, '0') === 1 ? ExactQty::add($min, $min) : null);
+        if ($denominator === null) {
             return null;
         }
+        // Display-only ratio for the bar width. Not used as stock arithmetic.
+        $ratio = (float) bcdiv(ExactQty::normalize($qty), ExactQty::normalize($denominator), 6);
 
-        return max(0.0, min(1.0, $qty / $denominator));
+        return max(0.0, min(1.0, $ratio));
     }
 
     /**
@@ -235,13 +275,15 @@ class InventoryItem extends Model
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'quantity' => $this->quantity,        // number|null (null => unknown)
+            'quantity' => $this->payloadQuantity(),
+            'quantityExact' => $this->authoritativeQuantity(),
             'unit' => $this->unit,
             'category' => $this->category,         // category key
             'location' => $this->location,         // location key
             'shop' => $this->shop,                 // shop NAME (matches shopping_items.store), or null
-            'minQuantity' => $this->min_quantity,
-            'targetQuantity' => $this->target_quantity,
+            'minQuantity' => ExactQty::fromDb($this->getRawOriginal('min_quantity') ?? $this->min_quantity) ?? '0',
+            'targetQuantity' => ExactQty::fromDb($this->getRawOriginal('target_quantity') ?? $this->target_quantity),
+            'productPublicId' => $this->product_id ? InventoryProduct::withTrashed()->where('id', $this->product_id)->value('public_id') : null,
             'expiresAt' => optional($this->expires_at)->toDateString(),
             'autoReplenish' => $this->auto_replenish,
             'notes' => $this->notes,
@@ -291,10 +333,13 @@ class InventoryItem extends Model
     public static function createFrom(array $data, int $userId): self
     {
         $item = static::create([...self::attributesFrom($data), 'created_by' => $userId]);
+        InventoryStock::initializeCreated($item, $userId);
+        $item->refresh();
 
         // Every item starts its history with an "added" row carrying its opening quantity (null delta
         // when the amount is unknown), so the overview feed and item history show the creation.
-        $item->logChange($item->quantity, 'added', $userId);
+        $opening = $item->authoritativeQuantity();
+        $item->logChange($opening, 'added', $userId);
 
         return $item;
     }
@@ -302,35 +347,42 @@ class InventoryItem extends Model
     /** Edit Item: replace every field from validated rules() data. A changed quantity is logged as an adjustment. */
     public function applyEdit(array $data, int $userId): void
     {
-        $before = $this->quantity; // float|null, captured before the update to detect a quantity change
+        $before = $this->authoritativeQuantity();
+        $attrs = self::attributesFrom($data);
+        $wanted = $attrs['quantity'];
+        unset($attrs['quantity']);
+        $this->update($attrs);
 
-        $this->update(self::attributesFrom($data));
-
-        // Only log when the quantity actually moved (renaming or re-categorising isn't a stock change).
-        // delta is the signed change when both amounts are known; null when either side is "unknown".
-        if ($before != $this->quantity) {
-            $delta = ($before !== null && $this->quantity !== null) ? (float) $this->quantity - (float) $before : null;
-            $this->logChange($delta, 'adjusted', $userId);
+        if ($wanted !== null) {
+            $after = ExactQty::fromInput($wanted);
+            if ($before === null || ExactQty::compare($before, $after) !== 0) {
+                InventoryStock::setAbsolute($this, $after, $userId);
+                $delta = ($before !== null) ? ExactQty::sub($after, $before) : null;
+                $this->logChange($delta, 'adjusted', $userId);
+            }
         }
+        $this->refresh();
     }
 
     /**
      * Quick Quantity Update: set the new absolute quantity and record the movement — consumed vs added by
      * its sign, so history stays consistent with the stored amount. A no-op (same amount) writes nothing.
      */
-    public function setQuantity(float $after, int $userId): void
+    public function setQuantity(mixed $after, int $userId): void
     {
-        $before = $this->quantity;              // float|null ("unknown" counts as 0 for the delta)
-        $this->update(['quantity' => $after]);
-
-        $delta = $after - ($before ?? 0.0);
-        if (abs($delta) > 1e-9) {
-            $this->logChange($delta, $delta < 0 ? 'consumed' : 'added', $userId);
+        $before = $this->authoritativeQuantity();
+        InventoryStock::setAbsolute($this, $after, $userId, 'reconcile');
+        $this->refresh();
+        $now = $this->authoritativeQuantity() ?? '0';
+        $base = $before ?? '0';
+        if (ExactQty::compare($now, $base) !== 0) {
+            $delta = ExactQty::sub($now, $base);
+            $this->logChange($delta, ExactQty::isNegative($delta) ? 'consumed' : 'added', $userId);
         }
     }
 
     /** Write one history row. family_id is filled by BelongsToFamily on create. */
-    public function logChange(?float $delta, string $type, ?int $userId): void
+    public function logChange(mixed $delta, string $type, ?int $userId): void
     {
         InventoryLog::create([
             'inventory_item_id' => $this->id,
@@ -340,20 +392,39 @@ class InventoryItem extends Model
         ]);
     }
 
+    public function payloadQuantity(): string|int|null
+    {
+        $exact = $this->authoritativeQuantity();
+        if ($exact === null) {
+            return null;
+        }
+        if (ExactQty::fitsLegacyProjection($exact) && ! str_contains($exact, '.')) {
+            return (int) $exact;
+        }
+
+        return $exact;
+    }
+
     /** Column values for create/edit, with category/location/shop resolved (minting custom ones as typed). */
     private static function attributesFrom(array $data): array
     {
         return [
             'name' => $data['name'],
-            'quantity' => $data['quantity'] ?? null,                // null => the "unknown" state
+            'quantity' => array_key_exists('quantity', $data) && $data['quantity'] !== null && $data['quantity'] !== ''
+                ? ExactQty::fromInput($data['quantity'])
+                : null,                // null => the "unknown" state
             'unit' => $data['unit'],
             'category' => InventoryCategory::resolve($data['category'] ?? null),
             'location' => InventoryLocation::resolve($data['location'] ?? null),
             // A trimmed shop NAME (Shopping links items to shops by name). ensure() keeps a ShoppingShop row
             // for it, exactly as Shopping does when a store is typed, so it already shows in the Shops view.
             'shop' => ShoppingShop::ensure($data['shop'] ?? null)?->name,
-            'min_quantity' => $data['min_quantity'] ?? 0,
-            'target_quantity' => $data['target_quantity'] ?? null,
+            'min_quantity' => isset($data['min_quantity']) && $data['min_quantity'] !== '' && $data['min_quantity'] !== null
+                ? ExactQty::fromInput($data['min_quantity'])
+                : 0,
+            'target_quantity' => isset($data['target_quantity']) && $data['target_quantity'] !== '' && $data['target_quantity'] !== null
+                ? ExactQty::fromInput($data['target_quantity'])
+                : null,
             'expires_at' => $data['expires_at'] ?? null,
             'auto_replenish' => $data['auto_replenish'] ?? true,
             'notes' => $data['notes'] ?? null,

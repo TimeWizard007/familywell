@@ -4,12 +4,14 @@ namespace Modules\Shopping\Mcp;
 
 use App\Mcp\Tool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Modules\Shopping\Quantity;
+use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingShop;
 
 #[IsIdempotent]
@@ -64,8 +66,16 @@ class UpdateItem extends Tool
         }
 
         $wasBought = $item->bought;
-        $item->fill(array_intersect_key($data, array_flip(['name', 'note', 'bought', 'store', 'alt_stores'])));
-        Quantity::saveItem($item, $data);
+        DB::transaction(function () use ($item, $data) {
+            $locked = ShoppingItem::query()->whereKey($item->id)->lockForUpdate()->first();
+            if ($locked) {
+                $item->setRawAttributes($locked->getAttributes(), true);
+                $item->exists = true;
+                $item->syncOriginal();
+            }
+            $item->fill(array_intersect_key($data, array_flip(['name', 'note', 'bought', 'store', 'alt_stores'])));
+            Quantity::saveItem($item, $data);
+        });
         // Promote any new store name to a shop so the Shops view stays complete, as the web UI does.
         ShoppingShop::ensure($data['store'] ?? null);
         foreach ($data['alt_stores'] ?? [] as $alt) {

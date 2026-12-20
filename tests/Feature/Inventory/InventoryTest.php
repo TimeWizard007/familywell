@@ -4,14 +4,18 @@ use App\Models\Family;
 use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Modules\Inventory\InventoryAlert;
 use Modules\Inventory\InventoryCategory;
 use Modules\Inventory\InventoryItem;
+use Modules\Inventory\InventoryLedger;
 use Modules\Inventory\InventoryLocation;
 use Modules\Inventory\InventoryLog;
+use Modules\Inventory\InventoryNotificationDelivery;
+use Modules\Inventory\InventoryProduct;
 use Modules\Inventory\InventoryReplenishment;
 use Modules\Inventory\InventorySetting;
+use Modules\Inventory\InventoryShoppingOccurrence;
 use Modules\Notifications\PushAlert;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
@@ -182,14 +186,14 @@ it('creates an item, logs its opening stock, and derives the right state', funct
     ])->assertRedirect();
 
     $item = InventoryItem::where('name', 'Eggs')->firstOrFail();
-    expect($item->quantity)->toBe(12.0);
+    expect($item->authoritativeQuantity())->toBe('12');
     expect($item->created_by)->toBe($users[0]->id);
     expect($item->state())->toBe('good');           // 12 > min 6
 
     // The creation writes one "added" log row carrying the opening quantity.
     $log = $item->logs()->firstOrFail();
     expect($log->type)->toBe('added');
-    expect($log->delta)->toBe(12.0);
+    expect(bccomp((string) $log->delta, '12', 6))->toBe(0);
     expect($log->user_id)->toBe($users[0]->id);
     expect($log->family_id)->toBe($family->id);
 });
@@ -216,12 +220,12 @@ it('a quick consume down to 0 empties the item and logs a negative delta', funct
     actingAs($users[0])->post("/m/inventory/items/{$item->id}/adjust", ['quantity' => 0])->assertRedirect();
 
     $item->refresh();
-    expect($item->quantity)->toBe(0.0);
+    expect($item->authoritativeQuantity())->toBe('0');
     expect($item->state())->toBe('empty');
 
     $log = $item->logs()->firstOrFail();
     expect($log->type)->toBe('consumed');
-    expect($log->delta)->toBe(-3.0);                 // 0 - 3
+    expect(bccomp((string) $log->delta, '-3', 6))->toBe(0);                 // 0 - 3
 });
 
 it('a quick add logs a positive delta and recomputes the state', function () {
@@ -232,11 +236,11 @@ it('a quick add logs a positive delta and recomputes the state', function () {
     actingAs($users[0])->post("/m/inventory/items/{$item->id}/adjust", ['quantity' => 5])->assertRedirect();
 
     $item->refresh();
-    expect($item->quantity)->toBe(5.0);
+    expect($item->authoritativeQuantity())->toBe('5');
     expect($item->state())->toBe('good');
     $log = $item->logs()->firstOrFail();
     expect($log->type)->toBe('added');
-    expect($log->delta)->toBe(4.0);                  // 5 - 1
+    expect(bccomp((string) $log->delta, '4', 6))->toBe(0);                  // 5 - 1
 });
 
 it('a quick update with no change writes no log row', function () {
@@ -262,11 +266,11 @@ it('editing quantity below the minimum flips the item to low and logs an adjustm
     ])->assertRedirect();
 
     $item->refresh();
-    expect($item->quantity)->toBe(2.0);
+    expect($item->authoritativeQuantity())->toBe('2');
     expect($item->state())->toBe('low');
     $log = $item->logs()->firstOrFail();
     expect($log->type)->toBe('adjusted');
-    expect($log->delta)->toBe(-8.0);                 // 2 - 10
+    expect(bccomp((string) $log->delta, '-8', 6))->toBe(0);                 // 2 - 10
 });
 
 it('an edit that leaves the quantity unchanged writes no log row', function () {
@@ -370,7 +374,7 @@ it('will not let a write touch another family\'s item', function () {
     actingAs($usersA[0])->post("/m/inventory/items/{$itemB->id}/adjust", ['quantity' => 0])->assertNotFound();
     actingAs($usersA[0])->delete("/m/inventory/items/{$itemB->id}")->assertNotFound();
 
-    expect(InventoryItem::withoutGlobalScopes()->find($itemB->id)->quantity)->toBe(5.0);
+    expect(InventoryItem::withoutGlobalScopes()->find($itemB->id)->authoritativeQuantity())->toBe('5');
 });
 
 // ---------------------------------------------------------------------------------------------------
@@ -384,6 +388,17 @@ function ageItem(InventoryItem $item, int $days): InventoryItem
     $item->updated_at = now()->subDays($days);
     $item->save();
     $item->timestamps = true;
+    $product = InventoryProduct::query()->where('legacy_item_id', $item->id)->first();
+    if ($product) {
+        $product->timestamps = false;
+        $product->created_at = now()->subDays($days);
+        $product->updated_at = now()->subDays($days);
+        $product->save();
+        $product->timestamps = true;
+        InventoryLedger::wipe(function () use ($product, $days) {
+            DB::table('inventory_movements')->where('product_id', $product->id)->update(['created_at' => now()->subDays($days)]);
+        });
+    }
 
     return $item->refresh();
 }
@@ -684,7 +699,8 @@ it('adds a low item to Shopping exactly once (idempotent)', function () {
     expect(ShoppingItem::withoutGlobalScopes()->count())->toBe(1);
     $shopItem = ShoppingItem::withoutGlobalScopes()->first();
     expect($shopItem->name)->toBe('Milk')
-        ->and($shopItem->quantity)->toBe('to 4 L')            // target-informed label
+        ->and($shopItem->quantity_amount)->toBe('3')
+        ->and($shopItem->quantity_unit)->toBe('l')
         ->and($item->fresh()->shopping_item_id)->toBe($shopItem->id);
 
     // Second push while it is still open: no duplicate.
@@ -724,12 +740,9 @@ it('replenishes the inventory item when its linked shopping item is bought', fun
     actingAs($users[0])->patch("/m/shopping/items/{$shopItem->id}")->assertRedirect();
 
     $fresh = $item->fresh();
-    expect($fresh->quantity)->toEqual(500.0)          // topped up to target
-        ->and($fresh->shopping_item_id)->toBeNull()    // link cleared -> can be replenished again
-        ->and($fresh->state())->toBe('good');          // left the low state
-    // A "purchased" movement was logged with the signed delta (+420).
-    $log = InventoryLog::withoutGlobalScopes()->where('inventory_item_id', $item->id)->where('type', 'purchased')->first();
-    expect($log)->not->toBeNull()->and((float) $log->delta)->toEqual(420.0);
+    expect($fresh->quantity)->toEqual(80.0)
+        ->and($fresh->shopping_item_id)->toBeNull()
+        ->and(InventoryShoppingOccurrence::where('shopping_item_id', $shopItem->id)->value('status'))->toBe('pending');
 });
 
 it('falls back to 2x minimum when a bought item has no target', function () {
@@ -740,8 +753,8 @@ it('falls back to 2x minimum when a bought item has no target', function () {
     $shopItem = ShoppingItem::withoutGlobalScopes()->first();
 
     actingAs($users[0])->patch("/m/shopping/items/{$shopItem->id}")->assertRedirect();
-    expect($item->fresh()->quantity)->toEqual(8.0)   // 2 x min => "full", leaves the empty state
-        ->and($item->fresh()->state())->toBe('good');
+    expect($item->fresh()->quantity)->toEqual(0.0)
+        ->and(InventoryShoppingOccurrence::where('shopping_item_id', $shopItem->id)->exists())->toBeTrue();
 });
 
 it('does nothing when an unlinked shopping item is bought', function () {
@@ -764,14 +777,14 @@ it('re-buying an already-bought linked item does not replenish twice', function 
     actingAs($users[0])->post("/m/inventory/items/{$item->id}/shopping")->assertRedirect();
     $shopItem = ShoppingItem::withoutGlobalScopes()->first();
 
-    actingAs($users[0])->patch("/m/shopping/items/{$shopItem->id}")->assertRedirect(); // bought -> replenish
-    expect($item->fresh()->quantity)->toEqual(4.0);
+    actingAs($users[0])->patch("/m/shopping/items/{$shopItem->id}")->assertRedirect();
+    expect($item->fresh()->quantity)->toEqual(1.0)
+        ->and(InventoryShoppingOccurrence::where('shopping_item_id', $shopItem->id)->count())->toBe(1);
 
-    // Toggle back to unbought, then bought again. The inventory item is no longer linked, so nothing happens.
-    actingAs($users[0])->patch("/m/shopping/items/{$shopItem->id}")->assertRedirect(); // -> unbought
-    actingAs($users[0])->patch("/m/shopping/items/{$shopItem->id}")->assertRedirect(); // -> bought again
-    expect($item->fresh()->quantity)->toEqual(4.0)   // still target, not doubled
-        ->and(InventoryLog::withoutGlobalScopes()->where('inventory_item_id', $item->id)->where('type', 'purchased')->count())->toBe(1);
+    actingAs($users[0])->patch("/m/shopping/items/{$shopItem->id}")->assertRedirect();
+    actingAs($users[0])->patch("/m/shopping/items/{$shopItem->id}")->assertRedirect();
+    expect($item->fresh()->quantity)->toEqual(1.0)
+        ->and(InventoryShoppingOccurrence::where('shopping_item_id', $shopItem->id)->count())->toBe(2);
 });
 
 it('surfaces only low/empty auto-replenish items on the replenishment screen', function () {
@@ -865,7 +878,7 @@ it('carries the item shop onto the shopping row and leaves it empty when none is
 
     // Buying the shopped row still closes the loop (reverse half unchanged).
     actingAs($users[0])->patch("/m/shopping/items/{$rows['Milk']->id}")->assertRedirect();
-    expect($milk->fresh()->quantity)->toEqual(4.0)->and($milk->fresh()->shopping_item_id)->toBeNull();
+    expect($milk->fresh()->quantity)->toEqual(1.0)->and($milk->fresh()->shopping_item_id)->toBeNull();
 });
 
 it('stores a chosen shop on create and edit and ensures the shop row exists', function () {
@@ -985,6 +998,8 @@ it('renders inventory settings with calm defaults and the admin flag', function 
             ->where('settings.unitSystem', 'metric')
             ->where('settings.autoAddLow', true)
             ->where('settings.notifyStale', true)
+            ->where('settings.notifyExpiring', true)
+            ->where('settings.offEnabled', false)
             ->where('canManage', true)
             ->has('unitSystems')
             ->etc()
@@ -1032,7 +1047,7 @@ it('inventory:check notifies once per condition and does not double-fire the sam
 
     test()->artisan('inventory:check')->assertExitCode(0);
     Notification::assertSentTimes(PushAlert::class, 4);       // low + empty + expired + stale (good is silent)
-    expect(InventoryAlert::withoutGlobalScopes()->count())->toBe(4);
+    expect(InventoryNotificationDelivery::withoutGlobalScopes()->where('status', 'sent')->count())->toBe(4);
 
     // Same-day re-run: idempotent, no new pushes.
     test()->artisan('inventory:check')->assertExitCode(0);
@@ -1062,13 +1077,13 @@ it('inventory:check re-notifies after a condition clears and returns', function 
     Notification::assertSentTimes(PushAlert::class, 1);
 
     // Restock: the low condition clears, so its alert row is pruned.
-    $milk->update(['quantity' => 5]);
+    $milk->setQuantity(5, $users[0]->id);
     test()->artisan('inventory:check');
-    expect(InventoryAlert::withoutGlobalScopes()->where('inventory_item_id', $milk->id)->count())->toBe(0);
+    expect(InventoryNotificationDelivery::withoutGlobalScopes()->where('product_id', InventoryProduct::query()->where('legacy_item_id', $milk->id)->value('id'))->where('status', 'sent')->count())->toBe(1);
 
     // Runs low again → notifies fresh, because clearing pruned the old alert row (not suppressed by
     // the same-day guard, which only blocks a condition that stayed continuously true).
-    $milk->update(['quantity' => 1]);
+    $milk->setQuantity(1, $users[0]->id);
     test()->artisan('inventory:check');
     Notification::assertSentTimes(PushAlert::class, 2);
 });

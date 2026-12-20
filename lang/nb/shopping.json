@@ -374,5 +374,11 @@
     "bulk_stale": "Noen valgte produkter er ikke lenger på denne listen. Ingenting ble endret.",
     "bulk_wrong_list": "Noen valgte produkter hører til en annen liste. Ingenting ble endret.",
     "bulk_empty": "Velg minst ett produkt.",
-    "bulk_limit": "Velg høyst :count produkter om gangen."
+    "bulk_limit": "Velg høyst :count produkter om gangen.",
+    "inventory_product_label": "Lagerprodukt",
+    "inventory_product_none": "Ikke koblet",
+    "inventory_link_forbidden": "Denne listen kan ikke koble lagerprodukter.",
+    "inventory_link_invalid": "Velg et produkt fra familiens katalog.",
+    "put_away_purchases": "Sett koblede kjøp på plass",
+    "scan_product": "Skann et produkt"
 }

@@ -738,7 +738,9 @@ class ShoppingController extends Controller
                 'dueDate' => optional($i->due_date)->toDateString(),
                 'store' => $i->store,                 // primary shop (null => inherits the list store)
                 'altStores' => $i->alt_stores ?? [],  // also-available-at shops
+                'inventoryProductId' => $i->inventory_product_id,
             ])->values(),
+            'inventoryProducts' => ShoppingInventoryLink::catalogFor($request->user()),
             'members' => $members,
             // Each shop's aisles (custom rows or the default Grocery fallback) drive the grouping and the
             // item's department chips. Grouping is store -> aisle now that items can span shops.
@@ -833,6 +835,7 @@ class ShoppingController extends Controller
             'alt_stores' => ['nullable', 'array'],                  // also-available-at shops
             'alt_stores.*' => ['string', 'max:120'],
             'client_key' => ['nullable', 'string', 'max:64'], // see isReplay()
+            'inventory_product_id' => ['nullable', 'integer'],
         ]);
         $this->warnIfDuplicate($request, $list, $data['name']);
         if ($this->isReplay($request)) {
@@ -848,6 +851,7 @@ class ShoppingController extends Controller
             'store' => $data['store'] ?? null,
             'alt_stores' => $data['alt_stores'] ?? null,
             'created_by' => $request->user()->id,
+            'inventory_product_id' => ShoppingInventoryLink::resolve($data['inventory_product_id'] ?? null, $request->user()),
         ]);
         Quantity::saveItem($item, $data);
 
@@ -976,7 +980,7 @@ class ShoppingController extends Controller
         // Bought changes lock the row first. A second purchase of an item that is already bought
         // leaves bought_at alone. A restore of an item that is already on the list is the same.
         $wasBought = (bool) $item->bought;
-        if (! $request->hasAny(['name', 'quantity', 'quantity_mode', 'quantity_amount', 'quantity_unit', 'department', 'note', 'assigned_to', 'due_date', 'bought', 'store', 'alt_stores'])) {
+        if (! $request->hasAny(['name', 'quantity', 'quantity_mode', 'quantity_amount', 'quantity_unit', 'department', 'note', 'assigned_to', 'due_date', 'bought', 'store', 'alt_stores', 'inventory_product_id'])) {
             DB::transaction(function () use ($item, &$wasBought) {
                 $locked = $this->lockItem($item);
                 $wasBought = (bool) $locked->bought;
@@ -1004,11 +1008,12 @@ class ShoppingController extends Controller
                 // so a newer quantity from the stepper must be left alone. Absent means the caller
                 // (API or MCP) is setting the fields it sent on purpose.
                 'quantity_changed' => ['sometimes', 'boolean'],
+                'inventory_product_id' => ['sometimes', 'nullable', 'integer'],
             ]);
             if ($request->exists('quantity_changed') && ! $request->boolean('quantity_changed')) {
                 unset($data['quantity'], $data['quantity_mode'], $data['quantity_amount'], $data['quantity_unit']);
             }
-            DB::transaction(function () use ($item, &$data, &$wasBought) {
+            DB::transaction(function () use ($item, &$data, &$wasBought, $request) {
                 $locked = $this->lockItem($item);
                 $item->setRawAttributes($locked->getAttributes(), true);
                 $item->exists = true;
@@ -1018,6 +1023,9 @@ class ShoppingController extends Controller
                     unset($data['bought']);
                 }
                 $item->fill(array_intersect_key($data, array_flip(['name', 'department', 'note', 'assigned_to', 'due_date', 'bought', 'store', 'alt_stores'])));
+                if (array_key_exists('inventory_product_id', $data)) {
+                    $item->inventory_product_id = ShoppingInventoryLink::resolve($data['inventory_product_id'], $request->user());
+                }
                 Quantity::saveItem($item, $data);
             });
             ShoppingShop::ensure($data['store'] ?? null);

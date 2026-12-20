@@ -10,7 +10,7 @@ import { backClick } from '@/lib/nav-origin';
 import type { BreadcrumbItem } from '@/types';
 
 // A replenishment row is an item plus the amount a purchase would top it up to (server-derived).
-type RepItem = InvItem & { replenishTo: number };
+type RepItem = InvItem & { replenishTo: number | string; suggestedQuantity?: string | null; coverage?: { need: string; unknownOpen: boolean } };
 
 type Props = {
     items: RepItem[];
@@ -76,7 +76,7 @@ export default function InventoryReplenishment({ items, pending, categories }: P
                                                 <QtyText item={item} />
                                                 <ArrowRight className="size-3" />
                                                 <span className="text-primary">
-                                                    {fmtNumber(item.replenishTo)} {unitLabel(t, item.unit)}
+                                                    {item.suggestedQuantity ?? `${fmtNumber(item.replenishTo)} ${unitLabel(t, item.unit)}`}
                                                 </span>
                                             </span>
                                         </span>

@@ -5,73 +5,45 @@ namespace Modules\Inventory;
 use App\Events\ShoppingChanged;
 use App\Models\User;
 use App\Support\Realtime;
+use App\Support\Sharing\ShareAccess;
 use App\Support\Tenancy\CurrentFamily;
+use App\Support\Translations;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Modules\Shopping\Quantity;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
 use Modules\Shopping\ShoppingShop;
 
 /**
- * The Inventory <-> Shopping core loop, in one place so the controller endpoints and the
- * `shopping.item.bought` hook listener share exactly the same rules.
+ * Inventory <-> Shopping loop after P3.
  *
- * Inventory -> Shopping: a short item is surfaced as a shopping row on the family's dedicated "Replenish"
- * shopping list (see list()), carrying the item's chosen shop as the row's store, and the
- * inventory item keeps a pointer to that open row (shopping_item_id). That pointer is the whole idempotency
- * story — while it is set the item already has a live shopping row, so we never create a second.
- *
- * Shopping -> Inventory: when that linked shopping row is marked bought, we top the stock back up (to its
- * target), log a "purchased" movement, and clear the pointer — so the item drops out of the low state and
- * becomes eligible to be added again the next time it runs low. One clean "low episode" per link.
- *
- * Automatic vs manual: `auto_replenish` ON means an item SHOULD surface for replenishment (it appears on the
- * Replenishment screen and is swept up by "Add all") and can be topped up with one tap. We deliberately do
- * NOT silently create a shopping row on every quantity edit — that would spam the list as stock wobbles
- * around the minimum. Creation happens on an explicit action (per-item add, or the bulk add), and the link
- * then blocks duplicates until the purchase closes the loop. An `auto_replenish` OFF item is never
- * auto-surfaced or swept by the bulk add; it can still be pushed manually from its own detail screen.
+ * Buying a linked line creates a purchase occurrence. Stock moves only through put-away or optional
+ * automatic receipt of the actual purchased quantity. Replenishment uses usable + open + awaiting.
  */
 class InventoryReplenishment
 {
-    // The name of the family's dedicated replenishment list. A plain constant (not translated): list
-    // names are stored verbatim by Shopping and the family can rename the list freely — the pointer in
-    // inventory_settings keeps following it, the name is only the fallback for resolving/creating it.
-    // Named "Replenish" (was "Inventory" until 2026-09-09 — the rename migration
-    // 2026_09_09_120000 moved existing tracked lists over): "Inventory" read like the module, not like
-    // a list you shop from.
     public const LIST_NAME = 'Replenish';
 
-    /**
-     * The family's dedicated "Replenish" shopping list — resolved, or created on first use, and
-     * remembered in inventory_settings.shopping_list_id so every replenishment lands on the same list.
-     * Resolution order: the remembered list if it still exists and isn't archived; else a live list by
-     * the default name (so a list the family already made by hand is adopted rather than duplicated);
-     * else a fresh family-visible list. Never creates a second one while a live one exists.
-     */
     public function list(User $user): ShoppingList
     {
         $settings = InventorySetting::current();
         $list = $this->existingList($settings);
 
         if (! $list) {
-            // Same shape as ShoppingList::defaultFor: owner share + family visibility, so every member
-            // sees it on the Shopping index (not only the user/actor who happened to trigger the create).
             $list = ShoppingList::create(['name' => self::LIST_NAME, 'icon' => 'home', 'created_by' => $user->id]);
             $list->shares()->firstOrCreate(['user_id' => $user->id], ['role' => 'owner']);
             $list->setVisibility('family');
         }
 
         if ($settings->shopping_list_id !== $list->id) {
-            $settings->forceFill(['shopping_list_id' => $list->id])->save(); // remember it (also heals a stale pointer)
+            $settings->forceFill(['shopping_list_id' => $list->id])->save();
         }
 
         return $list;
     }
 
-    /**
-     * The dedicated list if one is already live (remembered pointer, else by name), without creating
-     * anything — for read-only screens (Settings) that only want to link to it.
-     */
     public function existingList(?InventorySetting $settings = null): ?ShoppingList
     {
         $settings ??= InventorySetting::current();
@@ -81,62 +53,89 @@ class InventoryReplenishment
         return $list ?? ShoppingList::whereNull('archived_at')->where('name', self::LIST_NAME)->orderBy('id')->first();
     }
 
-    /**
-     * Surface one inventory item onto the family's dedicated Replenish shopping list, idempotently. Returns the
-     * shopping item (existing or freshly created), or null if the item can't currently be added.
-     */
-    public function addToShopping(InventoryItem $item, User $user): ?ShoppingItem
+    public function addToShopping(InventoryItem $item, User $user, ?ShoppingList $destination = null, bool $automatic = false): ?ShoppingItem
     {
-        // Already linked to an open shopping row => no duplicate. Re-verify the row is really still there
-        // and not bought (belt and suspenders: nullOnDelete and the bought listener normally keep the link
-        // truthful, but a stale pointer must never block a legitimate re-add).
-        if ($item->shopping_item_id !== null) {
-            $existing = ShoppingItem::find($item->shopping_item_id);
-            if ($existing && ! $existing->bought) {
-                return $existing;
+        return DB::transaction(function () use ($item, $user, $destination, $automatic) {
+            if ($item->shopping_item_id) {
+                ShoppingItem::query()->where('id', $item->shopping_item_id)->lockForUpdate()->first();
             }
-            // The pointer is stale (row gone or already bought) — drop it and fall through to create anew.
-            $item->forceFill(['shopping_item_id' => null])->save();
-        }
+            $product = $item->product_id
+                ? InventoryProduct::query()->where('id', $item->product_id)->lockForUpdate()->first()
+                : InventoryProduct::query()->where('legacy_item_id', $item->id)->lockForUpdate()->first();
+            if ($product) {
+                DB::table('inventory_products')->where('id', $product->id)->lockForUpdate()->first();
+            }
+            $item->refresh();
 
-        $list = $this->list($user);
+            if ($item->shopping_item_id !== null) {
+                $existing = ShoppingItem::find($item->shopping_item_id);
+                if ($existing && ! $existing->bought) {
+                    return $existing;
+                }
+                $item->forceFill(['shopping_item_id' => null])->save();
+            }
 
-        // The row's store is the item's chosen shop (or none), so it files under that shop in the Shops
-        // view. ensure() keeps a ShoppingShop row for the name, exactly as Shopping does when a store is
-        // typed on an item — the Shops list stays complete even if the shop was only ever named here.
-        ShoppingShop::ensure($item->shop);
+            $coverage = $this->coverage($item, $automatic ? null : $user, $automatic);
+            if ($coverage['unknownOpen']) {
+                return null;
+            }
+            if (ExactQty::compare($coverage['need'], '0') <= 0) {
+                return null;
+            }
 
-        $shoppingItem = $list->items()->create([
-            'name' => $item->name,
-            'quantity' => $this->quantityLabel($item), // e.g. "to 500 g" — informs how much to buy
-            'note' => 'From inventory',                // the Shopping module renders this verbatim (see note below)
-            'store' => $item->shop ?: null,
-            'created_by' => $user->id,
-        ]);
+            $list = $destination ?? $this->list($user);
+            ShoppingList::query()->where('id', $list->id)->lockForUpdate()->first();
+            $duplicate = ShoppingItem::activeDuplicate($list, $item->name);
+            if ($duplicate && ! $duplicate->inventory_product_id) {
+                if (! $automatic) {
+                    throw ValidationException::withMessages([
+                        'name' => Translations::get('inventory.replenish_duplicate'),
+                    ]);
+                }
 
-        // Record the link on the inventory side. forceFill keeps this a pure link write (no quantity/state
-        // change), so it never spuriously logs a stock movement.
-        $item->forceFill(['shopping_item_id' => $shoppingItem->id])->save();
+                return null;
+            }
 
-        Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+            ShoppingShop::ensure($item->shop);
+            $purchase = $this->purchaseSuggestion($item, $product, $coverage['need']);
 
-        return $shoppingItem;
+            $shoppingItem = $list->items()->create([
+                'name' => $item->name,
+                'quantity' => $purchase['label'],
+                'quantity_amount' => $purchase['amount'],
+                'quantity_unit' => $purchase['unit'],
+                'quantity_mode' => $purchase['amount'] ? Quantity::STRUCTURED : null,
+                'note' => Translations::get('inventory.replenish_note'),
+                'store' => $item->shop ?: null,
+                'created_by' => $user->id,
+                'inventory_product_id' => $product?->id,
+            ]);
+            if ($purchase['amount']) {
+                $shoppingItem->quantityIntent = Quantity::STRUCTURED;
+                $shoppingItem->save();
+            }
+
+            $item->forceFill(['shopping_item_id' => $shoppingItem->id])->save();
+
+            Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+
+            return $shoppingItem;
+        });
     }
 
-    /**
-     * Bulk: surface every low/empty, auto-replenish, not-yet-linked item onto Shopping. Returns how many
-     * rows were actually created (items already on the list are skipped, so calling twice is a no-op the
-     * second time). This is what the "Add all to Shopping" buttons on Needs Attention and Replenishment call.
-     */
     public function addAllLow(User $user): int
     {
         $added = 0;
         foreach ($this->replenishable() as $item) {
             if ($item->shopping_item_id !== null) {
-                continue; // already open on a list — idempotent skip
+                continue;
             }
-            if ($this->addToShopping($item, $user)) {
-                $added++;
+            try {
+                if ($this->addToShopping($item, $user)) {
+                    $added++;
+                }
+            } catch (ValidationException) {
+                continue;
             }
         }
 
@@ -144,77 +143,224 @@ class InventoryReplenishment
     }
 
     /**
-     * Close the loop: a linked shopping item was marked bought. Top the inventory item back up to its
-     * target, log the purchase, and clear the link so it can be replenished again next time it runs low.
-     * A no-op when the bought item isn't linked to any inventory item (an ordinary grocery line).
+     * Purchase no longer tops stock up to target. Occurrence identity is persisted with the shopping
+     * transition; this listener only recovers, clears the open link, and may auto-receive.
      */
     public function onShoppingItemBought(ShoppingItem $item): void
     {
-        // The shopping item belongs to the same family as the inventory item, and this runs inside that
-        // family's request, so the BelongsToFamily scope already narrows us correctly.
+        InventoryPurchases::recover((int) $item->family_id);
+
         $inventoryItem = InventoryItem::where('shopping_item_id', $item->id)->first();
-        if (! $inventoryItem) {
-            return;
+        if ($inventoryItem) {
+            $inventoryItem->forceFill(['shopping_item_id' => null])->save();
         }
-
-        $before = $inventoryItem->quantity;             // float|null ("unknown" counts as 0 for the delta)
-        $after = $inventoryItem->replenishTarget();     // always a positive number — lifts it out of low/empty
-        $delta = $after - ($before ?? 0.0);
-
-        // Restock and drop the link in one write, so the item is immediately eligible to be re-added later.
-        $inventoryItem->forceFill([
-            'quantity' => $after,
-            'shopping_item_id' => null,
-        ])->save();
-
-        // History: a "purchased" movement, carrying the signed change so it reads consistently with the
-        // stored amount (the item detail + "Recently updated" feed pick it up like any other change).
-        InventoryLog::create([
-            'inventory_item_id' => $inventoryItem->id,
-            'delta' => abs($delta) > 1e-9 ? $delta : null,
-            'type' => 'purchased',
-            'user_id' => $item->created_by,
-        ]);
     }
 
-    /**
-     * The base query for replenishable stock: low/empty items whose auto-replenish is on. State is derived
-     * in PHP (one source of truth), so we pre-filter to the cheap columns the states depend on and let
-     * wantsReplenishment() make the final call — household inventories are small, so this is fine in memory.
-     *
-     * @return Collection<int, InventoryItem>
-     */
     public function replenishable()
     {
         return InventoryItem::query()
             ->where('auto_replenish', true)
-            ->whereNotNull('quantity')                  // "unknown" stock has no low/empty state to act on
             ->get()
-            ->filter(fn (InventoryItem $i) => $i->wantsReplenishment());
+            ->filter(fn (InventoryItem $i) => $this->isShort($i));
     }
 
-    /**
-     * The shopping-line quantity hint. Prefer the explicit target ("to 500 g"); else the minimum
-     * ("min 2 pcs"); else nothing — a plain named line. Built as a plain string on purpose: this is stored
-     * on the shopping ITEM and rendered by the Shopping module verbatim (it never runs through the
-     * inventory screens' translator), so a translation key here would surface as raw text. The unit is the
-     * short token as stored (g/L/pcs…), which reads fine on a shopping list.
-     */
-    private function quantityLabel(InventoryItem $item): ?string
+    public function isShort(InventoryItem $item): bool
     {
-        if ($item->target_quantity !== null && $item->target_quantity > 0) {
-            return "to {$this->num($item->target_quantity)} {$item->unit}";
+        $product = $this->product($item);
+        if (! $product || $product->stock_state !== 'counted') {
+            return false;
         }
-        if ($item->min_quantity > 0) {
-            return "min {$this->num($item->min_quantity)} {$item->unit}";
+        $usable = InventoryStock::usable($product) ?? '0';
+        $min = ExactQty::fromDb($product->min_quantity ?? $item->getRawOriginal('min_quantity')) ?? '0';
+        if (ExactQty::compare($usable, '0') <= 0) {
+            return true;
         }
 
-        return null;
+        return ExactQty::compare($min, '0') === 1 && ExactQty::compare($usable, $min) <= 0;
     }
 
-    /** Trim a decimal for display (12.00 -> "12", 1.50 -> "1.5"), mirroring the client's fmtNumber. */
-    private function num(float $n): string
+    /** @return array{usable:string,open:string,awaiting:string,cover:string,need:string,unknownOpen:bool} */
+    public function coverage(InventoryItem $item, ?User $actor = null, bool $familyVisibleOnly = false): array
     {
-        return rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
+        $product = $this->product($item);
+        $usable = $product ? (InventoryStock::usable($product) ?? '0') : ($item->authoritativeQuantity() ?? '0');
+        $open = '0';
+        $unknownOpen = false;
+        $awaiting = '0';
+
+        if ($product) {
+            foreach ($this->openLinkedLines($product, $actor, $familyVisibleOnly) as $line) {
+                $converted = $this->lineStock($product, $line);
+                if ($converted === null) {
+                    $unknownOpen = true;
+
+                    continue;
+                }
+                $open = ExactQty::add($open, $converted);
+            }
+            $awaitingQty = $this->awaiting($product);
+            if ($awaitingQty === null) {
+                $unknownOpen = true;
+                $awaiting = '0';
+            } else {
+                $awaiting = $awaitingQty;
+            }
+        }
+
+        $cover = ExactQty::add(ExactQty::add($usable, $open), $awaiting);
+        $need = $this->need($item, $product, $usable, $cover);
+
+        return compact('usable', 'open', 'awaiting', 'cover', 'need', 'unknownOpen');
+    }
+
+    public function evaluateProduct(InventoryProduct $product): void
+    {
+        $item = $product->legacy_item_id ? InventoryItem::query()->find($product->legacy_item_id) : null;
+        if (! $item || ! $item->auto_replenish) {
+            return;
+        }
+        unset($item);
+    }
+
+    /** @return Collection<int, ShoppingItem> */
+    private function openLinkedLines(InventoryProduct $product, ?User $actor, bool $familyVisibleOnly): Collection
+    {
+        $legacyIds = InventoryItem::query()
+            ->where('product_id', $product->id)
+            ->whereNotNull('shopping_item_id')
+            ->pluck('shopping_item_id');
+        $lines = ShoppingItem::query()
+            ->where('bought', false)
+            ->where(function ($q) use ($product, $legacyIds) {
+                $q->where('inventory_product_id', $product->id);
+                if ($legacyIds->isNotEmpty()) {
+                    $q->orWhereIn('id', $legacyIds);
+                }
+            })
+            ->with('list')
+            ->get();
+
+        return $lines->filter(function (ShoppingItem $line) use ($actor, $familyVisibleOnly) {
+            $list = $line->list;
+            if (! $list) {
+                return false;
+            }
+            if ($familyVisibleOnly || ! $actor) {
+                return $list->visibility() === 'family';
+            }
+
+            return app(ShareAccess::class)->canView($actor, $list);
+        })->values();
+    }
+
+    private function awaiting(InventoryProduct $product): ?string
+    {
+        $sum = '0';
+        $rows = InventoryShoppingOccurrence::query()
+            ->where('product_id', $product->id)
+            ->whereIn('status', ['pending', 'partial'])
+            ->get();
+        foreach ($rows as $row) {
+            $remaining = $row->remainingQuantity();
+            if ($remaining === null) {
+                return null;
+            }
+            $sum = ExactQty::add($sum, $remaining);
+        }
+
+        return $sum;
+    }
+
+    public function preview(InventoryItem $item, ?User $actor = null): array
+    {
+        $coverage = $this->coverage($item, $actor);
+        $product = $this->product($item);
+        $purchase = $this->purchaseSuggestion($item, $product, $coverage['need']);
+
+        return [...$coverage, 'purchase' => $purchase];
+    }
+
+    private function need(InventoryItem $item, ?InventoryProduct $product, string $usable, string $cover): string
+    {
+        if (! $this->isShort($item) && ! ($product && $product->stock_state === 'counted' && ExactQty::compare($usable, '0') <= 0)) {
+            if (! $this->isShort($item)) {
+                return '0';
+            }
+        }
+        if (! $this->isShort($item)) {
+            return '0';
+        }
+        $target = ExactQty::fromDb($product?->target_quantity ?? $item->getRawOriginal('target_quantity'));
+        $min = ExactQty::fromDb($product?->min_quantity ?? $item->getRawOriginal('min_quantity')) ?? '0';
+        if ($target !== null && ExactQty::compare($target, '0') === 1) {
+            $need = ExactQty::sub($target, $cover);
+
+            return ExactQty::isNegative($need) ? '0' : $need;
+        }
+        if (ExactQty::compare($min, '0') === 1) {
+            $fallback = ExactQty::add($min, $min);
+            $need = ExactQty::sub($fallback, $cover);
+
+            return ExactQty::isNegative($need) ? '0' : $need;
+        }
+        $need = ExactQty::sub('1', $cover);
+
+        return ExactQty::isNegative($need) ? '0' : $need;
+    }
+
+    /** @return array{amount:?string,unit:?string,label:?string} */
+    private function purchaseSuggestion(InventoryItem $item, ?InventoryProduct $product, string $need): array
+    {
+        if (! $product) {
+            return ['amount' => $need, 'unit' => InventoryPurchaseConversion::shoppingUnit($item->unit), 'label' => $need.' '.$item->unit];
+        }
+        $product->loadMissing(['defaultPackage.purchaseUnit', 'purchaseUnit', 'stockUnit']);
+        $package = $product->defaultPackage;
+        if ($package && ExactQty::compare(ExactQty::fromDb($package->stock_quantity) ?? '0', '0') === 1) {
+            $factor = ExactQty::fromDb($package->stock_quantity) ?? '1';
+            try {
+                $raw = ExactQty::divExact($need, $factor, 6);
+            } catch (\InvalidArgumentException) {
+                $raw = $need;
+            }
+            $count = ($package->purchaseUnit?->kind === 'count' || ($product->purchaseUnit?->kind === 'count'))
+                ? ExactQty::ceilCount($raw)
+                : $raw;
+            $unit = InventoryPurchaseConversion::shoppingUnit($package->purchaseUnit?->key ?? $product->purchaseUnit?->key ?? $item->unit);
+
+            return ['amount' => $count, 'unit' => $unit, 'label' => $count.' '.$unit];
+        }
+        $unit = InventoryPurchaseConversion::shoppingUnit($product->purchaseUnit?->key ?? $product->stockUnit?->key ?? $item->unit);
+        $factor = ExactQty::fromDb($product->purchase_to_stock);
+        $amount = $need;
+        if ($factor && ExactQty::compare($factor, '0') === 1 && $product->purchaseUnit) {
+            try {
+                $amount = ExactQty::divExact($need, $factor, (int) ($product->purchaseUnit->scale ?? 6));
+            } catch (\InvalidArgumentException) {
+                $amount = $need;
+                $unit = $product->stockUnit?->key ?? $item->unit;
+            }
+            if ($product->purchaseUnit->kind === 'count') {
+                $amount = ExactQty::ceilCount($amount);
+            }
+        }
+
+        return ['amount' => $amount, 'unit' => $unit, 'label' => $amount.' '.$unit];
+    }
+
+    private function lineStock(InventoryProduct $product, ShoppingItem $line): ?string
+    {
+        $snap = InventoryPurchaseConversion::snapshot($line, $product);
+
+        return $snap['purchased_stock_quantity'];
+    }
+
+    private function product(InventoryItem $item): ?InventoryProduct
+    {
+        if ($item->product_id) {
+            return InventoryProduct::query()->find($item->product_id);
+        }
+
+        return InventoryProduct::query()->where('legacy_item_id', $item->id)->first();
     }
 }

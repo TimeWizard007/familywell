@@ -24,18 +24,22 @@ class InventorySetting extends Model
 
     protected $fillable = [
         'unit_system',
-        'auto_add_low', 'auto_add_empty', 'shopping_list_id',
-        'notify_low', 'notify_empty', 'notify_expired', 'notify_stale',
+        'auto_add_low', 'auto_add_empty', 'auto_receive', 'shopping_list_id',
+        'notify_low', 'notify_empty', 'notify_expired', 'notify_expiring', 'notify_stale',
+        'off_enabled',
         'family_id',
     ];
 
     protected $casts = [
         'auto_add_low' => 'boolean',
         'auto_add_empty' => 'boolean',
+        'auto_receive' => 'boolean',
         'notify_low' => 'boolean',
         'notify_empty' => 'boolean',
         'notify_expired' => 'boolean',
+        'notify_expiring' => 'boolean',
         'notify_stale' => 'boolean',
+        'off_enabled' => 'boolean',
     ];
 
     // Model-level defaults, mirroring the migration's column defaults. These make a freshly
@@ -45,10 +49,13 @@ class InventorySetting extends Model
         'unit_system' => 'metric',
         'auto_add_low' => true,
         'auto_add_empty' => true,
+        'auto_receive' => false,
         'notify_low' => true,
         'notify_empty' => true,
         'notify_expired' => true,
+        'notify_expiring' => true,
         'notify_stale' => true,
+        'off_enabled' => false,
     ];
 
     // The measurement systems offered in Settings. No imperial units exist in InventoryItem::UNITS yet, so
@@ -78,6 +85,7 @@ class InventorySetting extends Model
             'low' => $this->notify_low,
             'empty' => $this->notify_empty,
             'expired' => $this->notify_expired,
+            'expiring' => $this->notify_expiring,
             'stale' => $this->notify_stale,
             default => true,
         };
@@ -94,10 +102,13 @@ class InventorySetting extends Model
             'unitSystem' => $this->unit_system,
             'autoAddLow' => $this->auto_add_low,
             'autoAddEmpty' => $this->auto_add_empty,
+            'autoReceive' => (bool) $this->auto_receive,
             'notifyLow' => $this->notify_low,
             'notifyEmpty' => $this->notify_empty,
             'notifyExpired' => $this->notify_expired,
+            'notifyExpiring' => (bool) $this->notify_expiring,
             'notifyStale' => $this->notify_stale,
+            'offEnabled' => (bool) $this->off_enabled,
         ];
     }
 }

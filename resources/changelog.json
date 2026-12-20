@@ -1,5 +1,37 @@
 [
     {
+        "version": "1.23",
+        "date": "2026-12-20",
+        "items": [
+            {
+                "module": "inventory",
+                "title": "Know what you have, and where",
+                "text": "The catalog keeps products, packages and barcodes. Stock can sit in more than one storage spot, including batches with expiry dates. Use first what expires first.",
+                "href": "/m/inventory"
+            },
+            {
+                "module": "inventory",
+                "title": "Scan a barcode or print a label",
+                "text": "Scan a product or a storage spot with the camera, type the code, or use a handheld scanner. Print A4 or thermal labels for products and locations.",
+                "href": "/m/inventory/scan"
+            },
+            {
+                "module": "inventory",
+                "title": "Put shopping away when you are ready",
+                "text": "Buying a linked product no longer fills the shelf by itself. Put purchases away, including part of a pack now and the rest later. You can still turn on automatic put-away in Inventory settings.",
+                "href": "/m/inventory/receive"
+            }
+        ],
+        "fixes": [
+            "Movement history records each stock change. You can reverse a receipt, use or transfer when the inverse is still possible.",
+            "Replenishment looks at usable stock, what is already on a shopping list, and what is waiting to be put away.",
+            "A family admin can turn on Open Food Facts lookup for unknown barcodes. Suggestions stay optional. You can still add a product photo yourself.",
+            "Inventory alerts now include expiring stock and wait seven days before reminding you again.",
+            "Assistants can look up a barcode and record receive, use, transfer, waste and reverse when you allow Inventory write access.",
+            "If you turn off expired-stock alerts, empty, expiring, low or stale alerts can still reach you."
+        ]
+    },
+    {
         "version": "1.22",
         "date": "2026-12-20",
         "items": [
@@ -108,9 +140,7 @@
                 "href": "/m/tasks"
             }
         ],
-        "fixes": [
-            "Snooze and the extra reminder options now follow your language."
-        ]
+        "fixes": ["Snooze and the extra reminder options now follow your language."]
     },
     {
         "version": "1.16",
@@ -161,9 +191,7 @@
                 "href": "/login"
             }
         ],
-        "fixes": [
-            "On the calendar's Month view, swipe the grid sideways to go to the next or previous month, as far as you like"
-        ]
+        "fixes": ["On the calendar's Month view, swipe the grid sideways to go to the next or previous month, as far as you like"]
     },
     {
         "version": "1.13",
@@ -182,9 +210,7 @@
                 "href": "/m/calendar"
             }
         ],
-        "fixes": [
-            "On a computer the calendar's days fill two columns instead of leaving the right half empty"
-        ]
+        "fixes": ["On a computer the calendar's days fill two columns instead of leaving the right half empty"]
     },
     {
         "version": "1.12",
@@ -240,17 +266,13 @@
                 "href": "/m/days"
             }
         ],
-        "fixes": [
-            "Save stays on top at the bottom of a sheet, instead of disappearing under the fields when the keyboard is open"
-        ]
+        "fixes": ["Save stays on top at the bottom of a sheet, instead of disappearing under the fields when the keyboard is open"]
     },
     {
         "version": "1.9",
         "date": "2026-11-05",
         "items": [],
-        "fixes": [
-            "The Add sheet opens on Classic and puts what this page adds first, like Add an item to buy in a shopping list"
-        ]
+        "fixes": ["The Add sheet opens on Classic and puts what this page adds first, like Add an item to buy in a shopping list"]
     },
     {
         "version": "1.8",
@@ -354,9 +376,7 @@
                 "href": null
             }
         ],
-        "fixes": [
-            "Settings › Billing opens the plan page, with a way back while your free days last"
-        ]
+        "fixes": ["Settings › Billing opens the plan page, with a way back while your free days last"]
     },
     {
         "version": "1.3",
@@ -381,10 +401,7 @@
                 "href": "/m/shopping/settings/shops"
             }
         ],
-        "fixes": [
-            "Another family's shop page can no longer be opened by its address",
-            "Refresh shows it's updating straight away"
-        ]
+        "fixes": ["Another family's shop page can no longer be opened by its address", "Refresh shows it's updating straight away"]
     },
     {
         "version": "1.2",
@@ -409,10 +426,7 @@
                 "href": "/m/calendar?view=timeline"
             }
         ],
-        "fixes": [
-            "Names on the Timeline stay put while you swipe",
-            "A new list's name is ready to type over"
-        ]
+        "fixes": ["Names on the Timeline stay put while you swipe", "A new list's name is ready to type over"]
     },
     {
         "version": "1.1",

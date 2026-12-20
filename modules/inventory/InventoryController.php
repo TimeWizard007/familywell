@@ -10,6 +10,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -76,6 +78,10 @@ class InventoryController extends Controller
             // Existing item names, for the Add-item modal's autocomplete (cheap: names only).
             'itemNames' => $items->pluck('name')->unique()->values(),
             'shops' => $this->shopNames(),                       // for the Add-item modal's shop picker
+            'familyId' => (int) CurrentFamily::id(),
+            'pendingReceipts' => Schema::hasTable('inventory_shopping_occurrences')
+                ? InventoryShoppingOccurrence::query()->whereIn('status', ['pending', 'partial'])->count()
+                : 0,
         ]);
     }
 
@@ -91,6 +97,7 @@ class InventoryController extends Controller
             'locations' => InventoryLocation::payloadFor(),
             'shops' => $this->shopNames(),
             'statuses' => InventoryItem::STATES,
+            'familyId' => (int) CurrentFamily::id(),
         ]);
     }
 
@@ -120,6 +127,7 @@ class InventoryController extends Controller
             'locations' => InventoryLocation::payloadFor(),
             'shops' => $this->shopNames(),
             'history' => $history,
+            'familyId' => (int) CurrentFamily::id(),
         ]);
     }
 
@@ -146,6 +154,7 @@ class InventoryController extends Controller
             'total' => count($empty) + count($low) + count($expiring) + count($stale),
             'categories' => InventoryCategory::payloadFor(),
             'locations' => InventoryLocation::payloadFor(),
+            'familyId' => (int) CurrentFamily::id(),
         ]);
     }
 
@@ -226,10 +235,13 @@ class InventoryController extends Controller
             'unit_system' => ['sometimes', Rule::in(InventorySetting::UNIT_SYSTEMS)],
             'auto_add_low' => ['sometimes', 'boolean'],
             'auto_add_empty' => ['sometimes', 'boolean'],
+            'auto_receive' => ['sometimes', 'boolean'],
             'notify_low' => ['sometimes', 'boolean'],
             'notify_empty' => ['sometimes', 'boolean'],
             'notify_expired' => ['sometimes', 'boolean'],
+            'notify_expiring' => ['sometimes', 'boolean'],
             'notify_stale' => ['sometimes', 'boolean'],
+            'off_enabled' => ['sometimes', 'boolean'],
         ]);
 
         InventorySetting::current()->update($data);
@@ -287,10 +299,23 @@ class InventoryController extends Controller
                 fn (InventoryItem $i) => $i->state() === 'empty' ? 0 : 1,
                 fn (InventoryItem $i) => $i->name,
             ])
-            ->map(fn (InventoryItem $i) => [
-                ...$i->toPayload(),
-                'replenishTo' => $i->replenishTarget(), // the amount a purchase would top it up to
-            ])
+            ->map(function (InventoryItem $i) use ($replenish) {
+                $preview = $replenish->preview($i, request()->user());
+                $need = $preview['purchase']['amount'] ?? $preview['need'];
+
+                return [
+                    ...$i->toPayload(),
+                    'replenishTo' => str_contains((string) $need, '.') ? $need : (int) $need,
+                    'coverage' => [
+                        'usable' => $preview['usable'],
+                        'open' => $preview['open'],
+                        'awaiting' => $preview['awaiting'],
+                        'need' => $preview['need'],
+                        'unknownOpen' => $preview['unknownOpen'],
+                    ],
+                    'suggestedQuantity' => $preview['purchase']['label'],
+                ];
+            })
             ->values();
 
         // How many the bulk button would actually add (those not already on a list).
@@ -348,7 +373,7 @@ class InventoryController extends Controller
         $this->authorizeItem($item);
         $data = $request->validate(['quantity' => ['required', 'numeric', 'min:0']]);
 
-        $item->setQuantity((float) $data['quantity'], $request->user()->id);
+        $item->setQuantity($data['quantity'], $request->user()->id);
 
         return back();
     }
@@ -448,15 +473,20 @@ class InventoryController extends Controller
     {
         $this->authorizeManage($request);
         $data = $this->validateTaxonomy($request);
+        $parent = $request->validate(['parent_id' => ['nullable', 'integer']]);
+        $data['parent_id'] = $parent['parent_id'] ?? null;
 
         $existing = InventoryLocation::forFamily();
-        InventoryLocation::create([
+        $location = new InventoryLocation([
             'key' => InventoryLocation::makeKey($data['name'], (int) CurrentFamily::id()),
             'name' => $data['name'],
             'icon' => $data['icon'] ?? InventoryLocation::CUSTOM_ICON,
             'is_default' => false,
             'position' => ($existing->max('position') ?? 0) + 1,
+            'family_id' => (int) CurrentFamily::id(),
         ]);
+        InventoryLocationTree::prepareCreate($location, isset($data['parent_id']) ? (int) $data['parent_id'] : null);
+        $location->save();
 
         return back();
     }
@@ -475,6 +505,7 @@ class InventoryController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:40'],
             'icon' => ['sometimes', 'nullable', 'string', Rule::in(IconLibrary::names())],
+            'parent_id' => ['sometimes', 'nullable', 'integer'],
         ]);
 
         $updates = [];
@@ -490,6 +521,9 @@ class InventoryController extends Controller
         if ($updates) {
             $loc->update($updates);
         }
+        if (array_key_exists('parent_id', $data)) {
+            InventoryLocationTree::reparent($loc, $data['parent_id'] !== null ? (int) $data['parent_id'] : null);
+        }
 
         return back();
     }
@@ -503,11 +537,36 @@ class InventoryController extends Controller
         $this->authorizeManage($request);
         $loc = InventoryLocation::findOrFail($location);
 
-        $inUse = InventoryItem::where('location', $loc->key)->count();
-        if ($inUse > 0) {
-            throw ValidationException::withMessages(['location' => Translations::choice('inventory.location_in_use_n', $inUse)]);
-        }
+        InventoryLocationTree::assertCanDelete($loc);
         $loc->delete();
+
+        return back();
+    }
+
+    public function archiveLocation(Request $request, int $location): RedirectResponse
+    {
+        $this->authorizeManage($request);
+        $loc = InventoryLocation::findOrFail($location);
+        DB::transaction(function () use ($loc) {
+            InventoryLocation::query()->where('id', $loc->id)->lockForUpdate()->first();
+            InventoryLocationTree::assertCanArchive($loc->fresh());
+            $loc->update(['archived_at' => now()]);
+        });
+
+        return back();
+    }
+
+    public function restoreLocation(Request $request, int $location): RedirectResponse
+    {
+        $this->authorizeManage($request);
+        $loc = InventoryLocation::findOrFail($location);
+        if ($loc->parent_id) {
+            $parent = InventoryLocation::find($loc->parent_id);
+            if (! $parent || $parent->archived_at) {
+                throw ValidationException::withMessages(['location' => Translations::get('inventory.location_parent_archived')]);
+            }
+        }
+        $loc->update(['archived_at' => null]);
 
         return back();
     }

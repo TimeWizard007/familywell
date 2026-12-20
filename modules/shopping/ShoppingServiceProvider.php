@@ -269,6 +269,7 @@ class ShoppingServiceProvider extends ServiceProvider
             ->name('shopping.')
             ->group(function () {
                 Route::get('/', [ShoppingController::class, 'index'])->name('index');
+                Route::post('/scan/resolve', [ShoppingScanController::class, 'resolve'])->name('scan.resolve');
                 Route::get('/settings', [ShoppingController::class, 'settings'])->name('settings');
                 Route::patch('/settings', [ShoppingController::class, 'updateSettings'])->name('settings.update');
                 Route::patch('/appearance', [ShoppingController::class, 'updateAppearance'])->name('appearance.update');

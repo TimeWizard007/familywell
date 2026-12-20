@@ -16,6 +16,11 @@ const PAGES: [string, string][] = [
     ['inventory-items', '/m/inventory/items'],
     ['inventory-categories', '/m/inventory/categories'],
     ['inventory-locations', '/m/inventory/locations'],
+    ['inventory-products', '/m/inventory/products'],
+    ['inventory-movements', '/m/inventory/movements'],
+    ['inventory-receive', '/m/inventory/receive'],
+    ['inventory-scan', '/m/inventory/scan'],
+    ['inventory-labels', '/m/inventory/labels'],
     ['inventory-needs-attention', '/m/inventory/needs-attention'],
     ['inventory-replenishment', '/m/inventory/replenishment'],
     ['inventory-settings', '/m/inventory/settings'],
@@ -91,6 +96,8 @@ const DETAILS: [string, string, RegExp, string?][] = [
     ['fuel-card', '/m/vehicles/fuel-cards', /\/m\/vehicles\/fuel-cards\/\d+$/],
     ['fuel-card-edit', '/m/vehicles/fuel-cards', /\/m\/vehicles\/fuel-cards\/\d+$/, '/edit'],
     ['inventory-item', '/m/inventory/items', /\/m\/inventory\/items\/\d+$/],
+    ['inventory-product', '/m/inventory/products', /\/m\/inventory\/products\/[a-f0-9]+$/],
+    ['inventory-location', '/m/inventory/locations', /\/m\/inventory\/l\/[a-f0-9]+$/],
     ['expense-import-review', '/m/expense-import', /\/m\/expense-import\/batches\/\d+$/],
 ];
 
@@ -111,8 +118,15 @@ for (const [name, index, href, sub = ''] of DETAILS) {
     test(name, async ({ page }, info) => {
         await page.goto(index);
         await page.waitForLoadState('networkidle');
-        const links = await page.locator('a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
-        const url = links.find((h) => href.test(new URL(h).pathname));
+        const findDetail = async () => {
+            const links = await page.locator('a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
+            return links.find((h) => href.test(new URL(h).pathname));
+        };
+        let url = await findDetail();
+        if (!url) {
+            await expect.poll(findDetail, { timeout: 5000 }).toBeTruthy().catch(() => undefined);
+            url = await findDetail();
+        }
         test.skip(!url, `no ${name} link on ${index} in the seeded data`);
         await page.goto(url! + sub);
         await expectCleanLayout(page, () => shoot(page, name, info.project.name));
@@ -477,10 +491,12 @@ test('shopping-item-sheet', async ({ page }, info) => {
     await page.getByTestId('unit-kg').click();
     await expect(page.getByTestId('quantity-preview')).toContainText('2.5 kg');
     await expect(page.getByTestId('quantity-unit-chips')).toHaveCount(0);
-    const unitName = `zgrzewki-${info.project.name}`;
+    const unitName = `zgrzewki-${info.project.name}-${Date.now()}`;
     await page.getByTestId('quantity-unit').click();
     await page.getByTestId('unit-custom-name').fill(unitName);
+    const createdUnit = page.waitForResponse((res) => res.url().includes('/m/shopping/units') && res.request().method() === 'POST');
     await page.getByTestId('unit-custom-add').click();
+    const unitPayload = await (await createdUnit).json();
     await expect(page.getByTestId('quantity-unit')).toContainText(unitName);
     await expect(page.getByTestId('quantity-preview')).toContainText(`2.5 ${unitName}`);
     await expect(page.getByTestId('quantity-unit-chips')).toHaveCount(0);
@@ -491,6 +507,17 @@ test('shopping-item-sheet', async ({ page }, info) => {
     expect(await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow !== 'none')).toBe(true);
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 800 });
     await noPageOverflow();
+
+    if (unitPayload?.id) {
+        await page.request.patch(`/m/shopping/units/${unitPayload.id}`, {
+            data: { archived: true },
+            headers: { 'X-XSRF-TOKEN': await xsrfOf(), Accept: 'application/json' },
+        });
+    }
+    await page.request.delete(`/m/shopping/lists/${listId}`, {
+        headers: { 'X-XSRF-TOKEN': await xsrfOf(), Accept: 'text/html' },
+        maxRedirects: 5,
+    });
 });
 
 async function nthTaskListHref(page: Page, n: number) {

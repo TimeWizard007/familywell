@@ -26,16 +26,17 @@ import { createPortal } from 'react-dom';
 
 import { DuplicateWarning } from '@/components/duplicate-warning';
 import { Picker } from '@/components/picker';
+import { ScanLink } from '@/components/scan-link';
 import { SettingsSwitch } from '@/components/settings-ui';
 import { ShareSheet, type ShareState } from '@/components/share-sheet';
 import { BuyConfirm } from '@/components/shopping/buy-confirm';
 import { DepartmentChips, type DepartmentOption } from '@/components/shopping/department-chips';
 import { GroupSelect } from '@/components/shopping/group-select';
 import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
-import { SelectionBar } from '@/components/shopping/selection-bar';
-import { ViewBar } from '@/components/shopping/view-bar';
 import { ListSettingsSheet, type ListDefaults, type ListPrefs } from '@/components/shopping/list-settings-sheet';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
+import { SelectionBar } from '@/components/shopping/selection-bar';
+import { ViewBar } from '@/components/shopping/view-bar';
 import { IOS, VoiceListening } from '@/components/shopping/voice-listening';
 import { VoiceMicIntro } from '@/components/shopping/voice-mic-intro';
 import { VoiceReview } from '@/components/shopping/voice-review';
@@ -49,9 +50,10 @@ import AppLayout from '@/layouts/app-layout';
 import { useLocale, useT } from '@/lib/i18n';
 import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
+import { clearScanDraft, readScanDraft } from '@/lib/scan-draft';
 import { aisleIcon, bumpItem, composeQuantity, getVoiceLang, normalizeItemName, setVoiceLang, unitSuffix } from '@/lib/shopping';
-import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
 import { postBulkState } from '@/lib/shopping-bulk';
+import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
 import { BULK_MAX, groupCheck, pruneSelection, setIds, toggleId, uniqueIds } from '@/lib/shopping-selection';
 import { arrangeActive, comparePurchased, defaultShoppingUi, type Group, type ShoppingUi } from '@/lib/shopping-view';
 import { type BreadcrumbItem } from '@/types';
@@ -72,6 +74,7 @@ type Item = {
     dueDate: string | null; // optional Y-m-d; surfaces the item in the dashboard Today / This Week
     store: string | null; // primary shop; null => inherits the list's store
     altStores: string[]; // also-available-at shops
+    inventoryProductId?: number | null;
 };
 type List = ListPrefs & { archived: boolean };
 
@@ -84,9 +87,21 @@ type Draft = {
     store: string;
     alt_stores: string[];
     quantityChanged: boolean;
+    inventory_product_id: number | null;
 } & QuantityDraft;
 const emptyQuantity: QuantityDraft = { quantityMode: 'structured', quantity: '', amount: '', unit: null };
-const emptyDraft: Draft = { name: '', ...emptyQuantity, department: 'other', assigned_to: null, note: '', due_date: '', store: '', alt_stores: [], quantityChanged: false };
+const emptyDraft: Draft = {
+    name: '',
+    ...emptyQuantity,
+    department: 'other',
+    assigned_to: null,
+    note: '',
+    due_date: '',
+    store: '',
+    alt_stores: [],
+    quantityChanged: false,
+    inventory_product_id: null,
+};
 const quantityOf = (item: Item): QuantityDraft =>
     item.quantityMode === 'structured'
         ? { quantityMode: 'structured', quantity: item.quantity ?? '', amount: item.quantityAmount ?? '', unit: item.quantityUnit }
@@ -146,6 +161,7 @@ export default function ListDetail({
     departments = [],
     shoppingUi = defaultShoppingUi,
     familyId = 0,
+    inventoryProducts = [],
 }: {
     list: List;
     items: Item[];
@@ -161,6 +177,7 @@ export default function ListDetail({
     departments?: DepartmentOption[];
     shoppingUi?: ShoppingUi;
     familyId?: number;
+    inventoryProducts?: { id: number; publicId: string; name: string; brand: string | null }[];
 }) {
     const t = useT();
     const locale = useLocale();
@@ -216,6 +233,16 @@ export default function ListDetail({
     const [picker, setPicker] = useState<string | null>(null);
     useEffect(() => setPicker(null), [editingId]);
     const [draft, setDraft] = useState<Draft>(emptyDraft);
+    useEffect(() => {
+        if (inventoryProducts.length === 0) return;
+        const scanned = readScanDraft();
+        if (!scanned?.shoppingProductId) return;
+        const product = inventoryProducts.find((p) => p.id === scanned.shoppingProductId);
+        if (!product) return;
+        setDraft({ ...emptyDraft, name: product.name, inventory_product_id: product.id });
+        setEditingId(0);
+        clearScanDraft();
+    }, [inventoryProducts]);
     const [extraStores, setExtraStores] = useState<string[]>([]); // stores typed in the sheet this session
     const nameRef = useRef<HTMLInputElement>(null);
 
@@ -385,7 +412,13 @@ export default function ListDetail({
             ),
     );
     const metaLine = (i: Item) =>
-        [i.quantity, departmentLabel(i.department), [itemStore(i), ...i.altStores].filter(Boolean).join(', '), memberById.get(i.assignedTo ?? -1)?.name, i.note]
+        [
+            i.quantity,
+            departmentLabel(i.department),
+            [itemStore(i), ...i.altStores].filter(Boolean).join(', '),
+            memberById.get(i.assignedTo ?? -1)?.name,
+            i.note,
+        ]
             .filter(Boolean)
             .join(' · ');
 
@@ -479,7 +512,12 @@ export default function ListDetail({
         setBulkPending(false);
         setPendingBulk(null);
         if (!result.ok) {
-            setSelected((current) => pruneSelection(current, serverItems.map((item) => item.id)));
+            setSelected((current) =>
+                pruneSelection(
+                    current,
+                    serverItems.map((item) => item.id),
+                ),
+            );
             setBulkError(result.message ?? t('shopping.bulk_failed'));
             return;
         }
@@ -545,6 +583,7 @@ export default function ListDetail({
             store: item.store ?? list.store ?? '',
             alt_stores: item.altStores,
             quantityChanged: false,
+            inventory_product_id: item.inventoryProductId ?? null,
         });
         setEditingId(item.id);
     };
@@ -568,6 +607,7 @@ export default function ListDetail({
         store: d.store || null,
         alt_stores: d.alt_stores,
         quantity_changed: d.quantityChanged,
+        inventory_product_id: d.inventory_product_id,
         ...quantityPayload(d),
     });
     // Saves fields of an existing item, overlaying them on the row right away (see `edited`). `fields` is the same
@@ -590,6 +630,7 @@ export default function ListDetail({
             dueDate: p.due_date,
             store: p.store,
             altStores: p.alt_stores,
+            inventoryProductId: p.inventory_product_id,
         });
     };
     // Only the "Add item" (new item) button commits; editing an existing item auto-saves (below).
@@ -878,6 +919,9 @@ export default function ListDetail({
                     >
                         <ChevronLeft className="size-5" /> {t('nav.shopping')}
                     </Link>
+                    {inventoryProducts.length > 0 ? (
+                        <ScanLink intent="shopping" returnTo={`/m/shopping/lists/${list.id}`} label={t('shopping.scan_product')} />
+                    ) : null}
                     <button
                         type="button"
                         onClick={() => setSharing(true)}
@@ -949,7 +993,12 @@ export default function ListDetail({
                     onGrouping={(grouping) => patchUi({ grouping })}
                 />
                 <div className="flex justify-end">
-                    <Button type="button" variant={selecting ? 'secondary' : 'outline'} className="min-h-11" onClick={() => (selecting ? exitSelection() : setSelecting(true))}>
+                    <Button
+                        type="button"
+                        variant={selecting ? 'secondary' : 'outline'}
+                        className="min-h-11"
+                        onClick={() => (selecting ? exitSelection() : setSelecting(true))}
+                    >
                         {selecting ? t('shopping.cancel') : t('shopping.select_items')}
                     </Button>
                 </div>
@@ -1006,20 +1055,43 @@ export default function ListDetail({
                                     {selecting && (
                                         <GroupSelect
                                             state={groupCheck(groupIds, selected)}
-                                            label={ui.grouping === 'shop' ? t('shopping.select_shop') : ui.grouping === 'department' ? t('shopping.select_department') : t('shopping.select_all')}
-                                            onToggle={() => setSelected((current) => setIds(current, groupIds, groupCheck(groupIds, current) !== 'checked'))}
+                                            label={
+                                                ui.grouping === 'shop'
+                                                    ? t('shopping.select_shop')
+                                                    : ui.grouping === 'department'
+                                                      ? t('shopping.select_department')
+                                                      : t('shopping.select_all')
+                                            }
+                                            onToggle={() =>
+                                                setSelected((current) => setIds(current, groupIds, groupCheck(groupIds, current) !== 'checked'))
+                                            }
                                         />
                                     )}
                                     {AisleIcon && <AisleIcon className="size-4" />} {group.label}
                                     <span className="ml-auto tabular-nums">{group.items.length}</span>
                                 </h2>
                             )}
-                            <div className={ui.display === 'tile' ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2' : 'bg-surface-card divide-border flex flex-col divide-y overflow-hidden rounded-[22px] border'}>
+                            <div
+                                className={
+                                    ui.display === 'tile'
+                                        ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2'
+                                        : 'bg-surface-card divide-border flex flex-col divide-y overflow-hidden rounded-[22px] border'
+                                }
+                            >
                                 {cards}
                             </div>
                         </section>
                     );
                 })}
+
+                {inventoryProducts.length > 0 && purchasedItems.some((item) => item.inventoryProductId) && (
+                    <Link
+                        href="/m/inventory/receive"
+                        className="bg-accent-subtle/60 hover:bg-accent-subtle flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm"
+                    >
+                        <span className="text-primary min-w-0 truncate font-medium">{t('shopping.put_away_purchases')}</span>
+                    </Link>
+                )}
 
                 {purchasedItems.length > 0 && (
                     <section className="flex flex-col gap-2">
@@ -1029,13 +1101,21 @@ export default function ListDetail({
                                     state={groupCheck(visiblePurchasedIds, selected)}
                                     label={t('shopping.select_all')}
                                     onToggle={() =>
-                                        setSelected((current) => setIds(current, visiblePurchasedIds, groupCheck(visiblePurchasedIds, current) !== 'checked'))
+                                        setSelected((current) =>
+                                            setIds(current, visiblePurchasedIds, groupCheck(visiblePurchasedIds, current) !== 'checked'),
+                                        )
                                     }
                                 />
                             )}
                             {t('shopping.purchased')}
                         </h2>
-                        <div className={ui.display === 'tile' ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2' : 'bg-surface-card divide-border flex flex-col divide-y overflow-hidden rounded-[22px] border'}>
+                        <div
+                            className={
+                                ui.display === 'tile'
+                                    ? 'grid grid-cols-1 gap-2 min-[480px]:grid-cols-2'
+                                    : 'bg-surface-card divide-border flex flex-col divide-y overflow-hidden rounded-[22px] border'
+                            }
+                        >
                             {purchasedItems.map((item) => (
                                 <ItemCard
                                     key={item.id}
@@ -1449,7 +1529,15 @@ export default function ListDetail({
                             </Button>
                         </DuplicateWarning>
                     ) : (
-                        <Button className="w-full" disabled={!draft.name.trim() || adding || (draft.quantityMode === 'structured' && !!draft.amount.trim() && !quantityPreview(draft))} onClick={() => addItem()}>
+                        <Button
+                            className="w-full"
+                            disabled={
+                                !draft.name.trim() ||
+                                adding ||
+                                (draft.quantityMode === 'structured' && !!draft.amount.trim() && !quantityPreview(draft))
+                            }
+                            onClick={() => addItem()}
+                        >
                             <Plus className="size-4" /> {t('shopping.add_item')}
                         </Button>
                     )
@@ -1542,6 +1630,23 @@ export default function ListDetail({
                         </div>
                     </div>
 
+                    {inventoryProducts.length > 0 ? (
+                        <div className="grid gap-2">
+                            <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
+                                {t('shopping.inventory_product_label')}
+                            </Label>
+                            <Picker
+                                fallbackIcon={ShoppingBasket}
+                                options={[
+                                    { value: '', label: t('shopping.inventory_product_none') },
+                                    ...inventoryProducts.map((p) => ({ value: String(p.id), label: p.brand ? `${p.name} · ${p.brand}` : p.name })),
+                                ]}
+                                selected={[draft.inventory_product_id ? String(draft.inventory_product_id) : '']}
+                                onChange={(v) => setDraft((d) => ({ ...d, inventory_product_id: v[0] ? Number(v[0]) : null }))}
+                            />
+                        </div>
+                    ) : null}
+
                     <div className="grid gap-2">
                         <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{t('shopping.note_label')}</Label>
                         <Input
@@ -1595,7 +1700,9 @@ export default function ListDetail({
             <BuyConfirm
                 open={pendingBuy !== null}
                 title={pendingBuy?.bought ? t('shopping.confirm_buy_title') : t('shopping.confirm_restore_title')}
-                description={t(pendingBuy?.bought ? 'shopping.confirm_buy_body' : 'shopping.confirm_restore_body', { name: pendingBuy?.item.name ?? '' })}
+                description={t(pendingBuy?.bought ? 'shopping.confirm_buy_body' : 'shopping.confirm_restore_body', {
+                    name: pendingBuy?.item.name ?? '',
+                })}
                 confirmLabel={t('shopping.confirm')}
                 cancelLabel={t('shopping.cancel')}
                 pending={false}

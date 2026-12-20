@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
+import { addQty, subQty, trimQty } from '@/lib/exact-qty';
 import { useT, type TFn } from '@/lib/i18n';
 import { byKey, catLabel, fmtNumber, locLabel, unitLabel, type InvCategory, type InvItem, type InvLocation, type InvUnit } from '@/lib/inventory';
 import { save as saveInBackground } from '@/lib/save';
@@ -37,12 +38,7 @@ const presetsFor = (unit: string): number[] => STEP_PRESETS[unit] ?? [1, 2, 5];
 const stepFor = (unit: string): number => presetsFor(unit)[0];
 
 // Parse a numeric text field to a number, treating blank/garbage as 0 (for the stepper maths).
-const num = (v: string): number => {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : 0;
-};
-// Trim a computed number back to a clean field string (avoids 0.1+0.2 float noise).
-const clean = (n: number): string => String(Number(Math.max(0, n).toFixed(2)));
+const clean = (n: string): string => trimQty(n) || '0';
 
 type ItemFields = {
     name: string;
@@ -61,7 +57,7 @@ type ItemFields = {
 function initialFields(item?: InvItem | null): ItemFields {
     return {
         name: item?.name ?? '',
-        quantity: item?.quantity == null ? '' : fmtNumber(item.quantity),
+        quantity: item?.quantityExact == null && item?.quantity == null ? '' : fmtNumber(item?.quantityExact ?? item?.quantity ?? ''),
         unit: item?.unit ?? 'pieces',
         category: item?.category ?? '',
         location: item?.location ?? '',
@@ -117,15 +113,15 @@ export function ItemFormModal({
     }, [open, item?.id]);
 
     const step = stepFor(data.unit);
-    const bump = (by: number) => setData('quantity', clean(num(data.quantity) + by));
+    const bump = (by: number) => setData('quantity', by < 0 ? subQty(data.quantity || '0', String(-by)) : addQty(data.quantity || '0', String(by)));
 
     const submit = () => {
         transform((d) => ({
             ...d,
             name: d.name.trim(),
-            quantity: d.quantity === '' ? null : num(d.quantity),
-            min_quantity: d.min_quantity === '' ? 0 : num(d.min_quantity),
-            target_quantity: d.target_quantity === '' ? null : num(d.target_quantity),
+            quantity: d.quantity === '' ? null : d.quantity,
+            min_quantity: d.min_quantity === '' ? '0' : d.min_quantity,
+            target_quantity: d.target_quantity === '' ? null : d.target_quantity,
             category: d.category || null,
             location: d.location || null,
             shop: d.shop || null,
@@ -372,7 +368,7 @@ export function QuickUpdateModal({
     // Optimistic hooks: `onOptimistic(next)` lets the parent overlay the new quantity the instant Save is
     // tapped (so the item's shown amount updates now, not after the round-trip); `onReconcile` clears that
     // overlay once the server settles (success or error), handing authority back to the reloaded props.
-    onOptimistic?: (next: number) => void;
+    onOptimistic?: (next: string) => void;
     onReconcile?: () => void;
 }) {
     const t = useT();
@@ -380,14 +376,15 @@ export function QuickUpdateModal({
 
     // Start from the current amount each time it opens (unknown counts as 0 to start).
     useEffect(() => {
-        if (open) setQty(item.quantity == null ? '0' : fmtNumber(item.quantity));
-    }, [open, item.quantity]);
+        if (open) setQty(item.quantityExact == null && item.quantity == null ? '0' : fmtNumber(item.quantityExact ?? item.quantity ?? '0'));
+    }, [open, item.quantity, item.quantityExact]);
 
     const presets = useMemo(() => presetsFor(item.unit), [item.unit]);
-    const nudge = (by: number) => setQty((q) => clean(num(q) + by));
-    const current = item.quantity == null ? 0 : item.quantity;
-    const next = num(qty);
-    const delta = next - current;
+    const nudge = (by: number) => setQty((q) => (by < 0 ? subQty(q || '0', String(-by)) : addQty(q || '0', String(by))));
+    const current = item.quantityExact ?? (item.quantity == null ? '0' : String(item.quantity));
+    const next = qty || '0';
+    const deltaPositive = addQty(current, '0') !== addQty(next, '0') && subQty(next, current) !== '0';
+    const decreased = subQty(current, next) !== '0' && addQty(next, subQty(current, next)) === addQty(current, '0');
 
     // Optimistic save: apply the new quantity + close the sheet immediately, then reconcile in the
     // background. The server derives state/bar from the quantity, so those catch up on the reload — we only
@@ -397,7 +394,6 @@ export function QuickUpdateModal({
         const target = next;
         onOptimistic?.(target);
         onOpenChange(false);
-        // lib/save: the next tap can't cancel it; onReconcile runs once the reload shows the real amount.
         void saveInBackground('post', route('inventory.items.adjust', item.id), { quantity: target }).then(() => onReconcile?.());
     };
 
@@ -468,10 +464,10 @@ export function QuickUpdateModal({
                     <span className="text-muted-foreground text-sm">{t('inventory.new_quantity')}</span>
                     <span className="text-primary text-xl font-semibold tabular-nums">
                         {clean(next)} <span className="text-muted-foreground text-sm">{unitLabel(t, item.unit)}</span>
-                        {Math.abs(delta) > 1e-9 && (
-                            <span className={`ml-2 text-sm ${delta < 0 ? 'text-[var(--warning)]' : 'text-[var(--success)]'}`}>
-                                ({delta > 0 ? '+' : ''}
-                                {fmtNumber(Number(delta.toFixed(2)))})
+                        {deltaPositive && (
+                            <span className={`ml-2 text-sm ${decreased ? 'text-[var(--warning)]' : 'text-[var(--success)]'}`}>
+                                ({decreased ? '−' : '+'}
+                                {decreased ? subQty(current, next) : subQty(next, current)})
                             </span>
                         )}
                     </span>
