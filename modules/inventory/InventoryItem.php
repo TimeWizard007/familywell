@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\Rule;
+use Modules\Shopping\SharedProductCategories;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingShop;
 
@@ -48,8 +49,14 @@ class InventoryItem extends Model
         // Categories/locations are referenced by key and can only be deleted while no LIVE item uses them,
         // so a trashed item may come back pointing at one that's gone: clear it rather than orphan it.
         static::restoring(function (self $item) {
-            if ($item->category && ! in_array($item->category, InventoryCategory::keysFor($item->family_id), true)) {
-                $item->category = null;
+            if ($item->category) {
+                $contract = SharedProductCategories::migrationCompleted((int) $item->family_id) ? 'canonical' : null;
+                $canonical = SharedProductCategories::canonicalKey((int) $item->family_id, $item->category, 'inventory', $contract);
+                if ($canonical) {
+                    $item->category = $canonical;
+                } elseif (! in_array($item->category, InventoryCategory::keysFor($item->family_id), true)) {
+                    $item->category = null;
+                }
             }
             if ($item->location && ! in_array($item->location, InventoryLocation::keysFor($item->family_id), true)) {
                 $item->location = null;
@@ -319,6 +326,7 @@ class InventoryItem extends Model
             'quantity' => ['nullable', 'numeric', 'min:0'],           // null => "unknown"
             'unit' => ['required', Rule::in(self::UNITS)],
             'category' => ['nullable', 'string', 'max:60'],
+            'category_contract' => ['nullable', 'string', Rule::in(['canonical', 'legacy'])],
             'location' => ['nullable', 'string', 'max:60'],
             'shop' => ['nullable', 'string', 'max:255'],             // a shop NAME, as Shopping stores it
             'min_quantity' => ['nullable', 'numeric', 'min:0'],
@@ -414,7 +422,7 @@ class InventoryItem extends Model
                 ? ExactQty::fromInput($data['quantity'])
                 : null,                // null => the "unknown" state
             'unit' => $data['unit'],
-            'category' => InventoryCategory::resolve($data['category'] ?? null),
+            'category' => InventoryCategory::resolve($data['category'] ?? null, $data['category_contract'] ?? null),
             'location' => InventoryLocation::resolve($data['location'] ?? null),
             // A trimmed shop NAME (Shopping links items to shops by name). ensure() keeps a ShoppingShop row
             // for it, exactly as Shopping does when a store is typed, so it already shows in the Shops view.

@@ -13,7 +13,7 @@ import { qtyLabel, trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { xsrf } from '@/lib/save';
-import { safeAppPath, writeScanDraft } from '@/lib/scan-draft';
+import { readScanDraft, safeAppPath, writeScanDraft } from '@/lib/scan-draft';
 import type { BreadcrumbItem } from '@/types';
 
 type ProductOpt = { id: number; publicId: string; name: string; brand: string | null; packages: { id: number; name: string }[] };
@@ -39,6 +39,7 @@ export default function InventoryScanPage({
     const [result, setResult] = useState<Result | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [pendingTransfer, setPendingTransfer] = useState<{ locationId: number; label: string } | null>(null);
     const [scannerKey, setScannerKey] = useState(0);
     const create = useForm({
         name: '',
@@ -49,11 +50,13 @@ export default function InventoryScanPage({
         brand: '',
         description: '',
         category: '',
+        category_contract: 'canonical',
         package_quantity: '',
         package_unit: '',
         confirm_package: false,
         accept_off: false,
         accept_image: false,
+        tracking_mode: 'consumable',
     });
     const [offBusy, setOffBusy] = useState(false);
     const [offResult, setOffResult] = useState<Result | null>(null);
@@ -100,11 +103,13 @@ export default function InventoryScanPage({
                         brand: '',
                         description: '',
                         category: '',
+                        category_contract: 'canonical',
                         package_quantity: '',
                         package_unit: '',
                         confirm_package: false,
                         accept_off: false,
                         accept_image: false,
+                        tracking_mode: 'consumable',
                     });
                     assign.setData({
                         product_id: '',
@@ -181,9 +186,14 @@ export default function InventoryScanPage({
         }
     };
 
-    const applyLocation = (locationId: number, archived: boolean) => {
+    const applyLocation = (locationId: number, archived: boolean, label?: string) => {
         if (archived) {
             setError(t('inventory.scan_archived_location'));
+            return;
+        }
+        const draft = readScanDraft();
+        if (intent === 'asset-transfer' && draft?.assetInternalId) {
+            setPendingTransfer({ locationId, label: label || String(locationId) });
             return;
         }
         writeScanDraft({
@@ -209,7 +219,33 @@ export default function InventoryScanPage({
                 </header>
                 {!result ? <InventoryScanner key={scannerKey} paused={busy} onScan={(hit) => void lookup(hit)} /> : null}
                 {error ? <p className="text-destructive text-sm">{error}</p> : null}
+                {pendingTransfer ? (
+                    <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
+                        <p className="text-sm">{t('inventory.scan_transfer_review')}</p>
+                        <p className="text-muted-foreground truncate text-sm">{pendingTransfer.label}</p>
+                        <Button
+                            type="button"
+                            className="min-h-11"
+                            onClick={() => {
+                                const draft = readScanDraft();
+                                if (!draft?.assetInternalId) return;
+                                router.post(
+                                    '/m/inventory/assets/transfer',
+                                    {
+                                        asset_ids: [draft.assetInternalId],
+                                        to_location_id: pendingTransfer.locationId,
+                                        idempotency_key: `scan:${draft.assetInternalId}:${pendingTransfer.locationId}`,
+                                    },
+                                    { onSuccess: () => router.visit(`/m/inventory/assets/${draft.assetPublicId}`) },
+                                );
+                            }}
+                        >
+                            {t('inventory.transfer_assets')}
+                        </Button>
+                    </section>
+                ) : null}
                 {result?.kind === 'product' ? <KnownProduct result={result} intent={intent} returnTo={back} onAgain={again} /> : null}
+                {result?.kind === 'asset' ? <KnownAsset result={result} intent={intent} returnTo={back} onAgain={again} /> : null}
                 {result?.kind === 'unknown' ? (
                     <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
                         <h2 className="text-primary text-sm font-medium">{t('inventory.scan_unknown_title')}</h2>
@@ -217,6 +253,17 @@ export default function InventoryScanPage({
                             {String(result.code ?? '')} · {String(result.format ?? '')}
                         </p>
                         <p className="text-muted-foreground text-xs">{t('inventory.off_local_catalog')}</p>
+                        <Label>{t('inventory.tracking_mode')}</Label>
+                        <Picker
+                            searchable={false}
+                            options={[
+                                { value: 'consumable', label: t('inventory.tracking_consumable') },
+                                { value: 'durable', label: t('inventory.tracking_durable') },
+                                { value: 'asset', label: t('inventory.tracking_asset') },
+                            ]}
+                            selected={[create.data.tracking_mode ?? 'consumable']}
+                            onChange={(v) => create.setData('tracking_mode', v[0] ?? 'consumable')}
+                        />
                         {offEnabled ? (
                             <Button type="button" variant="outline" className="min-h-11" disabled={offBusy} onClick={() => void lookupOff()}>
                                 {t('inventory.off_lookup')}
@@ -377,6 +424,7 @@ export default function InventoryScanPage({
                     </section>
                 ) : null}
                 {result?.kind === 'location' ? <LocationResult result={result} intent={intent} onUse={applyLocation} onAgain={again} /> : null}
+                {result?.kind === 'warehouse' ? <WarehouseResult result={result} intent={intent} onUse={applyLocation} onAgain={again} /> : null}
                 {result?.kind === 'missing' ? (
                     <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
                         <p className="text-sm">{String(result.message ?? t('inventory.scan_unknown_qr'))}</p>
@@ -440,6 +488,9 @@ function KnownProduct({ result, intent, returnTo, onAgain }: { result: Result; i
                     {t('inventory.scan_package')}: {pack.name} · {trimQty(pack.stockQuantity)} {product.unit}
                 </p>
             ) : null}
+            {(result.product as { trackingMode?: string }).trackingMode === 'asset' ? (
+                <p className="text-muted-foreground text-sm">{t('inventory.asset_registration_required')}</p>
+            ) : null}
             {stock ? (
                 <p className="text-sm">
                     {t('inventory.current')}: {qtyLabel(stock.onHand, t('inventory.qty_unknown'))} {product.unit}
@@ -459,8 +510,16 @@ function KnownProduct({ result, intent, returnTo, onAgain }: { result: Result; i
             <div className="flex flex-wrap gap-2">
                 {!product.archived ? (
                     <>
-                        <Button type="button" className="min-h-11" onClick={() => go('receive')}>
-                            {t('inventory.receive_stock')}
+                        <Button
+                            type="button"
+                            className="min-h-11"
+                            onClick={() =>
+                                (result.product as { trackingMode?: string }).trackingMode === 'asset'
+                                    ? router.visit(`/m/inventory/receive`)
+                                    : go('receive')
+                            }
+                        >
+                            {(result.product as { trackingMode?: string }).trackingMode === 'asset' ? t('inventory.register_asset') : t('inventory.receive_stock')}
                         </Button>
                         <Button type="button" variant="outline" className="min-h-11" onClick={() => go('consume')}>
                             {t('inventory.consume_stock')}
@@ -489,6 +548,76 @@ function KnownProduct({ result, intent, returnTo, onAgain }: { result: Result; i
     );
 }
 
+function KnownAsset({ result, intent, returnTo, onAgain }: { result: Result; intent?: string | null; returnTo: string; onAgain: () => void }) {
+    const t = useT();
+    const asset = result.asset as {
+        id: string;
+        internalId?: number;
+        name: string | null;
+        product: string | null;
+        status: string;
+        possessed?: boolean;
+        location?: string | null;
+        warehouse?: string | null;
+        warrantyStatus?: string;
+    };
+    const historical = Boolean(result.historical) || asset.possessed === false;
+    const startTransfer = () => {
+        writeScanDraft({
+            returnTo,
+            intent: 'asset-transfer',
+            assetPublicId: asset.id,
+            assetInternalId: asset.internalId,
+            assetName: asset.name || asset.product || '',
+        });
+        router.visit(`/m/inventory/scan?intent=asset-transfer&return=${encodeURIComponent(`/m/inventory/assets/${asset.id}`)}`);
+    };
+
+    return (
+        <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
+            <h2 className="text-primary truncate text-lg font-medium">{asset.name || asset.product}</h2>
+            <p className="text-muted-foreground truncate text-sm">
+                {[asset.product, t(`inventory.asset_status_${asset.status}`), asset.warehouse, asset.location].filter(Boolean).join(' · ')}
+            </p>
+            {historical ? <p className="text-sm">{t('inventory.asset_historical_status', { status: t(`inventory.asset_status_${asset.status}`) })}</p> : null}
+            {asset.warrantyStatus ? <p className="text-muted-foreground text-xs">{t(`inventory.warranty_status_${asset.warrantyStatus}`)}</p> : null}
+            <div className="flex flex-wrap gap-2">
+                <Button type="button" className="min-h-11" onClick={() => router.visit(`/m/inventory/assets/${asset.id}`)}>
+                    {t('inventory.asset_details')}
+                </Button>
+                {asset.location ? (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={() => router.visit(String(result.locationHref || `/m/inventory/assets/${asset.id}`))}
+                    >
+                        {t('inventory.scan_view_location')}
+                    </Button>
+                ) : null}
+                {!historical && result.canTransfer ? (
+                    <Button type="button" variant="outline" className="min-h-11" onClick={startTransfer}>
+                        {t('inventory.transfer_assets')}
+                    </Button>
+                ) : null}
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => router.visit(`/m/inventory/assets/${asset.id}#warranty`)}>
+                    {t('inventory.warranties_title')}
+                </Button>
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => router.visit(`/m/inventory/assets/${asset.id}#service`)}>
+                    {t('inventory.maintenance_title')}
+                </Button>
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => router.visit(`/m/inventory/assets/${asset.id}#files`)}>
+                    {t('inventory.asset_section_files')}
+                </Button>
+                <Button type="button" variant="ghost" className="min-h-11" onClick={onAgain}>
+                    {t('inventory.scan_again')}
+                </Button>
+            </div>
+            {intent === 'asset-transfer' ? <p className="text-muted-foreground text-xs">{t('inventory.scan_transfer_destination')}</p> : null}
+        </section>
+    );
+}
+
 function LocationResult({
     result,
     intent,
@@ -497,7 +626,7 @@ function LocationResult({
 }: {
     result: Result;
     intent?: string | null;
-    onUse: (id: number, archived: boolean) => void;
+    onUse: (id: number, archived: boolean, label?: string) => void;
     onAgain: () => void;
 }) {
     const t = useT();
@@ -507,6 +636,12 @@ function LocationResult({
         <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 className="text-primary text-lg font-medium">{location.name}</h2>
             {location.parentName ? <p className="text-muted-foreground text-sm">{location.parentName}</p> : null}
+            {Array.isArray((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations) ? (
+                <p className="text-muted-foreground truncate text-xs">
+                    {((location as { warehouse?: { name?: string } }).warehouse?.name ? `${(location as { warehouse?: { name?: string } }).warehouse?.name} / ` : '') +
+                        ((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations ?? []).map((p) => p.name).join(' / ')}
+                </p>
+            ) : null}
             {location.archived ? <p className="text-destructive text-sm">{t('inventory.scan_archived_location')}</p> : null}
             {stock.map((row, i) => (
                 <p key={i} className="truncate text-sm">
@@ -514,13 +649,78 @@ function LocationResult({
                     {row.expiresOn ? ` · ${row.expiresOn}` : ''}
                 </p>
             ))}
+            {result.stockHasMore ? <p className="text-muted-foreground text-sm">{t('inventory.scan_more_on_page')}</p> : null}
             {intent && intent !== 'lookup' && intent !== 'shopping' && !location.archived ? (
-                <Button type="button" className="min-h-11" onClick={() => onUse(location.id, location.archived)}>
+                <Button
+                    type="button"
+                    className="min-h-11"
+                    onClick={() =>
+                        onUse(
+                            location.id,
+                            location.archived,
+                            [
+                                (location as { warehouse?: { name?: string } }).warehouse?.name,
+                                ...((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations ?? []).map((p) => p.name),
+                            ]
+                                .filter(Boolean)
+                                .join(' / ') || location.name,
+                        )
+                    }
+                >
                     {t('inventory.scan_use_location')}
                 </Button>
             ) : null}
             <Button type="button" variant="outline" className="min-h-11" onClick={() => router.visit(location.href)}>
                 {t('inventory.scan_open_location')}
+            </Button>
+            <Button type="button" variant="ghost" onClick={onAgain}>
+                {t('inventory.scan_again')}
+            </Button>
+        </section>
+    );
+}
+
+function WarehouseResult({
+    result,
+    intent,
+    onUse,
+    onAgain,
+}: {
+    result: Result;
+    intent?: string | null;
+    onUse: (id: number, archived: boolean, label?: string) => void;
+    onAgain: () => void;
+}) {
+    const t = useT();
+    const warehouse = result.warehouse as { name: string; href: string; archived?: boolean };
+    const locations = (result.locations as { id: number; name: string; archived: boolean; breadcrumb?: { warehouse?: { name?: string }; locations?: { name: string }[] } }[]) ?? [];
+    const needsLocation = Boolean(intent && intent !== 'lookup' && intent !== 'shopping');
+    return (
+        <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
+            <h2 className="text-primary text-lg font-medium">{warehouse.name}</h2>
+            <p className="text-muted-foreground text-sm">{t('inventory.scan_warehouse_pick_location')}</p>
+            {result.locationsHasMore ? <p className="text-muted-foreground text-sm">{t('inventory.scan_more_on_page')}</p> : null}
+            {needsLocation
+                ? locations.map((location) => (
+                      <Button
+                          key={location.id}
+                          type="button"
+                          variant="outline"
+                          className="min-h-11 justify-start"
+                          onClick={() =>
+                              onUse(
+                                  location.id,
+                                  location.archived,
+                                  [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || location.name,
+                              )
+                          }
+                      >
+                          {[location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || location.name}
+                      </Button>
+                  ))
+                : null}
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => router.visit(warehouse.href)}>
+                {t('inventory.scan_open_warehouse')}
             </Button>
             <Button type="button" variant="ghost" onClick={onAgain}>
                 {t('inventory.scan_again')}

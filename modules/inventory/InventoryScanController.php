@@ -60,11 +60,14 @@ class InventoryScanController extends Controller
             'brand' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:255'],
             'category' => ['nullable', 'string', 'max:80'],
+            'category_contract' => ['nullable', 'string', 'in:canonical,legacy'],
             'package_quantity' => ['nullable', 'string', 'max:32'],
             'package_unit' => ['nullable', 'string', 'max:16'],
             'confirm_package' => ['sometimes', 'boolean'],
             'accept_off' => ['sometimes', 'boolean'],
             'accept_image' => ['sometimes', 'boolean'],
+            'tracking_mode' => ['nullable', 'string', Rule::in(['consumable', 'durable', 'asset'])],
+            'default_location_id' => ['nullable', 'integer'],
         ]);
 
         InventoryUnit::ensureDefaults();
@@ -74,9 +77,23 @@ class InventoryScanController extends Controller
                 'name' => $data['name'],
                 'quantity' => null,
                 'unit' => in_array($unit->key, InventoryItem::UNITS, true) ? $unit->key : 'pieces',
+                'category' => $data['category'] ?? null,
+                'category_contract' => $data['category_contract'] ?? null,
             ], $request->user()->id);
             $product = InventoryProduct::query()->where('legacy_item_id', $item->id)->firstOrFail();
             $fill = ['stock_unit_id' => $unit->id];
+            if (! empty($data['tracking_mode'])) {
+                $fill['tracking_mode'] = $data['tracking_mode'];
+                if ($data['tracking_mode'] === 'asset') {
+                    $fill['stock_unit_id'] = InventoryUnit::forKey('pieces')->id;
+                }
+            }
+            if (! empty($data['default_location_id'])) {
+                $location = InventoryLocation::query()->find((int) $data['default_location_id']);
+                if ($location && ! $location->archived_at) {
+                    $fill['default_location_id'] = $location->id;
+                }
+            }
             if (! empty($data['brand'])) {
                 $fill['brand'] = $data['brand'];
             }
@@ -84,7 +101,7 @@ class InventoryScanController extends Controller
                 $fill['description'] = $data['description'];
             }
             if (! empty($data['category'])) {
-                $fill['category'] = InventoryCategory::resolve($data['category']) ?? $data['category'];
+                $fill['category'] = InventoryCategory::resolve($data['category'], $data['category_contract'] ?? null) ?? $data['category'];
             }
             $product->update($fill);
             InventoryBarcodes::register($product, $data['barcode'], $data['format']);
@@ -118,6 +135,10 @@ class InventoryScanController extends Controller
         if (! empty($data['accept_image']) && ! empty($data['accept_off'])) {
             $normalized = Barcode::normalize($data['barcode'], $data['format']);
             InventoryOff::attachAcceptedImage($product, $normalized['gtin14']);
+        }
+
+        if (($data['tracking_mode'] ?? '') === 'asset') {
+            return redirect()->to('/m/inventory/assets/register?product='.$product->public_id);
         }
 
         return redirect()->route('inventory.products.show', $product->public_id);
@@ -184,16 +205,62 @@ class InventoryScanController extends Controller
         return redirect()->route('inventory.products.show', $product->public_id);
     }
 
-    public function location(string $publicId): Response
+    public function location(Request $request, string $publicId): Response
     {
         $location = InventoryLocation::query()->where('public_id', $publicId)->firstOrFail();
         abort_unless((int) $location->family_id === (int) CurrentFamily::id(), 404);
-        $payload = InventoryScan::locationPayload($location, true);
+        $payload = InventoryScan::locationPayload($location, false);
+
+        $stockTaken = InventoryPage::take(
+            InventoryBalance::query()->with(['product.stockUnit', 'batch'])->where('location_id', $location->id)->whereHas('product')->orderBy('id'),
+            $request,
+            InventoryPage::DEFAULT,
+            'stock_page',
+        );
+        $descendantIds = collect(InventoryLocationTree::subtree($location))->pluck('id')->reject(fn ($id) => (int) $id === (int) $location->id)->values();
+        $descendantTaken = InventoryPage::take(
+            InventoryBalance::query()->with(['product.stockUnit', 'batch'])->whereIn('location_id', $descendantIds->isEmpty() ? [-1] : $descendantIds)->whereHas('product')->orderBy('id'),
+            $request,
+            InventoryPage::DEFAULT,
+            'descendant_page',
+        );
+        $assetTaken = ['items' => collect(), 'page' => ['page' => 1, 'perPage' => InventoryPage::DEFAULT, 'total' => 0, 'hasMore' => false, 'nextPage' => null]];
+        if (InventoryAssets::schemaReady()) {
+            $assetTaken = InventoryPage::take(
+                InventoryAsset::query()->with(['product', 'location'])->where('location_id', $location->id)->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED)->orderBy('id'),
+                $request,
+                InventoryPage::DEFAULT,
+                'asset_page',
+            );
+        }
+        $mapStock = fn (InventoryBalance $balance) => [
+            'product' => $balance->product?->name,
+            'publicId' => $balance->product?->public_id,
+            'quantity' => ExactQty::fromDb($balance->quantity) ?? '0',
+            'unit' => $balance->product?->stockUnit?->key,
+            'expiresOn' => optional($balance->batch?->expires_on)->toDateString(),
+            'lotCode' => $balance->batch?->lot_code,
+            'batchKind' => $balance->batch?->kind,
+            'locationId' => $balance->location_id,
+        ];
 
         return Inertia::render('inventory/location', [
             'location' => $payload['location'],
-            'stock' => $payload['stock'],
+            'stock' => $stockTaken['items']->map($mapStock)->values()->all(),
+            'descendantStock' => $descendantTaken['items']->map($mapStock)->values()->all(),
+            'assets' => collect($assetTaken['items'])->map(fn (InventoryAsset $asset) => InventoryAssets::payload($asset))->values()->all(),
+            'stockPage' => $stockTaken['page'],
+            'assetPage' => $assetTaken['page'],
+            'descendantPage' => $descendantTaken['page'],
             'familyId' => (int) CurrentFamily::id(),
         ]);
+    }
+
+    public function warehouse(string $publicId): RedirectResponse
+    {
+        $warehouse = InventoryWarehouse::query()->where('public_id', $publicId)->firstOrFail();
+        abort_unless((int) $warehouse->family_id === (int) CurrentFamily::id(), 404);
+
+        return redirect()->route('inventory.warehouses.show', $warehouse->public_id);
     }
 }

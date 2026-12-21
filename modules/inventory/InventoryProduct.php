@@ -22,6 +22,7 @@ class InventoryProduct extends Model
         'purchase_to_stock', 'default_location_id', 'min_quantity', 'target_quantity', 'auto_replenish',
         'shop', 'stock_state', 'legacy_fractional_count', 'units_locked_at', 'archived_at',
         'off_accepted_at', 'off_gtin14', 'off_source_url', 'off_attribution', 'image_license', 'image_attribution',
+        'tracking_mode', 'model',
     ];
 
     protected $casts = [
@@ -40,6 +41,7 @@ class InventoryProduct extends Model
         static::creating(function (self $product) {
             $product->public_id ??= InventoryPublicId::make();
             $product->name_key = self::nameKey((string) $product->name);
+            $product->tracking_mode ??= 'consumable';
         });
         static::updating(function (self $product) {
             if ($product->isDirty('name')) {

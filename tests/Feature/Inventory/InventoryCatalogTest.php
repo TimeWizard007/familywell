@@ -199,11 +199,19 @@ it('re-runs the catalog migration on a populated legacy inventory without changi
         'logs' => DB::table('inventory_log')->count(),
     ];
 
+    $sqliteChecks = require base_path('modules/inventory/database/migrations/2026_12_20_231000_inventory_sqlite_tracking_checks.php');
+    $assets = require base_path('modules/inventory/database/migrations/2026_12_20_230000_inventory_tracking_and_assets.php');
+    $warehouses = require base_path('modules/inventory/database/migrations/2026_12_20_220000_create_inventory_warehouses.php');
+    $taxonomy = require base_path('modules/inventory/database/migrations/2026_12_20_210000_share_product_categories.php');
     $guards = require base_path('modules/inventory/database/migrations/2026_12_20_200000_inventory_p6_ledger_guards.php');
     $notify = require base_path('modules/inventory/database/migrations/2026_12_20_180000_inventory_p5_off_and_notifications.php');
     $receipts = require base_path('modules/inventory/database/migrations/2026_12_20_160000_create_inventory_receipts.php');
     $stock = require base_path('modules/inventory/database/migrations/2026_12_20_140000_create_inventory_stock_engine.php');
     $migration = require base_path('modules/inventory/database/migrations/2026_12_20_120000_create_inventory_catalog_foundation.php');
+    $sqliteChecks->down();
+    $assets->down();
+    $warehouses->down();
+    $taxonomy->down();
     $guards->down();
     $notify->down();
     $receipts->down();
@@ -215,6 +223,10 @@ it('re-runs the catalog migration on a populated legacy inventory without changi
     $receipts->up();
     $notify->up();
     $guards->up();
+    $taxonomy->up();
+    $warehouses->up();
+    $assets->up();
+    $sqliteChecks->up();
 
     expect((string) $item->fresh()->getRawOriginal('quantity'))->toBe($before['rice'])
         ->and($trashed->fresh()->getRawOriginal('quantity'))->toBe($before['soap'])

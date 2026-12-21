@@ -4,29 +4,35 @@ namespace Modules\Inventory;
 
 use App\Support\Tenancy\BelongsToFamily;
 use App\Support\Tenancy\CurrentFamily;
+use App\Support\Translations;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Modules\Shopping\DepartmentCatalog;
+use Modules\Shopping\Quantity;
+use Modules\Shopping\SharedProductCategories;
+use Modules\Shopping\ShoppingDepartment;
+use Modules\Shopping\StoreTemplates;
 
-// A family-definable inventory category. Items reference a category by its `key` string (not an FK),
-// so a category can be seeded, added or removed without ever orphaning an item — an unknown key still
-// renders via the client's fallback icon/label. Defaults are seeded per family on first read. Mirrors
-// Modules\Spending\SpendCategory so the two modules share one mental model and one client renderer.
+/**
+ * Compatibility projection of the family product taxonomy.
+ *
+ * Canonical rows live in shopping_departments. This model is kept so existing Inventory screens,
+ * MCP payloads and item keys continue to work. Writes go through the shared catalog.
+ */
 class InventoryCategory extends Model
 {
     use BelongsToFamily;
 
     protected $table = 'inventory_categories';
 
-    protected $fillable = ['key', 'name', 'icon', 'color', 'is_default', 'position', 'family_id'];
+    protected $fillable = ['key', 'name', 'icon', 'color', 'is_default', 'position', 'family_id', 'archived_at'];
 
-    protected $casts = ['is_default' => 'boolean'];
+    protected $casts = ['is_default' => 'boolean', 'archived_at' => 'datetime'];
 
     /**
-     * The built-in categories every family starts with, in display order. Icons are kebab-case lucide
-     * keys (the IconPicker's vocabulary), rendered client-side by <LucideIcon> — unlike spending's
-     * PascalCase defaults, so no static bridge map is needed. The label shown to users comes from i18n
-     * (inventory.category_<key>), so `name` is only the English fallback.
+     * Invite.11 inventory defaults, kept for migration identity only. Fresh installs do not seed these.
      *
      * @var list<array{key:string,name:string,icon:string,color:string}>
      */
@@ -40,39 +46,31 @@ class InventoryCategory extends Model
         ['key' => 'other', 'name' => 'Other', 'icon' => 'package', 'color' => '#9A8C7A'],
     ];
 
-    // Fallback icon + a small colour cycle for admin-created custom categories, until one is chosen via
-    // the IconPicker. A kebab-case lucide key (rendered by the dynamic renderer), matching the DEFAULTS.
     public const CUSTOM_ICON = 'tag';
 
     public const CUSTOM_COLORS = ['#6B7A99', '#8A6D9A', '#7A9A80', '#B0894F', '#5E8A8A', '#9A6B7A'];
 
-    /**
-     * Ensure the current (or given) family has its default categories. Idempotent: uses the
-     * (family_id, key) unique index via insertOrIgnore, so concurrent first-loads can't double-seed and
-     * re-running never disturbs existing (incl. custom) rows. Only seeds when the family has none, so an
-     * admin who deletes a default doesn't get it silently recreated on the next page load.
-     */
+    public static function colorFor(string $key): string
+    {
+        foreach (self::DEFAULTS as $default) {
+            if ($default['key'] === $key) {
+                return $default['color'];
+            }
+        }
+        $index = abs(crc32($key)) % count(self::CUSTOM_COLORS);
+
+        return self::CUSTOM_COLORS[$index];
+    }
+
     public static function ensureDefaults(?int $familyId = null): void
     {
         $familyId ??= (int) CurrentFamily::id();
         if (! $familyId) {
             return;
         }
-
-        // Cheap guard: if the family already has any category rows, leave them alone.
-        if (static::withoutGlobalScopes()->where('family_id', $familyId)->exists()) {
-            return;
-        }
-
-        $now = now();
-        $rows = [];
-        foreach (self::DEFAULTS as $i => $d) {
-            $rows[] = [...$d, 'family_id' => $familyId, 'is_default' => true, 'position' => $i, 'created_at' => $now, 'updated_at' => $now];
-        }
-        static::withoutGlobalScopes()->insertOrIgnore($rows);
+        SharedProductCategories::ensure($familyId);
     }
 
-    /** The family's categories in display order, seeding defaults first if it has none. */
     public static function forFamily(?int $familyId = null): Collection
     {
         self::ensureDefaults($familyId);
@@ -80,85 +78,107 @@ class InventoryCategory extends Model
         return static::query()->orderBy('position')->orderBy('id')->get();
     }
 
-    /** Just the valid category keys for the family (for `in:` validation rules). */
     public static function keysFor(?int $familyId = null): array
     {
-        return self::forFamily($familyId)->pluck('key')->all();
+        $familyId ??= (int) CurrentFamily::id();
+        $keys = self::forFamily($familyId)->pluck('key')->all();
+        $aliases = array_keys(SharedProductCategories::aliases((int) $familyId, 'inventory'));
+
+        return array_values(array_unique([...$keys, ...$aliases]));
     }
 
     /**
-     * The wire shape the client uses to render a category everywhere. The label itself is resolved
-     * client-side: defaults via i18n, custom ones use `name`.
-     *
-     * @return array{key:string,name:string,icon:string,color:string,isDefault:bool}
+     * @return array{key:string,name:string,label:string,icon:string,color:string,isDefault:bool,archived:bool}
      */
     public function toPayload(): array
     {
         return [
             'key' => $this->key,
             'name' => $this->name,
+            'label' => StoreTemplates::displayName($this->key, $this->name),
             'icon' => $this->icon,
             'color' => $this->color,
             'isDefault' => $this->is_default,
+            'archived' => Schema::hasColumn($this->table, 'archived_at') && $this->archived_at !== null,
         ];
     }
 
-    /** @return array<int, array{key:string,name:string,icon:string,color:string,isDefault:bool}> */
+    /** @return array<int, array{key:string,name:string,label:string,icon:string,color:string,isDefault:bool,archived:bool}> */
     public static function payloadFor(?int $familyId = null): array
     {
         return self::forFamily($familyId)->map(fn (self $c) => $c->toPayload())->values()->all();
     }
 
-    /**
-     * Turn an admin-entered display name into a unique, stable slug key for the family. Falls back to a
-     * generic base when a name slugifies to nothing, and de-dupes with a numeric suffix so two custom
-     * categories never collide on key.
-     */
     public static function makeKey(string $name, int $familyId): string
     {
-        $base = Str::slug($name, '_') ?: 'category';
-        $key = $base;
-        $existing = static::withoutGlobalScopes()->where('family_id', $familyId)->pluck('key')->all();
-        $n = 2;
-        while (in_array($key, $existing, true)) {
-            $key = $base.'_'.$n++;
-        }
-
-        return $key;
+        return DepartmentCatalog::nextFreeSlug($familyId, $name);
     }
 
-    /**
-     * Turn a category value into a stored key: pass an existing key straight through, and mint a custom
-     * category when the user typed a new name. Slug-matching first means typing "Food" reuses the
-     * built-in `food` rather than creating a duplicate. Lives on the model (moved from the controller) so
-     * the web forms and the MCP tools resolve a typed category exactly the same way.
-     */
-    public static function resolve(?string $value): ?string
+    public static function resolve(?string $value, ?string $contract = null): ?string
     {
         $value = trim((string) $value);
         if ($value === '') {
             return null;
         }
 
-        $keys = self::keysFor();                            // also seeds the family's defaults
-        if (in_array($value, $keys, true)) {
-            return $value;                                  // already a key
-        }
-        $slug = Str::slug($value, '_');
-        if ($slug !== '' && in_array($slug, $keys, true)) {
-            return $slug;                                   // typed name maps onto an existing key
+        $familyId = (int) CurrentFamily::id();
+        self::ensureDefaults($familyId);
+
+        $canonical = SharedProductCategories::canonicalKey($familyId, $value, 'inventory', $contract);
+        if ($canonical) {
+            return $canonical;
         }
 
-        $existing = self::forFamily();
-        static::create([
-            'key' => $key = self::makeKey($value, (int) CurrentFamily::id()),
-            'name' => $value,
-            'icon' => self::CUSTOM_ICON,
-            'color' => self::CUSTOM_COLORS[$existing->count() % count(self::CUSTOM_COLORS)],
-            'is_default' => false,
-            'position' => ($existing->max('position') ?? 0) + 1,
-        ]);
+        $name = Quantity::displayName($value);
+        $byName = ShoppingDepartment::withoutGlobalScope('family')
+            ->where('family_id', $familyId)
+            ->where('name_key', Quantity::nameKey($name))
+            ->first();
+        if ($byName) {
+            return $byName->slug;
+        }
 
-        return $key;
+        foreach (ShoppingDepartment::withoutGlobalScope('family')->where('family_id', $familyId)->get() as $dept) {
+            if (Quantity::nameKey(StoreTemplates::displayName($dept->slug, $dept->name)) === Quantity::nameKey($name)) {
+                return $dept->slug;
+            }
+        }
+
+        $created = DepartmentCatalog::provision($familyId, $name, self::CUSTOM_ICON, true);
+
+        return $created->slug;
+    }
+
+    public static function department(string $key, ?int $familyId = null): ?ShoppingDepartment
+    {
+        $familyId ??= (int) CurrentFamily::id();
+        self::ensureDefaults($familyId);
+        $contract = SharedProductCategories::migrationCompleted($familyId) ? 'canonical' : null;
+        $canonical = SharedProductCategories::canonicalKey($familyId, $key, 'inventory', $contract) ?? $key;
+
+        return ShoppingDepartment::withoutGlobalScope('family')
+            ->where('family_id', $familyId)
+            ->where('slug', $canonical)
+            ->first();
+    }
+
+    public static function archiveByProjection(self $cat): void
+    {
+        $dept = self::department($cat->key, (int) $cat->family_id);
+        if (! $dept) {
+            throw ValidationException::withMessages(['category' => Translations::get('inventory.category_missing')]);
+        }
+        DepartmentCatalog::archive($dept);
+        SharedProductCategories::syncProjection((int) $cat->family_id);
+    }
+
+    public static function restoreByProjection(self $cat): void
+    {
+        $dept = self::department($cat->key, (int) $cat->family_id);
+        if (! $dept) {
+            throw ValidationException::withMessages(['category' => Translations::get('inventory.category_missing')]);
+        }
+        $dept->restore();
+        SharedProductCategories::syncProjection((int) $cat->family_id);
     }
 }

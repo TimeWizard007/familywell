@@ -15,7 +15,7 @@ class InventoryMovementLine extends Model
     protected $table = 'inventory_movement_lines';
 
     protected $fillable = [
-        'family_id', 'movement_id', 'product_id', 'location_id', 'batch_id', 'delta', 'ordinal',
+        'family_id', 'movement_id', 'product_id', 'location_id', 'warehouse_id', 'batch_id', 'delta', 'ordinal',
     ];
 
     protected $casts = [

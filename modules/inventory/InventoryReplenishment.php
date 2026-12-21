@@ -12,6 +12,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Shopping\Quantity;
+use Modules\Shopping\SharedProductCategories;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
 use Modules\Shopping\ShoppingShop;
@@ -98,6 +99,7 @@ class InventoryReplenishment
 
             ShoppingShop::ensure($item->shop);
             $purchase = $this->purchaseSuggestion($item, $product, $coverage['need']);
+            $category = $product?->category ?: $item->category;
 
             $shoppingItem = $list->items()->create([
                 'name' => $item->name,
@@ -109,6 +111,7 @@ class InventoryReplenishment
                 'store' => $item->shop ?: null,
                 'created_by' => $user->id,
                 'inventory_product_id' => $product?->id,
+                'department' => SharedProductCategories::shoppingDepartment((int) CurrentFamily::id(), $category),
             ]);
             if ($purchase['amount']) {
                 $shoppingItem->quantityIntent = Quantity::STRUCTURED;
@@ -167,7 +170,7 @@ class InventoryReplenishment
     public function isShort(InventoryItem $item): bool
     {
         $product = $this->product($item);
-        if (! $product || $product->stock_state !== 'counted') {
+        if (! $product || $product->stock_state !== 'counted' || InventoryTracking::isAsset($product)) {
             return false;
         }
         $usable = InventoryStock::usable($product) ?? '0';

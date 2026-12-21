@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -20,7 +21,7 @@ type Movement = {
     lines: { delta: string }[];
 };
 
-export default function InventoryMovements({ movements, familyId }: { movements: Movement[]; familyId?: number }) {
+export default function InventoryMovements({ movements, familyId, page }: { movements: Movement[]; familyId?: number; page?: InventoryPageMeta }) {
     const t = useT();
     useInventoryRealtime(familyId);
     const breadcrumbs: BreadcrumbItem[] = [
@@ -61,6 +62,7 @@ export default function InventoryMovements({ movements, familyId }: { movements:
                         ) : null}
                     </div>
                 ))}
+                <InventoryLoadMore page={page} href="/m/inventory/movements" />
             </div>
         </AppLayout>
     );

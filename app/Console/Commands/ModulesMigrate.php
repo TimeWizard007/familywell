@@ -6,6 +6,8 @@ use App\Support\Modules\ModuleManifest;
 use App\Support\Modules\ModuleNamespace;
 use App\Support\Modules\ModuleRegistry;
 use Illuminate\Console\Command;
+use Modules\Inventory\InventoryWarehouseCatalog;
+use Modules\Shopping\SharedProductCategories;
 
 class ModulesMigrate extends Command
 {
@@ -32,6 +34,11 @@ class ModulesMigrate extends Command
             $registry->markInstalled($manifest->id, $manifest->version);
             $this->info("Installed {$manifest->id} {$manifest->version}");
         }
+
+        // Inventory category migration waits until shopping and inventory schema both exist.
+        // Module order can create inventory tables before shopping_departments.
+        SharedProductCategories::migrateReadyFamilies();
+        InventoryWarehouseCatalog::migrateReadyFamilies();
 
         return self::SUCCESS;
     }

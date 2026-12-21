@@ -52,7 +52,7 @@ export default [
         // source; `modules/*/resources/dist` are pre-built module bundles. Neither should be linted.
         // resources/js/lib/homer.js is a verbatim copy of familywell-site's mascot renderer (kept compact so it diffs
         // cleanly against the source): synced, not edited here, so not linted or reformatted.
-        ignores: ['vendor', 'node_modules', 'public', 'bootstrap/ssr', 'tailwind.config.js', 'design', 'modules/*/resources/dist', 'resources/js/lib/homer.js'],
+        ignores: ['vendor', 'node_modules', 'public', 'bootstrap/ssr', 'tailwind.config.js', 'design', 'modules/*/resources/dist', 'resources/js/lib/homer.js', 'storage'],
     },
     prettier, // Turn off all rules that might conflict with Prettier
 ];

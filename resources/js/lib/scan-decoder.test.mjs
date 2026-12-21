@@ -50,6 +50,15 @@ test('generated product QR codes round-trip through an independent decoder', asy
     assert.equal(hit?.text, url);
 });
 
+test('generated asset, location and warehouse QR codes round-trip through an independent decoder', async () => {
+    for (const path of ['/m/inventory/a/', '/m/inventory/l/', '/m/inventory/w/']) {
+        const url = `https://familywell.test${path}0123456789abcdef0123456789abcdef`;
+        const png = await QRCode.toBuffer(url, { type: 'png', margin: 4, errorCorrectionLevel: 'M', width: 256 });
+        const hit = await decodePng(png);
+        assert.equal(hit?.text, url);
+    }
+});
+
 test('camera cleanup stops every track', () => {
     const stopped = [];
     const stream = { getTracks: () => [{ stop: () => stopped.push('a') }, { stop: () => stopped.push('b') }] };

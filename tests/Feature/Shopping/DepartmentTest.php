@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Shopping\AisleGuesser;
 use Modules\Shopping\DepartmentCatalog;
 use Modules\Shopping\Quantity;
+use Modules\Shopping\SharedProductCategories;
 use Modules\Shopping\ShoppingAisle;
 use Modules\Shopping\ShoppingDepartment;
 use Modules\Shopping\ShoppingItem;
@@ -361,12 +362,15 @@ it('gives a new family every grocery department in walk order', function () {
     DepartmentCatalog::ensureBuiltins($family->id);
 
     $rows = ShoppingDepartment::withoutGlobalScopes()->where('family_id', $family->id)->orderBy('position')->orderBy('id')->get();
-    expect($rows->pluck('slug')->all())->toBe([
-        'produce', 'dairy', 'bakery', 'meat', 'fish', 'pantry', 'canned', 'ready', 'spices', 'sweets',
-        'beverages', 'coffee', 'frozen', 'baby', 'personal-care', 'household', 'supplies', 'pet', 'other',
-    ])->and($rows->pluck('name')->all())->toBe(array_column(StoreTemplates::default(), 1))
-        ->and($rows->pluck('icon')->all())->toBe(array_column(StoreTemplates::default(), 2))
-        ->and($rows)->toHaveCount(19);
+    expect($rows->pluck('slug')->all())->toBe(array_column(SharedProductCategories::BUILTINS, 0))
+        ->and($rows->pluck('name')->all())->toBe(array_column(SharedProductCategories::BUILTINS, 1))
+        ->and($rows->pluck('icon')->all())->toBe(array_column(SharedProductCategories::BUILTINS, 2))
+        ->and($rows)->toHaveCount(37)
+        ->and($rows->last()->slug)->toBe('other');
+    foreach (StoreTemplates::default() as [$slug, $name, $icon]) {
+        $row = $rows->firstWhere('slug', $slug);
+        expect($row->name)->toBe($name)->and($row->icon)->toBe($icon);
+    }
 });
 
 it('keeps an invite.6 catalog and appends only the departments it does not already have', function () {
@@ -421,12 +425,13 @@ it('keeps an invite.6 catalog and appends only the departments it does not alrea
         ->and($produce->position)->toBe(0)
         ->and($produce->archived_at)->not->toBeNull()
         ->and($rows->firstWhere('slug', 'pantry')->name)->toBe('Pantry')
-        ->and($rows->firstWhere('slug', 'other')->position)->toBe(8)
+        ->and($rows->firstWhere('slug', 'other')->position)->toBe($rows->max('position'))
         ->and($rows->pluck('slug')->all())->toContain(
             'fish', 'canned', 'ready', 'spices', 'sweets', 'coffee', 'baby', 'personal-care', 'supplies', 'pet',
+            'hand-tools', 'electronics', 'spare-parts',
         );
     expect($rows->whereIn('slug', ['fish', 'canned', 'ready', 'spices', 'sweets', 'coffee', 'baby', 'personal-care', 'supplies', 'pet'])->every(
-        fn (ShoppingDepartment $row) => $row->position > 8 && $row->archived_at === null,
+        fn (ShoppingDepartment $row) => $row->archived_at === null,
     ))->toBeTrue();
     expect(ShoppingItem::withoutGlobalScopes()->get(['id', 'department', 'quantity'])->toArray())->toBe($before['items'])
         ->and(DB::table('shopping_aisles')->get()->map(fn ($row) => (array) $row)->all())->toBe($before['aisles'])
@@ -466,7 +471,7 @@ it('reuses an equivalent department and suffixes a slug that already means somet
         ->and($rows->firstWhere('slug', 'pet')->name)->toBe('Kennel')
         ->and($rows->firstWhere('slug', 'pet-2')->name)->toBe('Leash')
         ->and($rows->firstWhere('slug', 'pet-3')->name)->toBe('Pet Supplies')
-        ->and($rows)->toHaveCount(24);
+        ->and($rows)->toHaveCount(42);
 });
 
 it('does not copy one family department catalog into another', function () {
@@ -480,8 +485,8 @@ it('does not copy one family department catalog into another', function () {
     CurrentFamily::set($familyB->id);
     DepartmentCatalog::ensureBuiltins($familyB->id);
 
-    expect(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyA->id)->count())->toBe(19)
-        ->and(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyB->id)->count())->toBe(19)
+    expect(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyA->id)->count())->toBe(37)
+        ->and(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyB->id)->count())->toBe(37)
         ->and(ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyA->id)->pluck('id')->intersect(
             ShoppingDepartment::withoutGlobalScopes()->where('family_id', $familyB->id)->pluck('id'),
         ))->toBeEmpty();

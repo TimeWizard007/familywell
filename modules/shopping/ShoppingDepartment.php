@@ -34,5 +34,6 @@ class ShoppingDepartment extends Model
     {
         $this->archived_at = null;
         $this->save();
+        SharedProductCategories::syncProjection((int) $this->family_id);
     }
 }

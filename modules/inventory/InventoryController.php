@@ -5,6 +5,7 @@ namespace Modules\Inventory;
 use App\Http\Controllers\Controller;
 use App\Models\Family;
 use App\Support\Tenancy\CurrentFamily;
+use App\Support\Tenancy\FamilyClock;
 use App\Support\Translations;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -16,6 +17,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Shopping\DepartmentCatalog;
+use Modules\Shopping\SharedProductCategories;
 use Modules\Shopping\ShoppingShop;
 use Modules\Spending\IconLibrary;
 
@@ -82,19 +85,71 @@ class InventoryController extends Controller
             'pendingReceipts' => Schema::hasTable('inventory_shopping_occurrences')
                 ? InventoryShoppingOccurrence::query()->whereIn('status', ['pending', 'partial'])->count()
                 : 0,
+            'household' => self::householdSummary(),
         ]);
     }
 
+    /** @return array<string, int> */
+    private static function householdSummary(): array
+    {
+        $today = FamilyClock::today();
+
+        return [
+            'products' => InventoryProduct::query()->whereNull('archived_at')->count(),
+            'warehouses' => InventoryWarehouse::schemaReady() ? InventoryWarehouse::query()->whereNull('archived_at')->count() : 0,
+            'locations' => InventoryLocation::query()->whereNull('archived_at')->count(),
+            'assets' => InventoryAssets::schemaReady()
+                ? InventoryAsset::query()->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED)->count()
+                : 0,
+            'repair' => InventoryAssets::schemaReady()
+                ? InventoryAsset::query()->whereNull('archived_at')->where('status', 'repair')->count()
+                : 0,
+            'pendingReceipts' => Schema::hasTable('inventory_shopping_occurrences')
+                ? InventoryShoppingOccurrence::query()->whereIn('status', ['pending', 'partial'])->count()
+                : 0,
+            'pendingAssetReceipts' => Schema::hasTable('inventory_shopping_occurrences')
+                ? InventoryShoppingOccurrence::query()->whereIn('status', ['pending', 'partial'])
+                    ->whereHas('product', fn ($q) => $q->where('tracking_mode', 'asset'))->count()
+                : 0,
+            'expiringWarranties' => InventoryAssetCare::schemaReady()
+                ? tap(InventoryAsset::query()->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED), fn ($query) => InventoryWarranty::constrain($query, 'expiring'))->count()
+                : 0,
+            'upcomingMaintenance' => InventoryAssetCare::schemaReady()
+                ? InventoryAssetPlan::query()->whereNull('completed_at')->whereDate('due_on', '>=', $today)
+                    ->whereHas('asset', fn ($a) => $a->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED))->count()
+                : 0,
+            'overdueMaintenance' => InventoryAssetCare::schemaReady()
+                ? InventoryAssetPlan::query()->whereNull('completed_at')->whereDate('due_on', '<', $today)
+                    ->whereHas('asset', fn ($a) => $a->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED))->count()
+                : 0,
+        ];
+    }
+
     /** All Items: every item + the filter vocabularies (statuses/categories/locations). Grouping is client-side. */
-    public function items(): Response
+    public function items(Request $request): Response
     {
         $items = InventoryItem::query()->with('shoppingItem:id,shopping_list_id')->orderBy('name')->get()
             ->map(fn (InventoryItem $i) => $i->toPayload())->values();
+        $warehouseId = $request->integer('warehouse') ?: null;
+        if ($warehouseId) {
+            $locationIds = InventoryLocation::query()->where('warehouse_id', $warehouseId)->pluck('id');
+            $keys = InventoryLocation::query()->where('warehouse_id', $warehouseId)->pluck('key')->all();
+            $productIds = $locationIds->isEmpty() ? collect() : DB::table('inventory_balances')
+                ->whereIn('location_id', $locationIds)
+                ->where('quantity', '>', 0)
+                ->pluck('product_id');
+            $legacyIds = $productIds->isEmpty() ? collect() : InventoryProduct::query()->whereIn('id', $productIds)->pluck('legacy_item_id');
+            $items = $items->filter(function (array $item) use ($keys, $legacyIds) {
+                return in_array($item['location'] ?? null, $keys, true) || $legacyIds->contains($item['id'] ?? null);
+            })->values();
+        }
 
         return Inertia::render('inventory/items', [
             'items' => $items,
             'categories' => InventoryCategory::payloadFor(),
             'locations' => InventoryLocation::payloadFor(),
+            'warehouses' => InventoryWarehouse::payloadFor(),
+            'warehouseId' => $warehouseId,
             'shops' => $this->shopNames(),
             'statuses' => InventoryItem::STATES,
             'familyId' => (int) CurrentFamily::id(),
@@ -188,13 +243,36 @@ class InventoryController extends Controller
         $counts = $this->countsByKey('location');
         $rows = InventoryLocation::forFamily()->map(function (InventoryLocation $l) use ($counts) {
             $n = $counts[$l->key] ?? ['count' => 0, 'attention' => 0, 'low' => 0, 'empty' => 0];
+            $crumb = InventoryWarehouse::schemaReady() ? InventoryWarehouseCatalog::breadcrumb($l) : ['warehouse' => null, 'locations' => []];
 
-            return [...$l->toPayload(), 'id' => $l->id, 'count' => $n['count'], 'low' => $n['low'], 'empty' => $n['empty']];
+            return [...$l->toPayload(), 'id' => $l->id, 'count' => $n['count'], 'low' => $n['low'], 'empty' => $n['empty'], 'breadcrumb' => $crumb];
         })->values();
+
+        $warehouseId = $request->integer('warehouse') ?: null;
+        if ($warehouseId) {
+            $rows = $rows->filter(fn (array $row) => (int) ($row['warehouseId'] ?? 0) === $warehouseId)->values();
+        }
+        $query = trim((string) $request->query('q', ''));
+        if ($query !== '') {
+            $needle = mb_strtolower($query);
+            $rows = $rows->filter(function (array $row) use ($needle) {
+                $parts = [$row['name'] ?? '', $row['key'] ?? ''];
+                foreach ($row['breadcrumb']['locations'] ?? [] as $part) {
+                    $parts[] = $part['name'] ?? '';
+                }
+                $parts[] = $row['breadcrumb']['warehouse']['name'] ?? '';
+
+                return str_contains(mb_strtolower(implode(' ', $parts)), $needle);
+            })->values();
+        }
 
         return Inertia::render('inventory/locations', [
             'locations' => $rows,
+            'warehouses' => InventoryWarehouse::payloadFor(null, true),
+            'warehouseId' => $warehouseId,
+            'query' => $query,
             'canManage' => $this->canManage($request),
+            'familyId' => (int) CurrentFamily::id(),
         ]);
     }
 
@@ -242,6 +320,12 @@ class InventoryController extends Controller
             'notify_expiring' => ['sometimes', 'boolean'],
             'notify_stale' => ['sometimes', 'boolean'],
             'off_enabled' => ['sometimes', 'boolean'],
+            'notify_warranty' => ['sometimes', 'boolean'],
+            'notify_maintenance' => ['sometimes', 'boolean'],
+            'warranty_remind_days' => ['sometimes', 'string', 'max:32'],
+            'warranty_remind_expiry_day' => ['sometimes', 'boolean'],
+            'maintenance_remind_days' => ['sometimes', 'string', 'max:32'],
+            'maintenance_remind_overdue' => ['sometimes', 'boolean'],
         ]);
 
         InventorySetting::current()->update($data);
@@ -382,6 +466,10 @@ class InventoryController extends Controller
     public function destroy(InventoryItem $item): RedirectResponse
     {
         $this->authorizeItem($item);
+        $product = $item->product_id ? InventoryProduct::query()->find($item->product_id) : InventoryProduct::query()->where('legacy_item_id', $item->id)->first();
+        if ($product) {
+            InventoryAssets::assertNoPossessed($product);
+        }
         $item->delete();
 
         // The item detail page is gone — send the user back to the list.
@@ -399,17 +487,19 @@ class InventoryController extends Controller
     public function storeCategory(Request $request): RedirectResponse
     {
         $this->authorizeManage($request);
-        $data = $this->validateTaxonomy($request);
-
-        $existing = InventoryCategory::forFamily();          // seeds defaults so custom rows sort after them
-        InventoryCategory::create([
-            'key' => InventoryCategory::makeKey($data['name'], (int) CurrentFamily::id()),
-            'name' => $data['name'],
-            'icon' => $data['icon'] ?? InventoryCategory::CUSTOM_ICON,
-            'color' => InventoryCategory::CUSTOM_COLORS[$existing->count() % count(InventoryCategory::CUSTOM_COLORS)],
-            'is_default' => false,
-            'position' => ($existing->max('position') ?? 0) + 1,
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:60'],
+            'icon' => ['nullable', 'string', Rule::in(DepartmentCatalog::ICONS)],
         ]);
+        $data['name'] = trim($data['name']);
+
+        InventoryCategory::ensureDefaults();
+        $icon = $data['icon'] ?? InventoryCategory::CUSTOM_ICON;
+        if (! in_array($icon, DepartmentCatalog::ICONS, true)) {
+            throw ValidationException::withMessages(['icon' => Translations::get('shopping.department_icon_invalid')]);
+        }
+        DepartmentCatalog::provision((int) CurrentFamily::id(), $data['name'], $icon, false);
+        SharedProductCategories::syncProjection((int) CurrentFamily::id());
 
         return back();
     }
@@ -429,23 +519,19 @@ class InventoryController extends Controller
         $cat = InventoryCategory::findOrFail($category);     // family-scoped resolve (family middleware ran)
 
         $data = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:40'],
-            'icon' => ['sometimes', 'nullable', 'string', Rule::in(IconLibrary::names())],
+            'name' => ['sometimes', 'required', 'string', 'max:60'],
+            'icon' => ['sometimes', 'nullable', 'string', Rule::in(DepartmentCatalog::ICONS)],
         ]);
 
-        $updates = [];
+        $dept = InventoryCategory::department($cat->key, (int) $cat->family_id);
+        abort_unless($dept, 404);
         if (array_key_exists('name', $data)) {
-            $updates['name'] = trim($data['name']);
-            if ($cat->is_default) {
-                $updates['is_default'] = false;              // a renamed default becomes the family's own
-            }
+            DepartmentCatalog::rename($dept, $data['name']);
         }
         if (array_key_exists('icon', $data)) {
-            $updates['icon'] = $data['icon'] ?? InventoryCategory::CUSTOM_ICON;
+            DepartmentCatalog::changeIcon($dept, $data['icon'] ?? InventoryCategory::CUSTOM_ICON);
         }
-        if ($updates) {
-            $cat->update($updates);
-        }
+        SharedProductCategories::syncProjection((int) $cat->family_id);
 
         return back();
     }
@@ -459,11 +545,36 @@ class InventoryController extends Controller
         $this->authorizeManage($request);
         $cat = InventoryCategory::findOrFail($category);
 
-        $inUse = InventoryItem::where('category', $cat->key)->count();
-        if ($inUse > 0) {
-            throw ValidationException::withMessages(['category' => Translations::choice('inventory.category_in_use_n', $inUse)]);
+        InventoryCategory::archiveByProjection($cat);
+
+        return back();
+    }
+
+    public function restoreCategory(Request $request, int $category): RedirectResponse
+    {
+        $this->authorizeManage($request);
+        $cat = InventoryCategory::findOrFail($category);
+        InventoryCategory::restoreByProjection($cat);
+
+        return back();
+    }
+
+    public function reassignCategory(Request $request, int $category): RedirectResponse
+    {
+        $this->authorizeManage($request);
+        $cat = InventoryCategory::findOrFail($category);
+        $data = $request->validate([
+            'target' => ['required', 'string', 'max:60'],
+            'category_contract' => ['nullable', 'string', 'in:canonical,legacy'],
+        ]);
+        $target = InventoryCategory::resolve($data['target'], $data['category_contract'] ?? null);
+        if (! $target || $target === $cat->key) {
+            throw ValidationException::withMessages(['target' => Translations::get('inventory.category_reassign_invalid')]);
         }
-        $cat->delete();
+        InventoryItem::where('category', $cat->key)->update(['category' => $target]);
+        if (Schema::hasTable('inventory_products')) {
+            DB::table('inventory_products')->where('family_id', CurrentFamily::id())->where('category', $cat->key)->update(['category' => $target]);
+        }
 
         return back();
     }
@@ -476,6 +587,7 @@ class InventoryController extends Controller
         $parent = $request->validate(['parent_id' => ['nullable', 'integer']]);
         $data['parent_id'] = $parent['parent_id'] ?? null;
 
+        $warehouseId = $request->validate(['warehouse_id' => ['nullable', 'integer']])['warehouse_id'] ?? null;
         $existing = InventoryLocation::forFamily();
         $location = new InventoryLocation([
             'key' => InventoryLocation::makeKey($data['name'], (int) CurrentFamily::id()),
@@ -484,9 +596,23 @@ class InventoryController extends Controller
             'is_default' => false,
             'position' => ($existing->max('position') ?? 0) + 1,
             'family_id' => (int) CurrentFamily::id(),
+            'warehouse_id' => $warehouseId ?: InventoryWarehouse::defaultId(),
         ]);
+        if (! empty($data['parent_id'])) {
+            $parentLoc = InventoryLocation::query()->find((int) $data['parent_id']);
+            if ($parentLoc) {
+                $location->warehouse_id = $parentLoc->warehouse_id;
+            }
+        }
         InventoryLocationTree::prepareCreate($location, isset($data['parent_id']) ? (int) $data['parent_id'] : null);
+        if ($location->warehouse_id) {
+            $warehouse = InventoryWarehouse::query()->where('id', $location->warehouse_id)->first();
+            if (! $warehouse || $warehouse->archived_at) {
+                throw ValidationException::withMessages(['warehouse_id' => Translations::get('inventory.warehouse_archived')]);
+            }
+        }
         $location->save();
+        InventoryWarehouseCatalog::broadcastChanged();
 
         return back();
     }
@@ -506,6 +632,7 @@ class InventoryController extends Controller
             'name' => ['sometimes', 'required', 'string', 'max:40'],
             'icon' => ['sometimes', 'nullable', 'string', Rule::in(IconLibrary::names())],
             'parent_id' => ['sometimes', 'nullable', 'integer'],
+            'direction' => ['sometimes', 'string', Rule::in(['up', 'down'])],
         ]);
 
         $updates = [];
@@ -524,8 +651,34 @@ class InventoryController extends Controller
         if (array_key_exists('parent_id', $data)) {
             InventoryLocationTree::reparent($loc, $data['parent_id'] !== null ? (int) $data['parent_id'] : null);
         }
+        if (! empty($data['direction'])) {
+            $this->moveLocationSibling($loc->fresh(), $data['direction']);
+        }
+        InventoryWarehouseCatalog::broadcastChanged();
 
         return back();
+    }
+
+    private function moveLocationSibling(InventoryLocation $loc, string $direction): void
+    {
+        $siblings = InventoryLocation::query()
+            ->where('warehouse_id', $loc->warehouse_id)
+            ->where('parent_id', $loc->parent_id)
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get();
+        $index = $siblings->search(fn (InventoryLocation $row) => (int) $row->id === (int) $loc->id);
+        if ($index === false) {
+            return;
+        }
+        $swapWith = $direction === 'up' ? $index - 1 : $index + 1;
+        if ($swapWith < 0 || $swapWith >= $siblings->count()) {
+            return;
+        }
+        $other = $siblings[$swapWith];
+        $position = $loc->position;
+        $loc->update(['position' => $other->position]);
+        $other->update(['position' => $position]);
     }
 
     /**
@@ -539,6 +692,7 @@ class InventoryController extends Controller
 
         InventoryLocationTree::assertCanDelete($loc);
         $loc->delete();
+        InventoryWarehouseCatalog::broadcastChanged();
 
         return back();
     }
@@ -548,10 +702,15 @@ class InventoryController extends Controller
         $this->authorizeManage($request);
         $loc = InventoryLocation::findOrFail($location);
         DB::transaction(function () use ($loc) {
-            InventoryLocation::query()->where('id', $loc->id)->lockForUpdate()->first();
-            InventoryLocationTree::assertCanArchive($loc->fresh());
-            $loc->update(['archived_at' => now()]);
+            $warehouseId = (int) InventoryLocation::query()->where('id', $loc->id)->value('warehouse_id');
+            if ($warehouseId) {
+                DB::table('inventory_warehouses')->where('id', $warehouseId)->lockForUpdate()->first();
+            }
+            $locked = InventoryLocation::query()->where('id', $loc->id)->lockForUpdate()->firstOrFail();
+            InventoryLocationTree::assertCanArchive($locked);
+            $locked->update(['archived_at' => now()]);
         });
+        InventoryWarehouseCatalog::broadcastChanged();
 
         return back();
     }
@@ -560,6 +719,12 @@ class InventoryController extends Controller
     {
         $this->authorizeManage($request);
         $loc = InventoryLocation::findOrFail($location);
+        if ($loc->warehouse_id) {
+            $warehouse = InventoryWarehouse::query()->find($loc->warehouse_id);
+            if (! $warehouse || $warehouse->archived_at) {
+                throw ValidationException::withMessages(['location' => Translations::get('inventory.warehouse_restore_first')]);
+            }
+        }
         if ($loc->parent_id) {
             $parent = InventoryLocation::find($loc->parent_id);
             if (! $parent || $parent->archived_at) {
@@ -567,6 +732,7 @@ class InventoryController extends Controller
             }
         }
         $loc->update(['archived_at' => null]);
+        InventoryWarehouseCatalog::broadcastChanged();
 
         return back();
     }

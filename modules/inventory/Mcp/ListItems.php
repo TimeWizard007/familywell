@@ -3,6 +3,7 @@
 namespace Modules\Inventory\Mcp;
 
 use App\Mcp\Tool;
+use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -11,6 +12,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Modules\Inventory\InventoryCategory;
 use Modules\Inventory\InventoryItem;
 use Modules\Inventory\InventoryLocation;
+use Modules\Shopping\SharedProductCategories;
 
 #[IsReadOnly]
 class ListItems extends Tool
@@ -30,8 +32,10 @@ class ListItems extends Tool
         return [
             'state' => $schema->string()->enum([...InventoryItem::STATES, 'needs_attention', 'needs_replenishing'])
                 ->description('needs_attention = expired/empty/expiring/low; needs_replenishing = low/empty (what buying more fixes).'),
-            'category' => $schema->string()->description('Category key.'),
+            'category' => $schema->string()->description('Category key. After the shared-taxonomy upgrade, a bare household filter is rejected; send supplies or household with category_contract.'),
+            'category_contract' => $schema->string()->description('canonical or legacy. Required when category is the ambiguous key household on a migrated family.'),
             'location' => $schema->string()->description('Location key.'),
+            'warehouse_id' => $schema->integer()->description('Optional warehouse id. Location keys still work without it.'),
             'search' => $schema->string()->description('Part of the item name.'),
         ] + $this->pageSchema($schema);
     }
@@ -39,10 +43,23 @@ class ListItems extends Tool
     public function handle(Request $request): Response|ResponseFactory
     {
         $q = InventoryItem::query()->orderBy('name');
-        foreach (['category', 'location'] as $col) {
-            if ($v = $request->get($col)) {
-                $q->where($col, $v);
-            }
+        if ($v = $request->get('category')) {
+            InventoryCategory::ensureDefaults();
+            $familyId = (int) CurrentFamily::id();
+            $canonical = SharedProductCategories::canonicalKey(
+                $familyId,
+                (string) $v,
+                'inventory',
+                $request->get('category_contract')
+            );
+            $q->where('category', $canonical ?: (string) $v);
+        }
+        if ($v = $request->get('location')) {
+            $q->where('location', $v);
+        }
+        if ($warehouseId = $request->get('warehouse_id')) {
+            $keys = InventoryLocation::query()->where('warehouse_id', (int) $warehouseId)->pluck('key');
+            $q->whereIn('location', $keys);
         }
         if ($s = trim((string) $request->get('search'))) {
             $q->where('name', 'like', '%'.addcslashes($s, '%_\\').'%');

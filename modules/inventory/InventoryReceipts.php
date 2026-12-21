@@ -51,6 +51,9 @@ final class InventoryReceipts
             'status' => $row->status,
             'locationId' => $locationId,
             'occurrenceNo' => $row->occurrence_no,
+            'trackingMode' => InventoryTracking::mode($product),
+            'assetRegistrationRequired' => InventoryTracking::isAsset($product),
+            'remainingAssets' => InventoryTracking::isAsset($product) ? self::remainingAssets($row) : null,
         ];
     }
 
@@ -74,7 +77,23 @@ final class InventoryReceipts
                 ->where('idempotency_key', $key)
                 ->first();
             if ($existing) {
-                return ['replayed' => true, 'receiptId' => $existing->id, 'occurrence' => self::payload($locked->fresh('product'))];
+                $hash = $existing->payload_hash;
+                $incoming = self::payloadHash($input);
+                if ($hash && $hash !== $incoming) {
+                    throw ValidationException::withMessages(['idempotency_key' => Translations::get('inventory.idempotency_conflict')]);
+                }
+
+                $assets = InventoryAssets::schemaReady()
+                    ? InventoryMovementAsset::query()->where('movement_id', $existing->movement_id)->orderBy('asset_id')->pluck('asset_id')->all()
+                    : [];
+
+                return [
+                    'replayed' => true,
+                    'receiptId' => $existing->id,
+                    'movementId' => $existing->movement_id,
+                    'assetIds' => $assets,
+                    'occurrence' => self::payload($locked->fresh('product')),
+                ];
             }
 
             if ($locked->status === 'cancelled') {
@@ -95,6 +114,9 @@ final class InventoryReceipts
             }
 
             $product = InventoryProduct::query()->where('id', $locked->product_id)->firstOrFail();
+            if (InventoryTracking::isAsset($product)) {
+                return self::receiveAssets($locked, $product, $input, $userId, $key);
+            }
             $lines = self::normalizeLines($product, $input);
             $total = '0';
             foreach ($lines as $line) {
@@ -121,6 +143,7 @@ final class InventoryReceipts
                 'movement_id' => $result['movementId'],
                 'quantity_stock' => $total,
                 'idempotency_key' => $key,
+                'payload_hash' => self::payloadHash($input),
             ]);
 
             $received = ExactQty::add(ExactQty::fromDb($locked->received_stock_quantity) ?? '0', $total);
@@ -133,6 +156,152 @@ final class InventoryReceipts
                 'occurrence' => self::payload($locked->fresh('product')),
             ];
         });
+    }
+
+    /**
+     * One multi-instance or multi-location asset put-away is atomic: assets, stock, receipt and
+     * occurrence progress commit together. A later remaining quantity is a separate receipt.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private static function receiveAssets(InventoryShoppingOccurrence $locked, InventoryProduct $product, array $input, ?int $userId, string $key): array
+    {
+        $remaining = $locked->remainingQuantity();
+        if ($remaining === null) {
+            throw ValidationException::withMessages(['quantity' => Translations::get('inventory.confirm_purchase_quantity')]);
+        }
+        if (ExactQty::fractionalCount($remaining) || ExactQty::fractionalCount($locked->limitQuantity() ?? $remaining)) {
+            throw ValidationException::withMessages(['quantity' => Translations::get('inventory.asset_integer_quantity')]);
+        }
+        $groups = self::assetGroups($product, $input);
+        $total = '0';
+        foreach ($groups as $group) {
+            $total = ExactQty::add($total, (string) count($group['assets']));
+        }
+        if (ExactQty::compare($total, '0') !== 1) {
+            throw ValidationException::withMessages(['assets' => Translations::get('inventory.asset_integer_quantity')]);
+        }
+        if (ExactQty::compare($total, $remaining) === 1) {
+            throw ValidationException::withMessages(['quantity' => Translations::get('inventory.receipt_exceeds_purchase')]);
+        }
+
+        $result = InventoryAssets::register($product, [
+            'lines' => $groups,
+            'idempotency_key' => 'receipt:'.$locked->id.':'.$key,
+            'shopping_item_id' => $locked->shopping_item_id,
+            'occurrence_id' => $locked->id,
+            'note' => $input['note'] ?? null,
+        ], $userId);
+
+        InventoryReceipt::query()->create([
+            'family_id' => $locked->family_id,
+            'occurrence_id' => $locked->id,
+            'movement_id' => $result['movementId'],
+            'quantity_stock' => $total,
+            'idempotency_key' => $key,
+            'payload_hash' => self::payloadHash($input),
+        ]);
+
+        $received = ExactQty::add(ExactQty::fromDb($locked->received_stock_quantity) ?? '0', $total);
+        $locked->forceFill(['received_stock_quantity' => $received, 'auto_pending' => false])->save();
+        InventoryPurchases::refreshStatus($locked->fresh());
+
+        return [
+            'receiptId' => InventoryReceipt::query()->where('movement_id', $result['movementId'])->value('id'),
+            'movementId' => $result['movementId'],
+            'assets' => $result['assets'] ?? [],
+            'occurrence' => self::payload($locked->fresh('product')),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return list<array{location_id:int,assets:list<array<string, mixed>>}>
+     */
+    private static function assetGroups(InventoryProduct $product, array $input): array
+    {
+        $raw = $input['lines'] ?? null;
+        if (is_array($raw) && $raw !== []) {
+            $groups = [];
+            foreach ($raw as $line) {
+                $qty = ExactQty::fromInput($line['quantity'] ?? (string) count($line['assets'] ?? []));
+                if ($qty === '' || $qty === null) {
+                    $qty = (string) count($line['assets'] ?? []);
+                }
+                if (ExactQty::fractionalCount((string) $qty)) {
+                    throw ValidationException::withMessages(['quantity' => Translations::get('inventory.asset_integer_quantity')]);
+                }
+                $assets = is_array($line['assets'] ?? null) ? array_values($line['assets']) : [];
+                if ($assets === []) {
+                    if (! isset($line['count'])) {
+                        throw ValidationException::withMessages(['assets' => Translations::get('inventory.asset_receipt_required')]);
+                    }
+                    $count = (int) $line['count'];
+                    if ($count < 1) {
+                        continue;
+                    }
+                    $assets = array_fill(0, $count, []);
+                }
+                if ((string) count($assets) !== ExactQty::normalize((string) $qty) && ($line['quantity'] ?? '') !== '') {
+                    throw ValidationException::withMessages(['assets' => Translations::get('inventory.asset_instances_mismatch')]);
+                }
+                $groups[] = [
+                    'location_id' => (int) ($line['location_id'] ?? $input['location_id'] ?? $product->default_location_id),
+                    'assets' => $assets,
+                ];
+            }
+
+            return $groups;
+        }
+
+        $assets = is_array($input['assets'] ?? null) ? array_values($input['assets']) : [];
+        if ($assets === [] && empty($input['count'])) {
+            throw ValidationException::withMessages(['assets' => Translations::get('inventory.asset_receipt_required')]);
+        }
+        $count = $assets !== [] ? count($assets) : (int) $input['count'];
+        if ($assets === [] && $count > 0) {
+            $assets = array_fill(0, $count, [
+                'name' => $input['name'] ?? null,
+                'asset_tag' => $count === 1 ? ($input['asset_tag'] ?? null) : null,
+                'serial_number' => $count === 1 ? ($input['serial_number'] ?? null) : null,
+                'condition' => $input['condition'] ?? null,
+                'notes' => $input['notes'] ?? null,
+            ]);
+        }
+        if (! empty($input['quantity']) && ExactQty::fractionalCount(ExactQty::fromInput($input['quantity']))) {
+            throw ValidationException::withMessages(['quantity' => Translations::get('inventory.asset_integer_quantity')]);
+        }
+
+        return [[
+            'location_id' => (int) ($input['location_id'] ?? $product->default_location_id),
+            'assets' => $assets,
+        ]];
+    }
+
+    public static function remainingAssets(InventoryShoppingOccurrence $row): ?int
+    {
+        $remaining = $row->remainingQuantity();
+        if ($remaining === null || ExactQty::fractionalCount($remaining)) {
+            return null;
+        }
+
+        return (int) ExactQty::normalize($remaining);
+    }
+
+    /** @param  array<string, mixed>  $input */
+    public static function payloadHash(array $input): string
+    {
+        $canonical = [
+            'confirm_stock' => $input['confirm_stock'] ?? null,
+            'quantity' => $input['quantity'] ?? null,
+            'location_id' => $input['location_id'] ?? null,
+            'count' => $input['count'] ?? null,
+            'assets' => $input['assets'] ?? null,
+            'lines' => $input['lines'] ?? null,
+        ];
+
+        return hash('sha256', json_encode($canonical, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -177,6 +346,11 @@ final class InventoryReceipts
         if (! $product || $product->archived_at || $product->trashed()) {
             return false;
         }
+        if (InventoryTracking::isAsset($product)) {
+            $occurrence->forceFill(['auto_pending' => false])->save();
+
+            return false;
+        }
         $stock = ExactQty::fromDb($occurrence->purchased_stock_quantity);
         if ($stock === null) {
             return false;
@@ -185,6 +359,12 @@ final class InventoryReceipts
         $location = $locationId ? InventoryLocation::query()->find($locationId) : null;
         if (! $location || $location->archived_at) {
             return false;
+        }
+        if ($location->warehouse_id) {
+            $warehouse = InventoryWarehouse::query()->find($location->warehouse_id);
+            if (! $warehouse || $warehouse->archived_at) {
+                return false;
+            }
         }
 
         try {
@@ -306,7 +486,7 @@ final class InventoryReceipts
     {
         if ($product->default_location_id) {
             $location = InventoryLocation::query()->find($product->default_location_id);
-            if ($location && ! $location->archived_at) {
+            if ($location && ! $location->archived_at && self::warehouseOpen($location)) {
                 return (int) $location->id;
             }
         }
@@ -316,19 +496,29 @@ final class InventoryReceipts
             ->value('location_id');
         if ($last) {
             $location = InventoryLocation::query()->find($last);
-            if ($location && ! $location->archived_at) {
+            if ($location && ! $location->archived_at && self::warehouseOpen($location)) {
                 return (int) $location->id;
             }
         }
         $legacyKey = InventoryItem::query()->where('product_id', $product->id)->value('location')
             ?: InventoryItem::query()->where('id', $product->legacy_item_id)->value('location');
         if ($legacyKey) {
-            $id = InventoryLocation::query()->where('key', $legacyKey)->whereNull('archived_at')->value('id');
-            if ($id) {
-                return (int) $id;
+            $location = InventoryLocation::query()->where('key', $legacyKey)->whereNull('archived_at')->first();
+            if ($location && self::warehouseOpen($location)) {
+                return (int) $location->id;
             }
         }
 
         return null;
+    }
+
+    private static function warehouseOpen(InventoryLocation $location): bool
+    {
+        if (! $location->warehouse_id) {
+            return true;
+        }
+        $warehouse = InventoryWarehouse::query()->find($location->warehouse_id);
+
+        return $warehouse !== null && $warehouse->archived_at === null;
     }
 }

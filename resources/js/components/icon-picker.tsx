@@ -79,6 +79,7 @@ export type IconPickerProps = {
     ariaLabel?: string; // trigger aria-label (falls back to a generic "choose icon")
     disabled?: boolean;
     allowClear?: boolean; // offer a "no icon" reset inside the sheet (default true)
+    allowed?: readonly string[]; // when set, the picker only offers these lucide keys
 };
 
 // A generic, reusable icon selector. It shows the current icon on a trigger button; tapping it opens a
@@ -86,7 +87,7 @@ export type IconPickerProps = {
 // everywhere). Typing filters by icon name substring (case-insensitive). Picking one returns its key
 // via onChange. Rendering reuses <LucideIcon>, the same renderer used to display stored keys, so
 // the key a user picks here is exactly the key that renders back elsewhere.
-export function IconPicker({ value, onChange, className, style, iconClassName, ariaLabel, disabled, allowClear = true }: IconPickerProps) {
+export function IconPicker({ value, onChange, className, style, iconClassName, ariaLabel, disabled, allowClear = true, allowed }: IconPickerProps) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -104,9 +105,10 @@ export function IconPicker({ value, onChange, className, style, iconClassName, a
     }, [open, names.length]);
 
     const { results, truncated } = useMemo(() => {
-        if (!debounced) return { results: SUGGESTED, truncated: false };
+        const pool = allowed?.length ? allowed : names;
+        if (!debounced) return { results: allowed?.length ? allowed : SUGGESTED, truncated: false };
         const matches: string[] = [];
-        for (const name of names) {
+        for (const name of pool) {
             if (name.includes(debounced)) {
                 matches.push(name);
                 if (matches.length >= MAX_RESULTS) break;
@@ -115,7 +117,7 @@ export function IconPicker({ value, onChange, className, style, iconClassName, a
         // `break` above stops at the cap; there may be more matches we didn't collect.
         const more = matches.length >= MAX_RESULTS;
         return { results: matches, truncated: more };
-    }, [debounced, names]);
+    }, [allowed, debounced, names]);
 
     const pick = (key: string | null) => {
         onChange(key);

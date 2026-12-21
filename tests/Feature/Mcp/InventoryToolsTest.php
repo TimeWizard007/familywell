@@ -2,8 +2,11 @@
 
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use Illuminate\Support\Facades\DB;
+use Modules\Inventory\InventoryCategory;
 use Modules\Inventory\InventoryItem;
 use Modules\Inventory\InventoryLog;
+use Modules\Shopping\SharedProductCategories;
 use Modules\Shopping\ShoppingItem;
 
 // Household stock over MCP: list / inspect / triage, then add, edit, adjust and push to Shopping through the
@@ -13,8 +16,18 @@ function stockToken(array $access = ['inventory' => 'write'], array $modules = [
 {
     [$family, $users] = mcpFamily($modules);
     CurrentFamily::set($family->id);
+    foreach (InventoryCategory::DEFAULTS as $i => $row) {
+        DB::table('inventory_categories')->insert($row + [
+            'family_id' => $family->id,
+            'is_default' => true,
+            'position' => $i,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
     $milk = InventoryItem::create(['name' => 'Milk', 'quantity' => 1, 'unit' => 'L', 'min_quantity' => 2, 'target_quantity' => 4, 'category' => 'food', 'location' => 'fridge']);
     $soap = InventoryItem::create(['name' => 'Dish soap', 'quantity' => 3, 'unit' => 'bottles', 'min_quantity' => 1, 'category' => 'cleaning', 'location' => 'kitchen']);
+    SharedProductCategories::migrateFamily($family->id);
     $token = mcpConnect($users[0], $family->id, $access)['access_token'];
 
     return [$family, $users, $token, $milk, $soap];

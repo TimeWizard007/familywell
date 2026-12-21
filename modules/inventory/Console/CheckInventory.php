@@ -8,6 +8,9 @@ use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Console\Command;
 use Modules\Inventory\ExactQty;
+use Modules\Inventory\InventoryAssetFiles;
+use Modules\Inventory\InventoryAssetNotifications;
+use Modules\Inventory\InventoryAssetReminders;
 use Modules\Inventory\InventoryItem;
 use Modules\Inventory\InventoryNotifications;
 use Modules\Inventory\InventoryProduct;
@@ -31,6 +34,7 @@ class CheckInventory extends Command
     {
         if ($this->option('retry')) {
             $retried = InventoryNotifications::retryAll();
+            InventoryAssetFiles::retryCleanups();
             $this->info("Inventory retry: {$retried} delivery(ies) sent.");
 
             return self::SUCCESS;
@@ -63,8 +67,12 @@ class CheckInventory extends Command
                 }
 
                 $settings = InventorySetting::current($familyId);
+                InventoryAssetReminders::seedFamily($familyId);
                 $notified += InventoryNotifications::evaluateFamily($familyId);
                 $notified += InventoryNotifications::retryFamily($familyId);
+                $notified += InventoryAssetNotifications::evaluateFamily($familyId);
+                $notified += InventoryAssetNotifications::retryFamily($familyId);
+                InventoryAssetFiles::retryCleanups($familyId);
                 $addedToShopping += $this->autoReplenish($family, $settings, $modules);
             }
         } finally {

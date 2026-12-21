@@ -3,6 +3,7 @@
 namespace Modules\Inventory;
 
 use App\Http\Controllers\Controller;
+use App\Models\Family;
 use App\Support\Media\StoredImage;
 use App\Support\Tenancy\CurrentFamily;
 use App\Support\Translations;
@@ -25,6 +26,7 @@ class InventoryProductController extends Controller
 
         $q = trim((string) $request->query('q', ''));
         $archived = $request->boolean('archived');
+        $warehouseId = $request->integer('warehouse') ?: null;
         $products = InventoryProduct::query()
             ->with(['stockUnit', 'defaultLocation'])
             ->when(! $archived, fn ($query) => $query->whereNull('archived_at'))
@@ -36,20 +38,28 @@ class InventoryProductController extends Controller
                         ->orWhere('name_key', 'like', '%'.mb_strtolower($q).'%');
                 });
             })
+            ->when($warehouseId, function ($query) use ($warehouseId) {
+                $locationIds = InventoryLocation::query()->where('warehouse_id', $warehouseId)->pluck('id');
+                $productIds = InventoryBalance::query()->whereIn('location_id', $locationIds)->where('quantity', '>', 0)->pluck('product_id');
+                $query->whereIn('id', $productIds);
+            })
             ->orderBy('name')
-            ->get()
-            ->map(fn (InventoryProduct $p) => $this->listPayload($p))
-            ->values();
+            ->orderBy('id');
+        $paged = InventoryPage::take($products, $request);
+        $rows = $paged['items']->map(fn (InventoryProduct $p) => $this->listPayload($p))->values();
 
         return Inertia::render('inventory/products', [
-            'products' => $products,
+            'products' => $rows,
+            'page' => $paged['page'],
             'query' => $q,
             'archived' => $archived,
             'categories' => InventoryCategory::payloadFor(),
+            'warehouses' => InventoryWarehouse::payloadFor(),
+            'warehouseId' => $warehouseId,
         ]);
     }
 
-    public function show(string $product): Response
+    public function show(Request $request, string $product): Response
     {
         $model = $this->product($product);
         $model->load(['stockUnit', 'purchaseUnit', 'defaultPackage', 'defaultLocation', 'packages.purchaseUnit', 'barcodes', 'legacyItem']);
@@ -57,31 +67,57 @@ class InventoryProductController extends Controller
             InventoryCutover::ensureOpened($model->legacyItem);
         }
 
-        $movements = InventoryMovement::query()->with(['user:id,name', 'lines'])->where('product_id', $model->id)->latest('created_at')->limit(30)->get()
-            ->map(fn (InventoryMovement $m) => [
-                'id' => $m->id,
-                'type' => $m->type,
-                'note' => $m->note,
-                'user' => $m->user?->name,
-                'at' => optional($m->created_at)->toIso8601String(),
-                'canReverse' => ! in_array($m->type, ['opening', 'reverse'], true) && ! InventoryMovement::query()->where('reverses_id', $m->id)->exists(),
-                'lines' => $m->lines->map(fn (InventoryMovementLine $l) => ['delta' => (string) $l->delta, 'batchId' => $l->batch_id, 'locationId' => $l->location_id])->values(),
-            ])->values();
+        $moveTaken = InventoryPage::take(
+            InventoryMovement::query()->with(['user:id,name', 'lines'])->where('product_id', $model->id)->latest('created_at')->orderByDesc('id'),
+            $request,
+        );
+        $movements = $moveTaken['items']->map(fn (InventoryMovement $m) => [
+            'id' => $m->id,
+            'type' => $m->type,
+            'note' => $m->note,
+            'user' => $m->user?->name,
+            'at' => optional($m->created_at)->toIso8601String(),
+            'canReverse' => ! in_array($m->type, ['opening', 'reverse'], true) && ! InventoryMovement::query()->where('reverses_id', $m->id)->exists(),
+            'lines' => $m->lines->map(fn (InventoryMovementLine $l) => ['delta' => (string) $l->delta, 'batchId' => $l->batch_id, 'locationId' => $l->location_id])->values(),
+        ])->values();
+        $assetTaken = ['items' => collect(), 'page' => ['page' => 1, 'perPage' => InventoryPage::DEFAULT, 'total' => 0, 'hasMore' => false, 'nextPage' => null]];
+        if (InventoryAssets::schemaReady()) {
+            $assetTaken = InventoryPage::take(
+                InventoryAsset::query()->with(['product', 'location'])->where('product_id', $model->id)->orderBy('id'),
+                $request,
+                InventoryPage::DEFAULT,
+                'asset_page',
+            );
+        }
 
         return Inertia::render('inventory/product', [
             'product' => $this->detailPayload($model->fresh(['stockUnit', 'purchaseUnit', 'defaultPackage', 'defaultLocation', 'packages.purchaseUnit', 'barcodes', 'legacyItem'])),
             'stock' => InventoryStock::snapshot($model->fresh('stockUnit')),
+            'assets' => collect($assetTaken['items'])->map(fn (InventoryAsset $asset) => InventoryAssetCare::schemaReady() ? InventoryAssetCare::payload($asset, $request->user()?->id, false) : InventoryAssets::payload($asset))->values(),
+            'assetPage' => $assetTaken['page'],
+            'assetCounts' => InventoryAssets::schemaReady() ? [
+                'possessed' => InventoryAsset::query()->where('product_id', $model->id)->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED)->count(),
+                'expiring' => tap(InventoryAsset::query()->where('product_id', $model->id)->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED), fn ($query) => InventoryWarranty::constrain($query, 'expiring'))->count(),
+                'upcoming' => InventoryAssetPlan::query()->whereNull('completed_at')->whereHas('asset', fn ($a) => $a->where('product_id', $model->id)->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED))->count(),
+            ] : ['possessed' => 0, 'expiring' => 0, 'upcoming' => 0],
             'movements' => $movements,
+            'movementPage' => $moveTaken['page'],
             'familyId' => (int) CurrentFamily::id(),
             'units' => InventoryUnit::query()->orderBy('id')->get()->map->toPayload()->values(),
             'categories' => InventoryCategory::payloadFor(),
-            'locations' => InventoryLocation::forFamily()->map(fn (InventoryLocation $l) => [...$l->toPayload(), 'id' => $l->id])->values(),
+            'locations' => InventoryLocation::forFamily()->map(fn (InventoryLocation $l) => [...$l->toPayload(), 'id' => $l->id, 'breadcrumb' => InventoryWarehouseCatalog::breadcrumb($l)])->values(),
+            'warehouses' => InventoryWarehouse::payloadFor(),
+            'canManage' => $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        $data['tracking_mode'] = $data['tracking_mode'] ?? 'consumable';
+        if ($data['tracking_mode'] === 'asset') {
+            $data['stock_unit'] = 'pieces';
+        }
         InventoryUnit::ensureDefaults();
         $unit = InventoryUnit::forKey($data['stock_unit']);
         $item = InventoryItem::createFrom([
@@ -93,7 +129,7 @@ class InventoryProductController extends Controller
             'shop' => $data['shop'] ?? null,
             'min_quantity' => $data['min_quantity'] ?? 0,
             'target_quantity' => $data['target_quantity'] ?? null,
-            'auto_replenish' => $data['auto_replenish'] ?? true,
+            'auto_replenish' => $data['auto_replenish'] ?? (($data['tracking_mode'] ?? 'consumable') === 'consumable'),
             'notes' => $data['notes'] ?? null,
         ], $request->user()->id);
 
@@ -112,8 +148,15 @@ class InventoryProductController extends Controller
         if ($model->units_locked_at && $unit && (int) $unit->id !== (int) $model->stock_unit_id) {
             throw ValidationException::withMessages(['stock_unit' => Translations::get('inventory.units_locked')]);
         }
-        $this->fillCatalog($model, $data, $unit);
-        InventoryCatalog::applyProductToLegacy($model);
+        if (array_key_exists('tracking_mode', $data)) {
+            DB::transaction(function () use ($model, $data, $unit) {
+                $locked = InventoryProduct::query()->where('id', $model->id)->lockForUpdate()->firstOrFail();
+                $this->fillCatalog($locked, $data, $unit);
+            });
+        } else {
+            $this->fillCatalog($model, $data, $unit);
+        }
+        InventoryCatalog::applyProductToLegacy($model->fresh());
 
         return back();
     }
@@ -123,6 +166,7 @@ class InventoryProductController extends Controller
         $model = $this->product($product);
         DB::transaction(function () use ($model) {
             InventoryProduct::query()->where('id', $model->id)->lockForUpdate()->first();
+            InventoryAssets::assertNoPossessed($model);
             $model->update(['archived_at' => now()]);
         });
 
@@ -281,6 +325,7 @@ class InventoryProductController extends Controller
             'brand' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'category' => ['nullable', 'string', 'max:60'],
+            'category_contract' => ['nullable', 'string', Rule::in(['canonical', 'legacy'])],
             'stock_unit' => [$creating ? 'required' : 'sometimes', 'string', Rule::in(InventoryItem::UNITS)],
             'purchase_unit' => ['nullable', 'string', Rule::in(InventoryItem::UNITS)],
             'purchase_to_stock' => ['nullable', 'string', 'max:32'],
@@ -289,6 +334,8 @@ class InventoryProductController extends Controller
             'target_quantity' => ['nullable', 'string', 'max:32'],
             'auto_replenish' => ['sometimes', 'boolean'],
             'shop' => ['nullable', 'string', 'max:255'],
+            'tracking_mode' => ['sometimes', 'string', Rule::in(InventoryTracking::MODES)],
+            'model' => ['nullable', 'string', 'max:120'],
         ]);
     }
 
@@ -296,16 +343,27 @@ class InventoryProductController extends Controller
     {
         $scale = (int) ($unit?->scale ?? $product->stockUnit?->scale ?? 6);
         $updates = [];
-        foreach (['name', 'description', 'brand', 'notes', 'shop', 'auto_replenish'] as $field) {
+        foreach (['name', 'description', 'brand', 'notes', 'shop', 'auto_replenish', 'model'] as $field) {
             if (array_key_exists($field, $data)) {
                 $updates[$field] = $data[$field];
             }
         }
         if (array_key_exists('category', $data)) {
-            $updates['category'] = InventoryCategory::resolve($data['category']);
+            $updates['category'] = InventoryCategory::resolve($data['category'], $data['category_contract'] ?? null);
         }
         if ($unit) {
             $updates['stock_unit_id'] = $unit->id;
+        }
+        if (array_key_exists('tracking_mode', $data)) {
+            $mode = InventoryTracking::assertValidMode($data['tracking_mode']);
+            InventoryTracking::assertCanConvert($product, $mode);
+            $updates['tracking_mode'] = $mode;
+            if ($mode === 'asset') {
+                $updates['stock_unit_id'] = InventoryUnit::forKey('pieces')->id;
+            }
+            if ($mode !== 'consumable' && ! array_key_exists('auto_replenish', $data) && ! $product->exists) {
+                $updates['auto_replenish'] = false;
+            }
         }
         if (! empty($data['purchase_unit'])) {
             $updates['default_purchase_unit_id'] = InventoryUnit::forKey($data['purchase_unit'])->id;
@@ -347,6 +405,15 @@ class InventoryProductController extends Controller
         }
         $location = InventoryLocation::query()->find((int) $id);
         abort_unless($location, 404);
+        if ($location->archived_at) {
+            throw ValidationException::withMessages(['default_location_id' => Translations::get('inventory.location_archived')]);
+        }
+        if ($location->warehouse_id) {
+            $warehouse = InventoryWarehouse::query()->find($location->warehouse_id);
+            if (! $warehouse || $warehouse->archived_at) {
+                throw ValidationException::withMessages(['default_location_id' => Translations::get('inventory.warehouse_archived')]);
+            }
+        }
 
         return $location->id;
     }
@@ -369,6 +436,7 @@ class InventoryProductController extends Controller
             'unit' => $product->stockUnit?->key,
             'quantity' => InventoryCatalog::quantityDisplay($item),
             'archived' => $product->archived_at !== null,
+            'trackingMode' => InventoryTracking::mode($product),
         ];
     }
 
@@ -379,6 +447,7 @@ class InventoryProductController extends Controller
         return [
             ...$this->listPayload($product),
             'description' => $product->description,
+            'model' => $product->model,
             'notes' => $product->notes,
             'stockUnit' => $product->stockUnit?->toPayload(),
             'purchaseUnit' => $product->purchaseUnit?->toPayload(),

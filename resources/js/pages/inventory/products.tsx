@@ -10,7 +10,8 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { qtyLabel } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { byKey, catLabel, type InvCategory } from '@/lib/inventory';
+import { byKey, catLabel, warehouseLabel, type InvCategory } from '@/lib/inventory';
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { backClick } from '@/lib/nav-origin';
 import type { BreadcrumbItem } from '@/types';
 
@@ -25,9 +26,10 @@ type ProductRow = {
     archived: boolean;
 };
 
-type Props = { products: ProductRow[]; query: string; archived: boolean; categories: InvCategory[] };
+type WarehouseOpt = { id: number; name: string; key?: string | null };
+type Props = { products: ProductRow[]; query: string; archived: boolean; categories: InvCategory[]; warehouses?: WarehouseOpt[]; warehouseId?: number | null; page?: InventoryPageMeta };
 
-export default function InventoryProducts({ products, query, archived, categories }: Props) {
+export default function InventoryProducts({ products, query, archived, categories, warehouses = [], warehouseId = null, page }: Props) {
     const t = useT();
     const catMap = byKey(categories);
     const [adding, setAdding] = useState(false);
@@ -58,6 +60,7 @@ export default function InventoryProducts({ products, query, archived, categorie
 
                 <form method="get" action="/m/inventory/products" className="flex gap-2">
                     {archived ? <input type="hidden" name="archived" value="1" /> : null}
+                    {warehouseId ? <input type="hidden" name="warehouse" value={warehouseId} /> : null}
                     <div className="relative min-w-0 flex-1">
                         <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                         <Input name="q" defaultValue={query} placeholder={t('inventory.search_products')} className="pl-9 text-base md:text-sm" />
@@ -81,6 +84,26 @@ export default function InventoryProducts({ products, query, archived, categorie
                         {t('inventory.products_archived')}
                     </Link>
                 </div>
+
+                {warehouses.length > 0 ? (
+                    <div className="flex flex-wrap gap-2" data-scroll-x>
+                        <Link
+                            href={archived ? '/m/inventory/products?archived=1' : '/m/inventory/products'}
+                            className={`rounded-full border px-3 py-1 text-xs ${warehouseId ? '' : 'bg-primary text-primary-foreground'}`}
+                        >
+                            {t('inventory.all_warehouses')}
+                        </Link>
+                        {warehouses.map((w) => (
+                            <Link
+                                key={w.id}
+                                href={`/m/inventory/products?warehouse=${w.id}${archived ? '&archived=1' : ''}`}
+                                className={`rounded-full border px-3 py-1 text-xs ${warehouseId === w.id ? 'bg-primary text-primary-foreground' : ''}`}
+                            >
+                                {warehouseLabel(t, { key: w.key, name: w.name })}
+                            </Link>
+                        ))}
+                    </div>
+                ) : null}
 
                 {adding ? <CreateForm onDone={() => setAdding(false)} /> : null}
 
@@ -119,6 +142,7 @@ export default function InventoryProducts({ products, query, archived, categorie
                         ))}
                     </div>
                 )}
+                <InventoryLoadMore page={page} href="/m/inventory/products" query={{ q: query, archived: archived ? 1 : undefined, warehouse: warehouseId }} />
             </div>
         </AppLayout>
     );
@@ -126,9 +150,14 @@ export default function InventoryProducts({ products, query, archived, categorie
 
 function CreateForm({ onDone }: { onDone: () => void }) {
     const t = useT();
-    const form = useForm({ name: '', stock_unit: 'pieces', min_quantity: '0' });
+    const form = useForm({ name: '', stock_unit: 'pieces', min_quantity: '0', tracking_mode: 'consumable', model: '', auto_replenish: true });
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            stock_unit: data.tracking_mode === 'asset' ? 'pieces' : data.stock_unit,
+            auto_replenish: data.tracking_mode === 'consumable' ? data.auto_replenish : false,
+        }));
         form.post(route('inventory.products.store'), { onSuccess: onDone });
     };
     return (
@@ -142,6 +171,35 @@ function CreateForm({ onDone }: { onDone: () => void }) {
                 className="text-base md:text-sm"
             />
             <InputError message={form.errors.name} />
+            <Label>{t('inventory.tracking_mode')}</Label>
+            <div className="flex flex-col gap-2">
+                {(['consumable', 'durable', 'asset'] as const).map((mode) => (
+                    <button
+                        key={mode}
+                        type="button"
+                        onClick={() => form.setData('tracking_mode', mode)}
+                        className={`rounded-xl border px-3 py-2 text-left ${form.data.tracking_mode === mode ? 'border-primary bg-accent-subtle' : 'border-border'}`}
+                    >
+                        <span className="text-primary block text-sm font-medium">{t(`inventory.tracking_${mode}`)}</span>
+                        <span className="text-muted-foreground block text-xs">{t(`inventory.tracking_${mode}_help`)}</span>
+                    </button>
+                ))}
+            </div>
+            <InputError message={form.errors.tracking_mode} />
+            {form.data.tracking_mode !== 'asset' ? (
+                <>
+                    <Label htmlFor="product-unit">{t('inventory.stock_unit_label')}</Label>
+                    <Input id="product-unit" value={form.data.stock_unit} onChange={(e) => form.setData('stock_unit', e.target.value)} className="text-base md:text-sm" />
+                </>
+            ) : (
+                <p className="text-muted-foreground text-xs">{t('inventory.asset_register_after_create')}</p>
+            )}
+            {form.data.tracking_mode !== 'consumable' ? (
+                <>
+                    <Label htmlFor="product-model">{t('inventory.model_label')}</Label>
+                    <Input id="product-model" value={form.data.model} onChange={(e) => form.setData('model', e.target.value)} className="text-base md:text-sm" />
+                </>
+            ) : null}
             <Button type="submit" disabled={form.processing || form.data.name.trim() === ''}>
                 {t('inventory.save')}
             </Button>

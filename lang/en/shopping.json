@@ -380,5 +380,14 @@
     "inventory_link_forbidden": "This list cannot link inventory products.",
     "inventory_link_invalid": "Choose a product from this family's catalog.",
     "put_away_purchases": "Put away linked purchases",
-    "scan_product": "Scan a product"
+    "scan_product": "Scan a product",
+    "aisle_electronics": "Electronics",
+    "aisle_appliances": "Household appliances",
+    "aisle_furniture": "Furniture",
+    "aisle_office": "Office supplies",
+    "aisle_automotive": "Automotive",
+    "aisle_clothing": "Clothing & footwear",
+    "aisle_sports": "Sports equipment",
+    "aisle_toys": "Toys",
+    "aisle_spare_parts": "Spare parts"
 }

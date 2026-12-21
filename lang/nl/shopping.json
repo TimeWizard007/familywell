@@ -380,5 +380,14 @@
     "inventory_link_forbidden": "Deze lijst kan geen voorraadproducten koppelen.",
     "inventory_link_invalid": "Kies een product uit de catalogus van dit gezin.",
     "put_away_purchases": "Gekoppelde aankopen opbergen",
-    "scan_product": "Product scannen"
+    "scan_product": "Product scannen",
+    "aisle_electronics": "Elektronica",
+    "aisle_appliances": "Huishoudelijke apparaten",
+    "aisle_furniture": "Meubels",
+    "aisle_office": "Kantoorbenodigdheden",
+    "aisle_automotive": "Auto",
+    "aisle_clothing": "Kleding en schoenen",
+    "aisle_sports": "Sportartikelen",
+    "aisle_toys": "Speelgoed",
+    "aisle_spare_parts": "Onderdelen"
 }

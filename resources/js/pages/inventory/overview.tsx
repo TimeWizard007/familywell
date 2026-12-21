@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
-import { AlertTriangle, ChevronRight, LayoutGrid, MapPin, Package, Plus, Printer, Settings, ShoppingCart } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Laptop, LayoutGrid, MapPin, Package, Plus, Printer, Settings, ShoppingCart, Warehouse } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useState } from 'react';
 
 import { CategoryTile, QtyBar, QtyText, StateBadge } from '@/components/inventory';
@@ -38,6 +39,7 @@ type Props = {
     shops: string[];
     familyId?: number;
     pendingReceipts?: number;
+    household?: Record<string, number>;
 };
 
 export default function InventoryOverview({
@@ -51,7 +53,8 @@ export default function InventoryOverview({
     shops,
     familyId,
     pendingReceipts = 0,
-}: Props) {
+    household,
+}: Props & { household?: Record<string, number> }) {
     useInventoryRealtime(familyId);
     const t = useT();
     const catMap = byKey(categories);
@@ -73,10 +76,42 @@ export default function InventoryOverview({
                         <ScanLink prominent intent="lookup" returnTo="/m/inventory" label={t('inventory.scan_action')} />
                         <IconLink href="/m/inventory/labels" label={t('inventory.labels_title')} icon={Printer} />
                         <IconLink href="/m/inventory/products" label={t('inventory.view_products')} icon={Package} />
+                        <IconLink href="/m/inventory/assets" label={t('inventory.assets_title')} icon={Laptop} />
+                        <IconLink href="/m/inventory/assets/warranties" label={t('inventory.warranties_title')} icon={Laptop} />
+                        <IconLink href="/m/inventory/assets/maintenance" label={t('inventory.maintenance_title')} icon={Laptop} />
                         <IconLink href="/m/inventory/movements" label={t('inventory.view_movements')} icon={Package} />
                         <IconLink href="/m/inventory/categories" label={t('inventory.view_categories')} icon={LayoutGrid} />
+                        <IconLink href="/m/inventory/warehouses" label={t('inventory.view_warehouses')} icon={Warehouse} />
                         <IconLink href="/m/inventory/locations" label={t('inventory.view_locations')} icon={MapPin} />
                         <IconLink href="/m/inventory/settings" label={t('inventory.settings')} icon={Settings} />
+                        <DropdownMenu>
+                            <DropdownMenuTrigger className="border-border text-primary hover:bg-surface inline-flex h-9 items-center rounded-lg border px-3 text-sm">
+                                {t('inventory.quick_add')}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem asChild>
+                                    <Link href="/m/inventory/products">{t('inventory.add_product')}</Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link href="/m/inventory/assets/register">{t('inventory.register_asset')}</Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link href="/m/inventory/receive">{t('inventory.receive_stock')}</Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link href="/m/inventory/warehouses">{t('inventory.add_warehouse')}</Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link href="/m/inventory/locations">{t('inventory.add_location')}</Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link href="/m/inventory/scan">{t('inventory.scan_action')}</Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link href="/m/inventory/scan?intent=transfer">{t('inventory.transfer_stock')}</Link>
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         <AddItemButton t={t} onClick={() => setAdding(true)} />
                     </div>
                 </header>
@@ -86,6 +121,29 @@ export default function InventoryOverview({
                 ) : (
                     <>
                         <SummaryCards summary={summary} t={t} />
+                        {household ? (
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                {[
+                                    ['products', household.products, '/m/inventory/products'],
+                                    ['warehouses', household.warehouses, '/m/inventory/warehouses'],
+                                    ['locations', household.locations, '/m/inventory/locations'],
+                                    ['assets', household.assets, '/m/inventory/assets'],
+                                    ['repair', household.repair, '/m/inventory/assets?status=repair'],
+                                    ['pendingReceipts', household.pendingReceipts ?? pendingReceipts, '/m/inventory/receive'],
+                                    ['pendingAssetReceipts', household.pendingAssetReceipts, '/m/inventory/receive'],
+                                    ['low', household.low ?? summary.low, '/m/inventory/needs-attention'],
+                                    ['expiring', household.expiring ?? summary.expiring, '/m/inventory/needs-attention'],
+                                    ['expiringWarranties', household.expiringWarranties, '/m/inventory/assets/warranties'],
+                                    ['upcomingMaintenance', household.upcomingMaintenance, '/m/inventory/assets/maintenance'],
+                                    ['overdueMaintenance', household.overdueMaintenance, '/m/inventory/assets/maintenance?bucket=overdue'],
+                                ].map(([key, value, href]) => (
+                                    <Link key={String(key)} href={String(href)} className="bg-surface-card rounded-xl border px-3 py-2">
+                                        <span className="text-muted-foreground block truncate text-xs">{t(`inventory.overview_${key}`)}</span>
+                                        <span className="text-primary text-lg font-medium tabular-nums">{value ?? 0}</span>
+                                    </Link>
+                                ))}
+                            </div>
+                        ) : null}
 
                         {pendingReceipts > 0 && (
                             <Link

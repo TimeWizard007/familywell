@@ -9,7 +9,8 @@ import AppLayout from '@/layouts/app-layout';
 import { useAddAction } from '@/lib/add-action';
 import { openNewOnArrival } from '@/lib/create-intent';
 import { useT, type TFn } from '@/lib/i18n';
-import { byKey, catLabel, locLabel, stateLabel, type InvCategory, type InvItem, type InvLocation, type InvState } from '@/lib/inventory';
+import { byKey, catLabel, locLabel, stateLabel, warehouseLabel, type InvCategory, type InvItem, type InvLocation, type InvState } from '@/lib/inventory';
+import { aisleIcon } from '@/lib/shopping';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { relativeTime } from '@/lib/notifications';
 import type { BreadcrumbItem } from '@/types';
@@ -18,6 +19,8 @@ type Props = {
     items: InvItem[];
     categories: InvCategory[];
     locations: InvLocation[];
+    warehouses?: { id: number; name: string; key?: string | null }[];
+    warehouseId?: number | null;
     shops: string[];
     statuses: InvState[];
     familyId?: number;
@@ -29,7 +32,7 @@ function initialParam(name: string): string {
     return new URLSearchParams(window.location.search).get(name) ?? 'all';
 }
 
-export default function InventoryItems({ items, categories, locations, shops, statuses, familyId }: Props) {
+export default function InventoryItems({ items, categories, locations, warehouses = [], warehouseId = null, shops, statuses, familyId }: Props) {
     const t = useT();
     useInventoryRealtime(familyId);
     const catMap = byKey(categories);
@@ -93,6 +96,23 @@ export default function InventoryItems({ items, categories, locations, shops, st
 
                 {/* Filters. Category/location options come from the family's own vocabularies. */}
                 {/* Stacked on mobile; a Picker expands inline, so each filter needs its own full-width column. */}
+                {warehouses.length > 0 ? (
+                    <div className="flex flex-wrap gap-2" data-scroll-x>
+                        <Link href="/m/inventory/items" className={`rounded-full border px-3 py-1 text-xs ${warehouseId ? '' : 'bg-primary text-primary-foreground'}`}>
+                            {t('inventory.all_warehouses')}
+                        </Link>
+                        {warehouses.map((w) => (
+                            <Link
+                                key={w.id}
+                                href={`/m/inventory/items?warehouse=${w.id}`}
+                                className={`rounded-full border px-3 py-1 text-xs ${warehouseId === w.id ? 'bg-primary text-primary-foreground' : ''}`}
+                            >
+                                {warehouseLabel(t, { key: w.key, name: w.name })}
+                            </Link>
+                        ))}
+                    </div>
+                ) : null}
+
                 <div className="grid gap-2 sm:grid-cols-3">
                     <Filter
                         label={t('inventory.filter_status')}
@@ -109,7 +129,7 @@ export default function InventoryItems({ items, categories, locations, shops, st
                         onChange={setCategory}
                         options={[
                             { value: 'all', label: t('inventory.filter_all') },
-                            ...categories.map((c) => ({ value: c.key, label: catLabel(t, c.key, catMap) })),
+                            ...categories.filter((c) => !c.archived).map((c) => ({ value: c.key, label: catLabel(t, c.key, catMap), icon: aisleIcon(c.icon) })),
                         ]}
                     />
                     <Filter

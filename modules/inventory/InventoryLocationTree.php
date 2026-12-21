@@ -21,6 +21,10 @@ final class InventoryLocationTree
             return;
         }
         $parent = self::parentOrFail($parentId, (int) $location->family_id);
+        if ($location->warehouse_id && (int) $parent->warehouse_id !== (int) $location->warehouse_id) {
+            throw ValidationException::withMessages(['parent_id' => Translations::get('inventory.location_warehouse_mismatch')]);
+        }
+        $location->warehouse_id = $parent->warehouse_id ?: $location->warehouse_id;
         $location->parent_id = $parent->id;
         $location->depth = $parent->depth + 1;
         if ($location->depth > self::MAX_DEPTH) {
@@ -39,6 +43,9 @@ final class InventoryLocationTree
             $parent = self::parentOrFail($parentId, $familyId);
             if (self::isDescendant($parent, $location)) {
                 throw ValidationException::withMessages(['parent_id' => Translations::get('inventory.location_cycle')]);
+            }
+            if ((int) $parent->warehouse_id !== (int) $location->warehouse_id) {
+                throw ValidationException::withMessages(['parent_id' => Translations::get('inventory.location_cross_warehouse')]);
             }
             $newDepth = $parent->depth + 1;
         }
@@ -77,6 +84,9 @@ final class InventoryLocationTree
         if (Schema::hasTable('inventory_balances')
             && DB::table('inventory_balances')->where('location_id', $location->id)->where('quantity', '>', 0)->exists()) {
             throw ValidationException::withMessages(['location' => Translations::get('inventory.location_has_stock')]);
+        }
+        if (InventoryAssets::locationHasPossessed((int) $location->id)) {
+            throw ValidationException::withMessages(['location' => Translations::get('inventory.location_has_assets')]);
         }
     }
 

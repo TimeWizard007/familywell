@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Inventory\InventoryProduct;
 use Modules\Notifications\Notify;
 
 class ShoppingController extends Controller
@@ -842,16 +843,25 @@ class ShoppingController extends Controller
             return back();
         }
 
+        $productId = ShoppingInventoryLink::resolve($data['inventory_product_id'] ?? null, $request->user());
+        $department = $data['department'] ?? null;
+        if (($department === null || $department === 'other') && $productId && class_exists(InventoryProduct::class)) {
+            $linked = InventoryProduct::query()->where('id', $productId)->first();
+            if ($linked?->category) {
+                $department = SharedProductCategories::shoppingDepartment((int) CurrentFamily::id(), $linked->category);
+            }
+        }
+
         $item = $list->items()->make([
             'name' => $data['name'],
-            'department' => $data['department'] ?? 'other',
+            'department' => $department ?? 'other',
             'note' => $data['note'] ?? null,
             'assigned_to' => $data['assigned_to'] ?? null,
             'due_date' => $data['due_date'] ?? null,
             'store' => $data['store'] ?? null,
             'alt_stores' => $data['alt_stores'] ?? null,
             'created_by' => $request->user()->id,
-            'inventory_product_id' => ShoppingInventoryLink::resolve($data['inventory_product_id'] ?? null, $request->user()),
+            'inventory_product_id' => $productId,
         ]);
         Quantity::saveItem($item, $data);
 

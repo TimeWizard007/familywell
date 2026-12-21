@@ -27,6 +27,8 @@ class InventorySetting extends Model
         'auto_add_low', 'auto_add_empty', 'auto_receive', 'shopping_list_id',
         'notify_low', 'notify_empty', 'notify_expired', 'notify_expiring', 'notify_stale',
         'off_enabled',
+        'notify_warranty', 'notify_maintenance', 'warranty_remind_days', 'warranty_remind_expiry_day',
+        'maintenance_remind_days', 'maintenance_remind_overdue',
         'family_id',
     ];
 
@@ -40,6 +42,10 @@ class InventorySetting extends Model
         'notify_expiring' => 'boolean',
         'notify_stale' => 'boolean',
         'off_enabled' => 'boolean',
+        'notify_warranty' => 'boolean',
+        'notify_maintenance' => 'boolean',
+        'warranty_remind_expiry_day' => 'boolean',
+        'maintenance_remind_overdue' => 'boolean',
     ];
 
     // Model-level defaults, mirroring the migration's column defaults. These make a freshly
@@ -56,6 +62,12 @@ class InventorySetting extends Model
         'notify_expiring' => true,
         'notify_stale' => true,
         'off_enabled' => false,
+        'notify_warranty' => true,
+        'notify_maintenance' => true,
+        'warranty_remind_days' => '30,7',
+        'warranty_remind_expiry_day' => false,
+        'maintenance_remind_days' => '7,0',
+        'maintenance_remind_overdue' => true,
     ];
 
     // The measurement systems offered in Settings. No imperial units exist in InventoryItem::UNITS yet, so
@@ -109,6 +121,12 @@ class InventorySetting extends Model
             'notifyExpiring' => (bool) $this->notify_expiring,
             'notifyStale' => $this->notify_stale,
             'offEnabled' => (bool) $this->off_enabled,
+            'notifyWarranty' => (bool) ($this->notify_warranty ?? true),
+            'notifyMaintenance' => (bool) ($this->notify_maintenance ?? true),
+            'warrantyRemindDays' => (string) ($this->warranty_remind_days ?? '30,7'),
+            'warrantyRemindExpiryDay' => (bool) ($this->warranty_remind_expiry_day ?? false),
+            'maintenanceRemindDays' => (string) ($this->maintenance_remind_days ?? '7,0'),
+            'maintenanceRemindOverdue' => (bool) ($this->maintenance_remind_overdue ?? true),
         ];
     }
 }

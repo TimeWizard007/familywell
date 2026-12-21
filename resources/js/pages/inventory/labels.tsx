@@ -1,8 +1,9 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import QRCode from 'qrcode';
-import { useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -14,39 +15,60 @@ import type { BreadcrumbItem } from '@/types';
 
 import '../../../css/labels-print.css';
 
-type LabelItem = { id: string; name: string; brand?: string | null; package?: string | null; qrUrl: string; kind: 'product' | 'location' };
+type LabelItem = { id: string; name: string; brand?: string | null; package?: string | null; model?: string | null; assetTag?: string | null; serialNumber?: string | null; qrUrl: string; kind: 'product' | 'location' | 'warehouse' | 'asset' };
 
 export default function InventoryLabels({
     products,
     locations,
+    warehouses = [],
+    assets = [],
+    productPage,
+    locationPage,
+    warehousePage,
+    assetPage,
+    query = '',
 }: {
     products: { id: string; name: string; brand: string | null; package: string | null; qrUrl: string }[];
     locations: { id: string; name: string; qrUrl: string }[];
+    warehouses?: { id: string; name: string; qrUrl: string }[];
+    assets?: { id: string; name: string; model: string | null; assetTag: string | null; serialNumber: string | null; qrUrl: string }[];
+    productPage?: InventoryPageMeta;
+    locationPage?: InventoryPageMeta;
+    warehousePage?: InventoryPageMeta;
+    assetPage?: InventoryPageMeta;
+    query?: string;
     familyId?: number;
 }) {
     const t = useT();
     const [preset, setPreset] = useState<'3x8' | '4x10' | 'custom' | 'thermal'>('3x8');
     const [sheet, setSheet] = useState<LabelSheet>({ ...PRESET_3X8 });
-    const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
-    const [selectedLocations, setSelectedLocations] = useState<string[]>([]);
+    const [picked, setPicked] = useState<LabelItem[]>([]);
+    const [q, setQ] = useState(query);
     const [showBrand, setShowBrand] = useState(true);
     const [showPackage, setShowPackage] = useState(true);
     const [showId, setShowId] = useState(false);
+    const [showSerial, setShowSerial] = useState(false);
     const [svgs, setSvgs] = useState<Record<string, string>>({});
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('inventory.title'), href: '/m/inventory' },
         { title: t('inventory.labels_title'), href: '/m/inventory/labels' },
     ];
+    const selected = (kind: LabelItem['kind'], id: string) => picked.some((item) => item.kind === kind && item.id === id);
+    const toggle = (item: LabelItem) =>
+        setPicked((cur) => (cur.some((row) => row.kind === item.kind && row.id === item.id) ? cur.filter((row) => !(row.kind === item.kind && row.id === item.id)) : [...cur, item]));
+    const pageQuery = {
+        q: query || undefined,
+        product_page: productPage?.page,
+        location_page: locationPage?.page,
+        warehouse_page: warehousePage?.page,
+        asset_page: assetPage?.page,
+    };
+    const search = (e: FormEvent) => {
+        e.preventDefault();
+        router.get('/m/inventory/labels', { q }, { preserveState: true });
+    };
 
-    const items = useMemo<LabelItem[]>(() => {
-        const chosen: LabelItem[] = [
-            ...products.filter((p) => selectedProducts.includes(p.id)).map((p) => ({ ...p, kind: 'product' as const })),
-            ...locations
-                .filter((l) => selectedLocations.includes(l.id))
-                .map((l) => ({ id: l.id, name: l.name, qrUrl: l.qrUrl, kind: 'location' as const })),
-        ];
-        return chosen;
-    }, [locations, products, selectedLocations, selectedProducts]);
+    const items = picked;
 
     const pages = useMemo(() => paginateLabels(items, sheet), [items, sheet]);
 
@@ -142,35 +164,67 @@ export default function InventoryLabels({
                     <label className="flex items-center gap-2 text-sm">
                         <Checkbox checked={showId} onCheckedChange={(v) => setShowId(Boolean(v))} /> {t('inventory.labels_show_id')}
                     </label>
+                    <label className="flex items-center gap-2 text-sm">
+                        <Checkbox checked={showSerial} onCheckedChange={(v) => setShowSerial(Boolean(v))} /> {t('inventory.labels_show_serial')}
+                    </label>
                     {!sheetFits(sheet) ? <p className="text-destructive text-sm">{t('inventory.labels_fit_error')}</p> : null}
                     <p className="text-muted-foreground text-xs">{t('inventory.labels_print_hint')}</p>
+                    <form className="flex flex-col gap-2 sm:flex-row" onSubmit={search}>
+                        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('inventory.search_action')} className="min-w-0 w-full text-base md:text-sm" />
+                        <Button type="submit" variant="outline">
+                            {t('inventory.search_action')}
+                        </Button>
+                    </form>
                     <section className="flex flex-col gap-2">
                         <h2 className="text-primary text-sm font-medium">{t('inventory.labels_products')}</h2>
                         {products.map((p) => (
                             <label key={p.id} className="flex items-center gap-2 text-sm">
-                                <Checkbox
-                                    checked={selectedProducts.includes(p.id)}
-                                    onCheckedChange={() =>
-                                        setSelectedProducts((cur) => (cur.includes(p.id) ? cur.filter((id) => id !== p.id) : [...cur, p.id]))
-                                    }
-                                />
+                                <Checkbox checked={selected('product', p.id)} onCheckedChange={() => toggle({ ...p, kind: 'product' })} />
                                 <span className="min-w-0 truncate">{p.name}</span>
                             </label>
                         ))}
+                        <InventoryLoadMore page={productPage} href="/m/inventory/labels" query={{ ...pageQuery, product_page: undefined }} pageParam="product_page" />
+                    </section>
+                    <section className="flex flex-col gap-2">
+                        <h2 className="text-primary text-sm font-medium">{t('inventory.labels_warehouses')}</h2>
+                        {warehouses.map((w) => (
+                            <label key={w.id} className="flex items-center gap-2 text-sm">
+                                <Checkbox
+                                    checked={selected('warehouse', w.id)}
+                                    onCheckedChange={() => toggle({ id: w.id, name: w.name, qrUrl: w.qrUrl, kind: 'warehouse' })}
+                                />
+                                <span className="min-w-0 truncate">{w.name}</span>
+                            </label>
+                        ))}
+                        <InventoryLoadMore page={warehousePage} href="/m/inventory/labels" query={{ ...pageQuery, warehouse_page: undefined }} pageParam="warehouse_page" />
+                    </section>
+                    <section className="flex flex-col gap-2">
+                        <h2 className="text-primary text-sm font-medium">{t('inventory.labels_assets')}</h2>
+                        {assets.map((a) => (
+                            <label key={a.id} className="flex items-center gap-2 text-sm">
+                                <Checkbox
+                                    checked={selected('asset', a.id)}
+                                    onCheckedChange={() =>
+                                        toggle({ id: a.id, name: a.name, model: a.model, assetTag: a.assetTag, serialNumber: a.serialNumber, qrUrl: a.qrUrl, kind: 'asset' })
+                                    }
+                                />
+                                <span className="min-w-0 truncate">{a.name}{a.assetTag ? ` · ${a.assetTag}` : ''}</span>
+                            </label>
+                        ))}
+                        <InventoryLoadMore page={assetPage} href="/m/inventory/labels" query={{ ...pageQuery, asset_page: undefined }} pageParam="asset_page" />
                     </section>
                     <section className="flex flex-col gap-2">
                         <h2 className="text-primary text-sm font-medium">{t('inventory.labels_locations')}</h2>
                         {locations.map((l) => (
                             <label key={l.id} className="flex items-center gap-2 text-sm">
                                 <Checkbox
-                                    checked={selectedLocations.includes(l.id)}
-                                    onCheckedChange={() =>
-                                        setSelectedLocations((cur) => (cur.includes(l.id) ? cur.filter((id) => id !== l.id) : [...cur, l.id]))
-                                    }
+                                    checked={selected('location', l.id)}
+                                    onCheckedChange={() => toggle({ id: l.id, name: l.name, qrUrl: l.qrUrl, kind: 'location' })}
                                 />
                                 <span className="min-w-0 truncate">{l.name}</span>
                             </label>
                         ))}
+                        <InventoryLoadMore page={locationPage} href="/m/inventory/labels" query={{ ...pageQuery, location_page: undefined }} pageParam="location_page" />
                     </section>
                     <Button type="button" className="min-h-11" disabled={items.length === 0 || !sheetFits(sheet)} onClick={() => window.print()}>
                         {t('inventory.labels_print')}
@@ -203,6 +257,9 @@ export default function InventoryLabels({
                                         <div className="fw-label-name">{item.name}</div>
                                         {showBrand && item.brand ? <div>{item.brand}</div> : null}
                                         {showPackage && item.package ? <div>{item.package}</div> : null}
+                                        {item.kind === 'asset' && item.model ? <div>{item.model}</div> : null}
+                                        {item.kind === 'asset' && item.assetTag ? <div>{item.assetTag}</div> : null}
+                                        {showSerial && item.serialNumber ? <div>{item.serialNumber}</div> : null}
                                         {showId ? <div>{item.id.slice(-8)}</div> : null}
                                     </div>
                                 </div>

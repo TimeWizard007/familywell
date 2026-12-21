@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, Camera, MapPin, Package, Tag } from 'lucide-react';
 import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { ScanLink } from '@/components/scan-link';
 
 import InputError from '@/components/input-error';
@@ -19,7 +20,7 @@ import { clearScanDraft, readScanDraft } from '@/lib/scan-draft';
 import type { BreadcrumbItem } from '@/types';
 
 type Unit = { id: number; key: string; name: string; kind: string; scale: number };
-type Loc = { key: string; name: string; publicId?: string | null };
+type Loc = { key: string; name: string; publicId?: string | null; id?: number; breadcrumb?: { warehouse?: { name?: string } | null; locations?: { name: string }[] } };
 type Product = {
     id: string;
     name: string;
@@ -38,6 +39,8 @@ type Product = {
     quantity: string | null;
     archived: boolean;
     photoUrl: string | null;
+    trackingMode?: 'consumable' | 'durable' | 'asset';
+    model?: string | null;
     offAttribution?: string | null;
     offSourceUrl?: string | null;
     imageAttribution?: string | null;
@@ -73,17 +76,34 @@ type Movement = {
     canReverse: boolean;
     lines: { delta: string; batchId: number; locationId: number }[];
 };
+type AssetRow = {
+    id: string;
+    name: string | null;
+    product: string | null;
+    serialNumber: string | null;
+    status: string;
+    location: string | null;
+    warehouse?: string | null;
+    possessed?: boolean;
+    warrantyStatus?: string;
+    plans?: { completed: boolean; dueOn: string | null }[];
+};
 type Props = {
     product: Product;
     stock: Stock;
+    assets?: AssetRow[];
+    assetPage?: InventoryPageMeta;
+    assetCounts?: { possessed: number; expiring: number; upcoming: number };
     movements: Movement[];
+    movementPage?: InventoryPageMeta;
     familyId?: number;
     units: Unit[];
     categories: { key: string; name: string }[];
-    locations: (Loc & { id?: number })[];
+    locations: (Loc & { id?: number; breadcrumb?: { warehouse?: { name?: string } | null; locations?: { name: string }[] } })[];
+    canManage?: boolean;
 };
 
-export default function InventoryProductPage({ product, stock, movements, familyId, units, categories, locations }: Props) {
+export default function InventoryProductPage({ product, stock, assets = [], assetPage, assetCounts, movements, movementPage, familyId, units, categories, locations, canManage = false }: Props) {
     const t = useT();
     useInventoryRealtime(familyId);
     const file = useRef<HTMLInputElement>(null);
@@ -100,6 +120,8 @@ export default function InventoryProductPage({ product, stock, movements, family
         min_quantity: trimQty(product.minQuantity) || '0',
         target_quantity: trimQty(product.targetQuantity),
         shop: product.shop ?? '',
+        tracking_mode: product.trackingMode ?? 'consumable',
+        model: product.model ?? '',
     });
     const pack = useForm({ name: '', purchase_unit: product.purchaseUnit?.key ?? product.stockUnit?.key ?? 'pieces', stock_quantity: '1' });
     const barcode = useForm({ barcode: '', format: '', package_id: '' });
@@ -115,6 +137,7 @@ export default function InventoryProductPage({ product, stock, movements, family
             ...data,
             default_location_id: data.default_location_id ? Number(data.default_location_id) : null,
             target_quantity: data.target_quantity || null,
+            category_contract: 'canonical',
         }));
         form.patch(route('inventory.products.update', product.id));
     };
@@ -189,7 +212,36 @@ export default function InventoryProductPage({ product, stock, movements, family
                     </Link>
                 </div>
 
-                <StockPanel product={product} stock={stock} locations={locations} />
+                {product.trackingMode === 'asset' ? (
+                    <section className="bg-surface-card flex flex-col gap-2 rounded-xl border p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-primary text-sm font-medium">{t('inventory.assets_title')}</h2>
+                            <Button type="button" variant="outline" asChild>
+                                <Link href={`/m/inventory/assets/register?product=${product.id}`}>{t('inventory.register_asset')}</Link>
+                            </Button>
+                        </div>
+                        <p className="text-muted-foreground text-xs">{t('inventory.asset_stock_restricted')}</p>
+                        <p className="text-muted-foreground text-xs">
+                            {t('inventory.possessed_assets')}: {assetCounts?.possessed ?? assets.filter((a) => a.possessed !== false && !['sold', 'disposed', 'lost'].includes(a.status)).length}
+                            {' · '}
+                            {t('inventory.warranty_status_expiring')}: {assetCounts?.expiring ?? assets.filter((a) => a.warrantyStatus === 'expiring').length}
+                            {' · '}
+                            {t('inventory.upcoming_maintenance')}: {assetCounts?.upcoming ?? assets.filter((a) => (a.plans ?? []).some((p) => !p.completed)).length}
+                        </p>
+                        {assets.length === 0 ? <p className="text-muted-foreground text-sm">{t('inventory.no_assets')}</p> : null}
+                        {assets.map((asset) => (
+                            <Link key={asset.id} href={`/m/inventory/assets/${asset.id}`} className="rounded-lg border px-3 py-2">
+                                <span className="text-primary block truncate text-sm font-medium">{asset.name || asset.product}</span>
+                                <span className="text-muted-foreground block truncate text-xs">
+                                    {[asset.serialNumber, t(`inventory.asset_status_${asset.status}`), asset.location].filter(Boolean).join(' · ')}
+                                </span>
+                            </Link>
+                        ))}
+                        <InventoryLoadMore page={assetPage} href={`/m/inventory/products/${product.id}`} query={{ page: movementPage?.page }} pageParam="asset_page" />
+                    </section>
+                ) : (
+                    <StockPanel product={product} stock={stock} locations={locations} />
+                )}
 
                 <form onSubmit={save} className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
                     <Field label={t('inventory.name_label')} error={form.errors.name}>
@@ -197,6 +249,22 @@ export default function InventoryProductPage({ product, stock, movements, family
                     </Field>
                     <Field label={t('inventory.brand_label')} error={form.errors.brand}>
                         <Input value={form.data.brand} onChange={(e) => form.setData('brand', e.target.value)} className="text-base md:text-sm" />
+                    </Field>
+                    <Field label={t('inventory.model_label')} error={form.errors.model}>
+                        <Input value={form.data.model} onChange={(e) => form.setData('model', e.target.value)} className="text-base md:text-sm" />
+                    </Field>
+                    <Field label={t('inventory.tracking_mode')} error={form.errors.tracking_mode}>
+                        <Picker
+                            searchable={false}
+                            fallbackIcon={Package}
+                            options={[
+                                { value: 'consumable', label: t('inventory.tracking_consumable') },
+                                { value: 'durable', label: t('inventory.tracking_durable') },
+                                { value: 'asset', label: t('inventory.tracking_asset') },
+                            ]}
+                            selected={[form.data.tracking_mode]}
+                            onChange={(v) => form.setData('tracking_mode', (v[0] as typeof form.data.tracking_mode) ?? 'consumable')}
+                        />
                     </Field>
                     <Field label={t('inventory.description_label')} error={form.errors.description}>
                         <Input
@@ -247,10 +315,20 @@ export default function InventoryProductPage({ product, stock, movements, family
                             fallbackIcon={MapPin}
                             options={[
                                 { value: '', label: t('inventory.no_location') },
-                                ...locations.map((l) => ({ value: String((l as { id?: number }).id ?? ''), label: l.name })),
+                                ...locations.map((l) => ({
+                                    value: String((l as { id?: number }).id ?? ''),
+                                    label: [l.breadcrumb?.warehouse?.name, ...(l.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || l.name,
+                                })),
                             ]}
                             selected={[form.data.default_location_id]}
                             onChange={(v) => form.setData('default_location_id', v[0] ?? '')}
+                            onCreate={
+                                canManage
+                                    ? (name) => {
+                                          router.post(route('inventory.locations.store'), { name }, { preserveScroll: true });
+                                      }
+                                    : undefined
+                            }
                         />
                     </Field>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -405,6 +483,7 @@ export default function InventoryProductPage({ product, stock, movements, family
                         </Link>
                     </div>
                     {movements.length === 0 ? <p className="text-muted-foreground text-sm">{t('inventory.no_movements')}</p> : null}
+                    <InventoryLoadMore page={movementPage} href={`/m/inventory/products/${product.id}`} query={{ asset_page: assetPage?.page }} />
                     {movements.map((m) => (
                         <div key={m.id} className="flex items-start justify-between gap-2 text-sm">
                             <span className="min-w-0 truncate">
@@ -468,7 +547,12 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
         idempotency_key: '',
         allocation_hash: '',
     });
-    const locOptions = locations.filter((l) => l.id).map((l) => ({ value: String(l.id), label: l.name }));
+    const locOptions = locations
+        .filter((l) => l.id)
+        .map((l) => ({
+            value: String(l.id),
+            label: [l.breadcrumb?.warehouse?.name, ...(l.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || l.name,
+        }));
 
     useEffect(() => {
         const draft = readScanDraft();
@@ -655,7 +739,7 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
                             />
                         </div>
                     )}
-                    {action === 'receipt' ? (
+                    {action === 'receipt' && product.trackingMode !== 'durable' ? (
                         <>
                             <Input
                                 type="date"

@@ -69,6 +69,40 @@ final class InventoryScan
             return self::productPayload($product, null, $includeStock, 'qr');
         }
 
+        if ($parsed['kind'] === 'warehouse') {
+            $warehouse = InventoryWarehouse::query()->where('public_id', $parsed['publicId'])->first();
+            if (! $warehouse || (int) $warehouse->family_id !== (int) CurrentFamily::id()) {
+                throw ValidationException::withMessages(['code' => Translations::get('inventory.scan_unknown_qr')]);
+            }
+
+            return self::warehousePayload($warehouse, $includeStock);
+        }
+
+        if ($parsed['kind'] === 'asset') {
+            $asset = InventoryAsset::query()->with(['product', 'location'])->where('public_id', $parsed['publicId'])->first();
+            if (! $asset || (int) $asset->family_id !== (int) CurrentFamily::id()) {
+                throw ValidationException::withMessages(['code' => Translations::get('inventory.scan_unknown_qr')]);
+            }
+
+            $payload = InventoryAssetCare::schemaReady()
+                ? InventoryAssetCare::payload($asset, null, false)
+                : InventoryAssets::payload($asset);
+            foreach (['purchaseAmount', 'purchaseAmountMajor', 'purchaseCurrency', 'saleAmount', 'saleAmountMajor', 'saleCurrency', 'saleRecipient', 'purchaseNotes', 'invoiceNumber', 'documents', 'photos', 'spends', 'conversion'] as $private) {
+                unset($payload[$private]);
+            }
+
+            return [
+                'kind' => 'asset',
+                'asset' => $payload,
+                'url' => '/m/inventory/assets/'.$asset->public_id,
+                'qrUrl' => InventoryQr::assetUrl($asset->public_id),
+                'historical' => ! $asset->possessed(),
+                'canTransfer' => $asset->possessed(),
+                'locationPublicId' => $asset->location?->public_id,
+                'locationHref' => $asset->location?->public_id ? '/m/inventory/l/'.$asset->location->public_id : null,
+            ];
+        }
+
         $location = InventoryLocation::query()->where('public_id', $parsed['publicId'])->first();
         if (! $location || (int) $location->family_id !== (int) CurrentFamily::id()) {
             throw ValidationException::withMessages(['code' => Translations::get('inventory.scan_unknown_qr')]);
@@ -140,6 +174,7 @@ final class InventoryScan
                 'href' => '/m/inventory/products/'.$product->public_id,
                 'qrUrl' => InventoryQr::productUrl($product->public_id),
                 'legacyItemId' => $product->legacy_item_id,
+                'trackingMode' => InventoryTracking::mode($product),
             ],
             'package' => $package ? [
                 'id' => $package->id,
@@ -169,6 +204,7 @@ final class InventoryScan
     public static function locationPayload(InventoryLocation $location, bool $includeStock): array
     {
         $parent = $location->parent_id ? InventoryLocation::query()->find($location->parent_id) : null;
+        $crumb = InventoryWarehouse::schemaReady() ? InventoryWarehouseCatalog::breadcrumb($location) : ['warehouse' => null, 'locations' => []];
         $payload = [
             'kind' => 'location',
             'location' => [
@@ -178,18 +214,24 @@ final class InventoryScan
                 'href' => '/m/inventory/l/'.$location->public_id,
                 'qrUrl' => InventoryQr::locationUrl((string) $location->public_id),
                 'archived' => $location->archived_at !== null,
+                'breadcrumb' => $crumb,
+                'warehouse' => $crumb['warehouse'],
             ],
         ];
         if (! $includeStock) {
             return $payload;
         }
 
+        $limit = InventoryPage::MAX;
         $balances = InventoryBalance::query()
             ->with(['product.stockUnit', 'batch'])
             ->where('location_id', $location->id)
+            ->whereHas('product')
             ->orderBy('id')
-            ->get()
-            ->filter(fn (InventoryBalance $balance) => $balance->product !== null)
+            ->limit($limit + 1)
+            ->get();
+        $payload['stockHasMore'] = $balances->count() > $limit;
+        $payload['stock'] = $balances->take($limit)
             ->map(function (InventoryBalance $balance) {
                 $expires = optional($balance->batch?->expires_on)->toDateString();
 
@@ -205,7 +247,71 @@ final class InventoryScan
             })
             ->values()
             ->all();
-        $payload['stock'] = $balances;
+        $descendantIds = collect(InventoryLocationTree::subtree($location))->pluck('id')->all();
+        $descendants = InventoryBalance::query()
+            ->with(['product.stockUnit', 'batch'])
+            ->whereIn('location_id', $descendantIds)
+            ->whereHas('product')
+            ->orderBy('id')
+            ->limit($limit + 1)
+            ->get();
+        $payload['descendantHasMore'] = $descendants->count() > $limit;
+        $payload['descendantStock'] = $descendants->take($limit)
+            ->map(fn (InventoryBalance $balance) => [
+                'product' => $balance->product?->name,
+                'publicId' => $balance->product?->public_id,
+                'quantity' => ExactQty::fromDb($balance->quantity) ?? '0',
+                'unit' => $balance->product?->stockUnit?->key,
+                'locationId' => $balance->location_id,
+                'expiresOn' => optional($balance->batch?->expires_on)->toDateString(),
+            ])
+            ->values()
+            ->all();
+
+        return $payload;
+    }
+
+    /** @return array<string, mixed> */
+    public static function warehousePayload(InventoryWarehouse $warehouse, bool $includeStock): array
+    {
+        $limit = InventoryPage::MAX;
+        $locationRows = InventoryLocation::query()->where('warehouse_id', $warehouse->id)->whereNull('archived_at')->orderBy('position')->orderBy('id')->limit($limit + 1)->get();
+        $locationsHasMore = $locationRows->count() > $limit;
+        $locations = $locationRows->take($limit)
+            ->map(fn (InventoryLocation $location) => [
+                ...$location->toPayload(),
+                'id' => $location->id,
+                'breadcrumb' => InventoryWarehouseCatalog::breadcrumb($location),
+            ])->values()->all();
+        $payload = [
+            'kind' => 'warehouse',
+            'requiresLocation' => true,
+            'warehouse' => $warehouse->toPayload(),
+            'locations' => $locations,
+            'locationsHasMore' => $locationsHasMore,
+        ];
+        if (! $includeStock) {
+            return $payload;
+        }
+        $ids = InventoryLocation::query()->where('warehouse_id', $warehouse->id)->whereNull('archived_at')->pluck('id');
+        $stockRows = $ids->isEmpty() ? collect() : InventoryBalance::query()
+            ->with(['product.stockUnit', 'batch', 'location'])
+            ->whereIn('location_id', $ids)
+            ->whereHas('product')
+            ->orderBy('id')
+            ->limit($limit + 1)
+            ->get();
+        $payload['stockHasMore'] = $stockRows->count() > $limit;
+        $payload['stock'] = $stockRows->take($limit)
+            ->map(fn (InventoryBalance $balance) => [
+                'product' => $balance->product?->name,
+                'publicId' => $balance->product?->public_id,
+                'quantity' => ExactQty::fromDb($balance->quantity) ?? '0',
+                'unit' => $balance->product?->stockUnit?->key,
+                'locationId' => $balance->location_id,
+                'location' => $balance->location?->name,
+                'expiresOn' => optional($balance->batch?->expires_on)->toDateString(),
+            ])->values()->all();
 
         return $payload;
     }

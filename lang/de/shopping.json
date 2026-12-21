@@ -380,5 +380,14 @@
     "inventory_link_forbidden": "Diese Liste kann keine Vorratsprodukte verknüpfen.",
     "inventory_link_invalid": "Wähle ein Produkt aus dem Katalog der Familie.",
     "put_away_purchases": "Verknüpfte Einkäufe einräumen",
-    "scan_product": "Produkt scannen"
+    "scan_product": "Produkt scannen",
+    "aisle_electronics": "Elektronik",
+    "aisle_appliances": "Haushaltsgeräte",
+    "aisle_furniture": "Möbel",
+    "aisle_office": "Bürobedarf",
+    "aisle_automotive": "Auto und Motorrad",
+    "aisle_clothing": "Kleidung und Schuhe",
+    "aisle_sports": "Sportartikel",
+    "aisle_toys": "Spielzeug",
+    "aisle_spare_parts": "Ersatzteile"
 }

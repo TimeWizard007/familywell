@@ -114,10 +114,10 @@ abstract class Tool extends BaseTool
      *
      * @return array{items: Collection, next_cursor: ?string}
      */
-    protected function page(Builder|Collection $source, Request $request): array
+    protected function page(Builder|Collection $source, Request $request, mixed $cursor = null): array
     {
         $limit = max(1, min(self::MAX_LIMIT, (int) ($request->get('limit') ?: self::DEFAULT_LIMIT)));
-        $offset = max(0, (int) $request->get('cursor', 0));
+        $offset = max(0, (int) ($cursor ?? $request->get('cursor', 0)));
         $rows = $source instanceof Builder
             ? $source->offset($offset)->limit($limit + 1)->get()
             : $source->slice($offset, $limit + 1)->values();

@@ -134,7 +134,7 @@ final class InventoryConditions
 
     public static function isStale(InventoryProduct $product): bool
     {
-        if ($product->stock_state !== 'counted') {
+        if ($product->stock_state !== 'counted' || ! InventoryTracking::isConsumable($product)) {
             return false;
         }
         $last = DB::table('inventory_movements')

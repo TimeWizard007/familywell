@@ -3,6 +3,8 @@ import { ArrowLeft, Check, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-
 import { FormEventHandler, useState } from 'react';
 
 import { IconPicker } from '@/components/icon-picker';
+import { Picker } from '@/components/picker';
+import { AISLE_ICON_KEYS, aisleIcon } from '@/lib/shopping';
 import InputError from '@/components/input-error';
 import { CategoryTile } from '@/components/inventory';
 import { Button } from '@/components/ui/button';
@@ -49,7 +51,7 @@ export default function InventoryCategories({ categories, canManage }: Props) {
                 ) : (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {categories.map((c) => (
-                            <CategoryRow key={c.key} c={c} canManage={canManage} catMap={catMap} />
+                            <CategoryRow key={c.key} c={c} canManage={canManage} catMap={catMap} categories={categories} />
                         ))}
                     </div>
                 )}
@@ -63,11 +65,12 @@ export default function InventoryCategories({ categories, canManage }: Props) {
 // One category card. Admins can rename it inline, change its icon (the coloured tile IS the picker) and
 // delete it — this now covers the seeded defaults (Food/Cleaning/…) too, not just custom categories. A
 // delete is blocked while any item still uses the category; we surface the exact count instead of orphaning.
-function CategoryRow({ c, canManage, catMap }: { c: CatRow; canManage: boolean; catMap: Record<string, InvCategory> }) {
+function CategoryRow({ c, canManage, catMap, categories }: { c: CatRow; canManage: boolean; catMap: Record<string, InvCategory>; categories: CatRow[] }) {
     const t = useT();
     const [editing, setEditing] = useState(false);
     const [name, setName] = useState('');
     const [blocked, setBlocked] = useState(false); // set when a delete is attempted while the category is in use
+    const [target, setTarget] = useState<string[]>([]);
     // Optimistic overlays: icon/name show the picked value at once, a deleted row vanishes at once; each
     // clears when the request settles so the reloaded props take over (or snap back on error).
     const icon = useOptimistic<string | null>();
@@ -96,12 +99,16 @@ function CategoryRow({ c, canManage, catMap }: { c: CatRow; canManage: boolean; 
     };
 
     const remove = () => {
-        if (c.count > 0) {
-            setBlocked(true); // in-use categories can't be deleted (they'd orphan items) — show the count instead
+        if (c.key === 'other') {
+            setBlocked(true);
             return;
         }
         removed.set(c.id, true);
         send('delete', route('inventory.categories.destroy', c.id), removed);
+    };
+
+    const restore = () => {
+        void save('post', route('inventory.categories.restore', c.id));
     };
 
     if (removed.get(c.id, false)) return null;
@@ -114,7 +121,8 @@ function CategoryRow({ c, canManage, catMap }: { c: CatRow; canManage: boolean; 
         <div className="bg-surface-card flex flex-col gap-1 rounded-xl border px-3 py-3">
             <div className="flex items-center gap-3">
                 {canManage ? (
-                    <IconPicker
+                        <IconPicker
+                        allowed={AISLE_ICON_KEYS}
                         value={icon.get(c.id, c.icon)}
                         onChange={changeIcon}
                         style={{ background: `color-mix(in srgb, ${c.color} 16%, transparent)`, color: c.color }}
@@ -135,7 +143,7 @@ function CategoryRow({ c, canManage, catMap }: { c: CatRow; canManage: boolean; 
                                 if (e.key === 'Enter') saveEdit();
                                 if (e.key === 'Escape') setEditing(false);
                             }}
-                            maxLength={40}
+                            maxLength={60}
                             autoFocus
                             aria-label={t('inventory.edit_category')}
                             className="text-base md:text-sm"
@@ -162,7 +170,7 @@ function CategoryRow({ c, canManage, catMap }: { c: CatRow; canManage: boolean; 
                     <>
                         <Link href={`/m/inventory/items?category=${encodeURIComponent(c.key)}`} className="flex min-w-0 flex-1 items-center gap-2">
                             <span className="min-w-0 flex-1">
-                                <span className="text-primary block truncate text-sm font-medium">{label.get(c.id, catLabel(t, c.key, catMap))}</span>
+                                <span className="text-primary block text-sm font-medium break-words">{label.get(c.id, catLabel(t, c.key, catMap))}</span>
                                 <span className="text-muted-foreground block truncate text-xs">{subtitle}</span>
                             </span>
                             <ChevronRight className="text-muted-foreground size-4 shrink-0" />
@@ -178,23 +186,59 @@ function CategoryRow({ c, canManage, catMap }: { c: CatRow; canManage: boolean; 
                                 >
                                     <Pencil className="size-4" />
                                 </button>
+                                {c.archived ? (
+                                    <button
+                                        type="button"
+                                        onClick={restore}
+                                        title={t('inventory.restore_category')}
+                                        aria-label={t('inventory.restore_category')}
+                                        className="text-muted-foreground hover:text-primary flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+                                    >
+                                        <Check className="size-4" />
+                                    </button>
+                                ) : c.key !== 'other' ? (
                                 <button
                                     type="button"
                                     onClick={remove}
-                                    title={t('inventory.delete_category')}
-                                    aria-label={t('inventory.delete_category')}
+                                    title={t('inventory.archive_category')}
+                                    aria-label={t('inventory.archive_category')}
                                     className="text-muted-foreground hover:text-destructive flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
                                 >
                                     <Trash2 className="size-4" />
                                 </button>
+                                ) : null}
                             </>
                         )}
                     </>
                 )}
             </div>
 
-            {blocked && c.count > 0 && (
-                <p className="text-destructive pl-[3.25rem] text-xs">{t('inventory.category_in_use_n', { count: c.count })}</p>
+            {blocked && (
+                <p className="text-destructive pl-[3.25rem] text-xs">{t('shopping.department_protected')}</p>
+            )}
+
+            {canManage && c.count > 0 && (
+                <div className="flex flex-col gap-2 pl-[3.25rem]">
+                    <div className="min-w-0 flex-1">
+                        <Picker
+                            options={categories
+                                .filter((other) => other.key !== c.key && !other.archived)
+                                .map((other) => ({ value: other.key, label: catLabel(t, other.key, catMap), icon: aisleIcon(other.icon) }))}
+                            selected={target}
+                            onChange={setTarget}
+                            placeholder={t('inventory.reassign_category')}
+                            ariaLabel={t('inventory.reassign_category')}
+                        />
+                    </div>
+                    <Button
+                        type="button"
+                        className="min-h-11 shrink-0"
+                        disabled={target.length === 0}
+                        onClick={() => void save('post', route('inventory.categories.reassign', c.id), { target: target[0], category_contract: 'canonical' })}
+                    >
+                        {t('inventory.reassign_category')}
+                    </Button>
+                </div>
             )}
         </div>
     );
@@ -212,14 +256,14 @@ function AddForm() {
         <form onSubmit={submit} className="bg-surface-card flex flex-col gap-2 rounded-xl border p-4">
             <Label htmlFor="inv-cat-name">{t('inventory.add_category')}</Label>
             <div className="flex items-start gap-2">
-                <IconPicker value={form.data.icon} onChange={(icon) => form.setData('icon', icon)} ariaLabel={t('inventory.change_icon')} />
+                <IconPicker allowed={AISLE_ICON_KEYS} value={form.data.icon} onChange={(icon) => form.setData('icon', icon)} ariaLabel={t('inventory.change_icon')} />
                 <div className="flex-1">
                     <Input
                         id="inv-cat-name"
                         value={form.data.name}
                         onChange={(e) => form.setData('name', e.target.value)}
                         placeholder={t('inventory.category_name_placeholder')}
-                        maxLength={40}
+                        maxLength={60}
                         className="text-base md:text-sm"
                     />
                     <InputError message={form.errors.name} className="mt-1" />

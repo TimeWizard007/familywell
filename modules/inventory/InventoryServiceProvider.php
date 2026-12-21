@@ -58,7 +58,12 @@ class InventoryServiceProvider extends ServiceProvider
             Mcp\ListItems::class, Mcp\GetItem::class, Mcp\NeedsAttention::class, Mcp\LookupBarcode::class,
             Mcp\AddItem::class, Mcp\UpdateItem::class, Mcp\AdjustQuantity::class, Mcp\AddToShopping::class, Mcp\DeleteItem::class,
             Mcp\ListDeleted::class, Mcp\Restore::class,
-            Mcp\Receive::class, Mcp\Consume::class, Mcp\Transfer::class, Mcp\Waste::class, Mcp\ReverseMovement::class, ]);
+            Mcp\Receive::class, Mcp\Consume::class, Mcp\Transfer::class, Mcp\Waste::class, Mcp\ReverseMovement::class,
+            Mcp\ListWarehouses::class, Mcp\GetWarehouse::class, Mcp\CreateWarehouse::class, Mcp\ListLocations::class, Mcp\CreateLocation::class,
+            Mcp\ListAssets::class, Mcp\GetAsset::class, Mcp\RegisterAsset::class, Mcp\TransferAssets::class, Mcp\UpdateAsset::class,
+            Mcp\UpdateAssetPurchase::class, Mcp\UpdateAssetWarranty::class, Mcp\ListAssetMaintenance::class, Mcp\RecordAssetMaintenance::class,
+            Mcp\ListUpcomingMaintenance::class, Mcp\ListAssetWarranties::class, Mcp\ListAssetDocuments::class,
+            Mcp\CloseAsset::class, Mcp\RestoreAsset::class, ]);
 
         // 30-day trash: deleted items in Settings > Recently deleted (InventoryTrash).
         Trash::source('inventory', InventoryTrash::class);
@@ -94,6 +99,14 @@ class InventoryServiceProvider extends ServiceProvider
                 // management screens. All read-open to members.
                 Route::get('/needs-attention', [InventoryController::class, 'needsAttention'])->name('needs-attention');
                 Route::get('/categories', [InventoryController::class, 'categories'])->name('categories');
+                Route::get('/warehouses', [InventoryWarehouseController::class, 'index'])->name('warehouses');
+                Route::post('/warehouses', [InventoryWarehouseController::class, 'store'])->name('warehouses.store');
+                Route::post('/warehouses/reorder', [InventoryWarehouseController::class, 'reorder'])->name('warehouses.reorder');
+                Route::get('/warehouses/{publicId}', [InventoryWarehouseController::class, 'show'])->where('publicId', '[a-f0-9]{32}')->name('warehouses.show');
+                Route::patch('/warehouses/{warehouse}', [InventoryWarehouseController::class, 'update'])->whereNumber('warehouse')->name('warehouses.update');
+                Route::post('/warehouses/{warehouse}/default', [InventoryWarehouseController::class, 'makeDefault'])->whereNumber('warehouse')->name('warehouses.default');
+                Route::post('/warehouses/{warehouse}/archive', [InventoryWarehouseController::class, 'archive'])->whereNumber('warehouse')->name('warehouses.archive');
+                Route::post('/warehouses/{warehouse}/restore', [InventoryWarehouseController::class, 'restore'])->whereNumber('warehouse')->name('warehouses.restore');
                 Route::get('/locations', [InventoryController::class, 'locations'])->name('locations');
                 Route::get('/scan', [InventoryScanController::class, 'index'])->name('scan');
                 Route::post('/scan/resolve', [InventoryScanController::class, 'resolve'])->name('scan.resolve');
@@ -102,6 +115,39 @@ class InventoryServiceProvider extends ServiceProvider
                 Route::post('/scan/off', [InventoryScanController::class, 'off'])->name('scan.off');
                 Route::get('/p/{publicId}', [InventoryScanController::class, 'product'])->where('publicId', '[a-f0-9]{32}')->name('qr.product');
                 Route::get('/l/{publicId}', [InventoryScanController::class, 'location'])->where('publicId', '[a-f0-9]{32}')->name('qr.location');
+                Route::get('/w/{publicId}', [InventoryScanController::class, 'warehouse'])->where('publicId', '[a-f0-9]{32}')->name('qr.warehouse');
+                Route::get('/a/{publicId}', [InventoryAssetController::class, 'qr'])->where('publicId', '[a-f0-9]{32}')->name('qr.asset');
+                Route::get('/assets', [InventoryAssetController::class, 'index'])->name('assets');
+                Route::get('/assets/register', [InventoryAssetController::class, 'create'])->name('assets.create');
+                Route::get('/assets/warranties', [InventoryAssetCareController::class, 'warranties'])->name('assets.warranties');
+                Route::get('/assets/maintenance', [InventoryAssetCareController::class, 'maintenance'])->name('assets.maintenance');
+                Route::get('/assets/summaries', [InventoryAssetCareController::class, 'summaries'])->name('assets.summaries');
+                Route::post('/assets', [InventoryAssetController::class, 'store'])->name('assets.store');
+                Route::post('/assets/transfer', [InventoryAssetController::class, 'transfer'])->name('assets.transfer');
+                Route::get('/assets/{asset}', [InventoryAssetController::class, 'show'])->name('assets.show');
+                Route::patch('/assets/{asset}', [InventoryAssetController::class, 'update'])->name('assets.update');
+                Route::post('/assets/{asset}/status', [InventoryAssetController::class, 'status'])->name('assets.status');
+                Route::post('/assets/{asset}/close', [InventoryAssetController::class, 'close'])->name('assets.close');
+                Route::post('/assets/{asset}/restore', [InventoryAssetController::class, 'restore'])->name('assets.restore');
+                Route::patch('/assets/{asset}/purchase', [InventoryAssetCareController::class, 'savePurchase'])->name('assets.purchase');
+                Route::post('/assets/{asset}/purchase/clear', [InventoryAssetCareController::class, 'clearPurchase'])->name('assets.purchase.clear');
+                Route::patch('/assets/{asset}/warranty', [InventoryAssetCareController::class, 'saveWarranty'])->name('assets.warranty');
+                Route::post('/assets/{asset}/warranty/clear', [InventoryAssetCareController::class, 'clearWarranty'])->name('assets.warranty.clear');
+                Route::post('/assets/{asset}/documents', [InventoryAssetCareController::class, 'storeDocument'])->name('assets.documents.store');
+                Route::patch('/assets/{asset}/documents/{document}', [InventoryAssetCareController::class, 'updateDocument'])->name('assets.documents.update');
+                Route::delete('/assets/{asset}/documents/{document}', [InventoryAssetCareController::class, 'destroyDocument'])->name('assets.documents.destroy');
+                Route::get('/assets/{asset}/documents/{document}/file', [InventoryAssetCareController::class, 'documentFile'])->name('assets.documents.file');
+                Route::post('/assets/{asset}/photos', [InventoryAssetCareController::class, 'storePhoto'])->name('assets.photos.store');
+                Route::delete('/assets/{asset}/photos/{photo}', [InventoryAssetCareController::class, 'destroyPhoto'])->name('assets.photos.destroy');
+                Route::get('/assets/{asset}/photos/{photo}/file', [InventoryAssetCareController::class, 'photoFile'])->name('assets.photos.file');
+                Route::post('/assets/{asset}/maintenance', [InventoryAssetCareController::class, 'storeMaintenance'])->name('assets.maintenance.store');
+                Route::patch('/assets/{asset}/maintenance/{maintenance}', [InventoryAssetCareController::class, 'updateMaintenance'])->name('assets.maintenance.update');
+                Route::delete('/assets/{asset}/maintenance/{maintenance}', [InventoryAssetCareController::class, 'destroyMaintenance'])->name('assets.maintenance.destroy');
+                Route::post('/assets/{asset}/plans', [InventoryAssetCareController::class, 'storePlan'])->name('assets.plans.store');
+                Route::post('/assets/{asset}/plans/{plan}/complete', [InventoryAssetCareController::class, 'completePlan'])->name('assets.plans.complete');
+                Route::post('/assets/{asset}/spends', [InventoryAssetCareController::class, 'linkSpend'])->name('assets.spends.link');
+                Route::delete('/assets/{asset}/spends/{spend}', [InventoryAssetCareController::class, 'unlinkSpend'])->name('assets.spends.unlink');
+                Route::post('/assets/{asset}/spends/convert', [InventoryAssetCareController::class, 'convertSpend'])->name('assets.spends.convert');
                 Route::get('/labels', [InventoryLabelController::class, 'index'])->name('labels');
                 Route::get('/receive', [InventoryReceiptController::class, 'index'])->name('receive');
                 Route::post('/receive/{occurrence}', [InventoryReceiptController::class, 'store'])->name('receive.store');
@@ -158,6 +204,8 @@ class InventoryServiceProvider extends ServiceProvider
                 Route::post('/categories', [InventoryController::class, 'storeCategory'])->name('categories.store');
                 Route::patch('/categories/{category}', [InventoryController::class, 'updateCategory'])->name('categories.update');
                 Route::delete('/categories/{category}', [InventoryController::class, 'destroyCategory'])->name('categories.destroy');
+                Route::post('/categories/{category}/restore', [InventoryController::class, 'restoreCategory'])->name('categories.restore');
+                Route::post('/categories/{category}/reassign', [InventoryController::class, 'reassignCategory'])->name('categories.reassign');
                 Route::post('/locations', [InventoryController::class, 'storeLocation'])->name('locations.store');
                 Route::patch('/locations/{location}', [InventoryController::class, 'updateLocation'])->name('locations.update');
                 Route::delete('/locations/{location}', [InventoryController::class, 'destroyLocation'])->name('locations.destroy');
