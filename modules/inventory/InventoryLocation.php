@@ -10,14 +10,14 @@ use Illuminate\Support\Str;
 
 // A family-definable storage location (Kitchen, Pantry, Fridge, …). Same key-referenced, lazily-seeded
 // shape as InventoryCategory — an item stores a location KEY, never an FK, so a location can come and go
-// without orphaning items. No colour: a location is just an icon + label.
+// without orphaning items. After P2 every location belongs to a warehouse.
 class InventoryLocation extends Model
 {
     use BelongsToFamily;
 
     protected $table = 'inventory_locations';
 
-    protected $fillable = ['key', 'name', 'icon', 'is_default', 'position', 'family_id', 'parent_id', 'depth', 'public_id', 'archived_at'];
+    protected $fillable = ['key', 'name', 'icon', 'is_default', 'position', 'family_id', 'parent_id', 'depth', 'public_id', 'archived_at', 'warehouse_id'];
 
     protected $casts = ['is_default' => 'boolean', 'archived_at' => 'datetime', 'depth' => 'integer'];
 
@@ -26,12 +26,14 @@ class InventoryLocation extends Model
         static::creating(function (self $location) {
             $location->public_id ??= InventoryPublicId::make();
             $location->depth ??= 1;
+            if (! $location->warehouse_id && InventoryWarehouse::schemaReady()) {
+                $location->warehouse_id = InventoryWarehouse::defaultId((int) $location->family_id);
+            }
         });
     }
 
     /**
-     * The built-in locations every family starts with, in display order. Icons are kebab-case lucide
-     * keys; the label shown comes from i18n (inventory.location_<key>), so `name` is the English fallback.
+     * Invite.11 built-in locations. Fresh P2 installs seed the nested Home tree instead.
      *
      * @var list<array{key:string,name:string,icon:string}>
      */
@@ -55,6 +57,15 @@ class InventoryLocation extends Model
     {
         $familyId ??= (int) CurrentFamily::id();
         if (! $familyId) {
+            return;
+        }
+
+        if (InventoryWarehouse::schemaReady()) {
+            InventoryWarehouseCatalog::ensure($familyId);
+            if (static::withoutGlobalScopes()->where('family_id', $familyId)->whereNull('warehouse_id')->exists()) {
+                InventoryWarehouseCatalog::migrateFamily($familyId);
+            }
+
             return;
         }
 
@@ -85,7 +96,7 @@ class InventoryLocation extends Model
     }
 
     /**
-     * @return array{key:string,name:string,icon:string,isDefault:bool,id?:int,publicId:?string,parentId:?int,depth:int,archived:bool}
+     * @return array{key:string,name:string,icon:string,isDefault:bool,id?:int,publicId:?string,parentId:?int,depth:int,archived:bool,warehouseId:?int}
      */
     public function toPayload(): array
     {
@@ -98,13 +109,14 @@ class InventoryLocation extends Model
             'parentId' => $this->parent_id,
             'depth' => (int) ($this->depth ?? 1),
             'archived' => $this->archived_at !== null,
+            'warehouseId' => $this->warehouse_id ? (int) $this->warehouse_id : null,
         ];
     }
 
     /** @return array<int, array{key:string,name:string,icon:string,isDefault:bool}> */
     public static function payloadFor(?int $familyId = null): array
     {
-        return self::forFamily($familyId)->map(fn (self $l) => $l->toPayload())->values()->all();
+        return self::forFamily($familyId)->map(fn (self $l) => [...$l->toPayload(), 'id' => $l->id])->values()->all();
     }
 
     /** Unique, stable slug key for a family from an admin-entered display name. */
@@ -151,8 +163,14 @@ class InventoryLocation extends Model
             'is_default' => false,
             'position' => ($existing->max('position') ?? 0) + 1,
             'depth' => 1,
+            'warehouse_id' => InventoryWarehouse::schemaReady() ? InventoryWarehouse::defaultId() : null,
         ]);
 
         return $key;
+    }
+
+    public function warehouse()
+    {
+        return $this->belongsTo(InventoryWarehouse::class, 'warehouse_id');
     }
 }

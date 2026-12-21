@@ -106,6 +106,9 @@ final class CatalogBackfill
             $payload['stock_state'] = $quantity === null ? 'uncounted' : 'counted';
             $payload['public_id'] = InventoryPublicId::make();
             $payload['created_at'] = $item->created_at ?? now();
+            if (Schema::hasColumn('inventory_products', 'tracking_mode')) {
+                $payload['tracking_mode'] = 'consumable';
+            }
             $productId = DB::table('inventory_products')->insertGetId($payload);
         }
 

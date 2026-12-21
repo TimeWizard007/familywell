@@ -16,7 +16,7 @@ import { useT } from '@/lib/i18n';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
-type Location = { id: number; key: string; name: string };
+type Location = { id: number; key: string; name: string; breadcrumb?: { warehouse?: { name?: string }; locations?: { name: string }[] } };
 type QueueRow = {
     id: number;
     product: string | null;
@@ -31,6 +31,10 @@ type QueueRow = {
     status: string;
     locationId: number | null;
     occurrenceNo: number;
+    trackingMode?: 'consumable' | 'durable' | 'asset';
+    productId?: string | null;
+    remainingAssets?: number | null;
+    assetRegistrationRequired?: boolean;
 };
 type LineDraft = { location_id: string; quantity: string; expires_on: string; lot_code: string };
 
@@ -100,7 +104,7 @@ export default function InventoryReceive({ queue, locations, familyId }: { queue
                                         <Checkbox
                                             className="mt-1"
                                             checked={selected.includes(row.id)}
-                                            disabled={row.unresolved}
+                                            disabled={row.unresolved || row.trackingMode === 'asset'}
                                             onCheckedChange={() => toggle(row.id)}
                                             aria-label={row.product ?? t('inventory.receive_title')}
                                         />
@@ -126,7 +130,11 @@ export default function InventoryReceive({ queue, locations, familyId }: { queue
                                         </button>
                                     </div>
                                     {openId === row.id ? (
-                                        <ReceiveForm row={row} locations={locations} scannedLocationId={scannedLocationId} onError={setError} />
+                                        row.trackingMode === 'asset' ? (
+                                            <AssetReceiveForm row={row} locations={locations} scannedLocationId={scannedLocationId} onError={setError} />
+                                        ) : (
+                                            <ReceiveForm row={row} locations={locations} scannedLocationId={scannedLocationId} onError={setError} />
+                                        )
                                     ) : null}
                                 </li>
                             ))}
@@ -135,6 +143,115 @@ export default function InventoryReceive({ queue, locations, familyId }: { queue
                 )}
             </div>
         </AppLayout>
+    );
+}
+
+function AssetReceiveForm({
+    row,
+    locations,
+    scannedLocationId,
+    onError,
+}: {
+    row: QueueRow;
+    locations: Location[];
+    scannedLocationId: string | null;
+    onError: (message: string | null) => void;
+}) {
+    const t = useT();
+    const defaultLocation = scannedLocationId ?? String(row.locationId ?? locations[0]?.id ?? '');
+    const remaining = row.remainingAssets ?? 0;
+    const [confirm, setConfirm] = useState('');
+    const [count, setCount] = useState(String(Math.max(1, remaining || 1)));
+    const [locationId, setLocationId] = useState(defaultLocation);
+    const [instances, setInstances] = useState([{ name: '', asset_tag: '', serial_number: '', condition: '', notes: '' }]);
+
+    useEffect(() => {
+        if (scannedLocationId) setLocationId(scannedLocationId);
+    }, [scannedLocationId]);
+
+    useEffect(() => {
+        const n = Math.max(1, Number(count) || 1);
+        setInstances((cur) => {
+            const next = [...cur];
+            while (next.length < n) next.push({ name: '', asset_tag: '', serial_number: '', condition: '', notes: '' });
+            return next.slice(0, n);
+        });
+    }, [count]);
+
+    const submit = () => {
+        onError(null);
+        router.post(
+            route('inventory.receive.store', row.id),
+            {
+                confirm_stock: row.unresolved ? confirm : undefined,
+                location_id: Number(locationId),
+                quantity: String(instances.length),
+                count: instances.length,
+                assets: instances.map((row) => ({
+                    name: row.name || null,
+                    asset_tag: row.asset_tag || null,
+                    serial_number: row.serial_number || null,
+                    condition: row.condition || null,
+                    notes: row.notes || null,
+                })),
+                idempotency_key: `ui:${row.id}:${row.received}:${instances.length}:${locationId}`,
+            },
+            { preserveScroll: true, onError: () => onError(t('inventory.receive_failed')) },
+        );
+    };
+
+    return (
+        <div className="mt-3 flex flex-col gap-3 border-t pt-3">
+            <p className="text-muted-foreground text-sm">{t('inventory.asset_registration_required')}</p>
+            {row.unresolved ? (
+                <div className="flex flex-col gap-1">
+                    <Label htmlFor={`confirm-asset-${row.id}`}>{t('inventory.confirm_purchase_quantity')}</Label>
+                    <Input id={`confirm-asset-${row.id}`} value={confirm} onChange={(e) => setConfirm(e.target.value)} inputMode="numeric" />
+                </div>
+            ) : (
+                <p className="text-muted-foreground text-xs">{t('inventory.remaining_assets_to_register', { count: remaining })}</p>
+            )}
+            <div className="flex flex-col gap-1">
+                <Label>{t('inventory.asset_count')}</Label>
+                <Input value={count} onChange={(e) => setCount(e.target.value)} inputMode="numeric" />
+            </div>
+            <div className="flex flex-col gap-1">
+                <Label>{t('inventory.location_label')}</Label>
+                <Picker
+                    fallbackIcon={MapPin}
+                    options={locations.map((location) => ({
+                        value: String(location.id),
+                        label: [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || location.name,
+                    }))}
+                    selected={[locationId]}
+                    onChange={(next) => setLocationId(next[0] ?? locationId)}
+                />
+            </div>
+            {instances.map((instance, index) => (
+                <div key={index} className="grid grid-cols-1 gap-2 rounded-xl border p-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                        <Label>{t('inventory.asset_name')}</Label>
+                        <Input value={instance.name} onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, name: e.target.value } : row)))} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <Label>{t('inventory.asset_tag')}</Label>
+                        <Input value={instance.asset_tag} onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, asset_tag: e.target.value } : row)))} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <Label>{t('inventory.serial_number')}</Label>
+                        <Input value={instance.serial_number} onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, serial_number: e.target.value } : row)))} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <Label>{t('inventory.asset_condition_optional')}</Label>
+                        <Input value={instance.condition} onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, condition: e.target.value } : row)))} />
+                    </div>
+                </div>
+            ))}
+            <p className="text-muted-foreground text-xs">{t('inventory.asset_identical_help')}</p>
+            <Button type="button" onClick={submit}>
+                {t('inventory.confirm_asset_receipt')}
+            </Button>
+        </div>
     );
 }
 
@@ -201,9 +318,11 @@ function ReceiveForm({
                     <div className="flex flex-col gap-1">
                         <Label>{t('inventory.location_label')}</Label>
                         <Picker
-                            searchable={false}
                             fallbackIcon={MapPin}
-                            options={locations.map((location) => ({ value: String(location.id), label: location.name }))}
+                            options={locations.map((location) => ({
+                                value: String(location.id),
+                                label: [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || location.name,
+                            }))}
                             selected={[line.location_id]}
                             onChange={(next) =>
                                 setLines((cur) => cur.map((l, i) => (i === index ? { ...l, location_id: next[0] ?? l.location_id } : l)))

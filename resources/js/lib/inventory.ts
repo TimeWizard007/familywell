@@ -33,7 +33,7 @@ export type InvItem = {
     updatedAt: string | null;
 };
 
-export type InvCategory = { key: string; name: string; icon: string; color: string; isDefault: boolean };
+export type InvCategory = { key: string; name: string; label?: string; icon: string; color: string; isDefault: boolean; archived?: boolean };
 export type InvLocation = {
     key: string;
     name: string;
@@ -43,6 +43,8 @@ export type InvLocation = {
     parentId?: number | null;
     depth?: number;
     archived?: boolean;
+    warehouseId?: number | null;
+    breadcrumb?: { warehouse?: { name?: string } | null; locations?: { name: string }[] };
 };
 
 // Colour per state, drawn from the theme tokens so it tracks the active skin: green = healthy,
@@ -67,8 +69,16 @@ export const stateLabel = (t: TFn, state: InvState): string => t(`inventory.stat
 export const catLabel = (t: TFn, key: string | null, map: Record<string, InvCategory>): string => {
     if (!key) return t('inventory.no_category');
     const c = map[key];
+    if (c?.label) return c.label;
     if (c && !c.isDefault) return c.name;
+    const shared = t(`shopping.aisle_${key.replace(/-/g, '_')}`);
+    if (shared !== `shopping.aisle_${key.replace(/-/g, '_')}`) return shared;
     return t(`inventory.category_${key}`);
+};
+
+export const warehouseLabel = (t: TFn, warehouse: { key?: string | null; name: string }): string => {
+    if (warehouse.key === 'home' && warehouse.name === 'Home') return t('inventory.warehouse_home');
+    return warehouse.name;
 };
 
 export const locLabel = (t: TFn, key: string | null, map: Record<string, InvLocation>): string => {
@@ -76,6 +86,13 @@ export const locLabel = (t: TFn, key: string | null, map: Record<string, InvLoca
     const l = map[key];
     if (l && !l.isDefault) return l.name;
     return t(`inventory.location_${key}`);
+};
+
+export const locationCrumb = (t: TFn, location: InvLocation, map: Record<string, InvLocation>): string => {
+    const warehouse = location.breadcrumb?.warehouse?.name;
+    const parts = (location.breadcrumb?.locations ?? []).map((part) => part.name);
+    const path = [warehouse, ...(parts.length ? parts : [locLabel(t, location.key, map)])].filter(Boolean).join(' / ');
+    return path || locLabel(t, location.key, map);
 };
 
 /** Localised unit abbreviation (pcs / g / kg / …); unknown units render as-is. */

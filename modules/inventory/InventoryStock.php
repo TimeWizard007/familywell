@@ -13,9 +13,10 @@ use Illuminate\Validation\ValidationException;
 /**
  * Sole authoritative stock mutation service after P2 cutover.
  *
- * Lock order: shopping item (linked buy) → products by id → locations by id → undated batch
- * under the product lock → batches by id → balances by id. One transaction per operation.
- * InventoryChanged is broadcast only after commit; broadcast failure does not roll back.
+ * Lock order: shopping item (linked buy) → occurrence → warehouse ids ascending → product →
+ * asset ids ascending → locations by id → undated batch under the product lock → batches by id → balances by id.
+ * One transaction per operation. InventoryChanged is broadcast only after commit; broadcast
+ * failure does not roll back.
  */
 final class InventoryStock
 {
@@ -154,7 +155,7 @@ final class InventoryStock
 
         try {
             $result = DB::transaction(function () use ($product, $type, $input, $userId, $key, $hash) {
-                // Lock order: shopping item → occurrence → product → locations → batches → balances → receipt.
+                // Lock order: shopping item → occurrence → warehouses → product → assets → locations → batches → balances.
                 if ($type === 'reverse') {
                     $receipt = DB::table('inventory_receipts')->where('movement_id', (int) ($input['movement_id'] ?? 0))->first();
                     if ($receipt) {
@@ -171,7 +172,9 @@ final class InventoryStock
                 if (! empty($input['occurrence_id'])) {
                     DB::table('inventory_shopping_occurrences')->where('id', (int) $input['occurrence_id'])->lockForUpdate()->first();
                 }
+                self::lockWarehousesFor($product, $type, $input);
                 self::lockProduct($product->id);
+                self::lockAssetsFor($product, $type, $input);
                 $existing = self::existingIdempotent($product, $key, $hash);
                 if ($existing !== null) {
                     return $existing;
@@ -180,6 +183,13 @@ final class InventoryStock
                 $product->refresh();
                 if ($product->trashed()) {
                     throw ValidationException::withMessages(['product' => Translations::get('inventory.product_trashed')]);
+                }
+                InventoryAssets::assertGenericAllowed($product, $type);
+                if (InventoryAssets::authorized() && $type !== 'reverse' && ! InventoryTracking::isAsset($product)) {
+                    throw ValidationException::withMessages(['product' => Translations::get('inventory.asset_product_required')]);
+                }
+                if (InventoryTracking::isAsset($product) && in_array($type, ['receipt', 'consume', 'waste', 'transfer'], true)) {
+                    InventoryAssets::assertReceiptShape($product, $type === 'receipt' ? $input : ['quantity' => $input['quantity'] ?? '0']);
                 }
 
                 return match ($type) {
@@ -497,6 +507,7 @@ final class InventoryStock
 
         $result = self::commitMovement($product, 'reverse', $key, $hash, $userId, $input['note'] ?? null, $inverse, $original->id);
         InventoryReceipts::afterReverse((int) $original->id);
+        InventoryAssets::afterReverse($product, $original, (int) $result['movementId']);
 
         return $result;
     }
@@ -527,6 +538,7 @@ final class InventoryStock
                 'movement_id' => $movement->id,
                 'product_id' => $product->id,
                 'location_id' => $line['location_id'],
+                'warehouse_id' => $line['warehouse_id'] ?? DB::table('inventory_locations')->where('id', $line['location_id'])->value('warehouse_id'),
                 'batch_id' => $line['batch_id'],
                 'delta' => $line['delta'],
                 'ordinal' => $ordinal++,
@@ -717,9 +729,31 @@ final class InventoryStock
         DB::table('inventory_products')->where('id', $productId)->lockForUpdate()->first();
     }
 
+    /** @param  array<string, mixed>  $input */
+    private static function lockAssetsFor(InventoryProduct $product, string $type, array $input): void
+    {
+        if (! InventoryAssets::schemaReady()) {
+            return;
+        }
+        $ids = [];
+        if ($type === 'reverse') {
+            $ids = DB::table('inventory_movement_assets')->where('movement_id', (int) ($input['movement_id'] ?? 0))->pluck('asset_id')->all();
+        } elseif (! empty($input['asset_ids']) && is_array($input['asset_ids'])) {
+            $ids = $input['asset_ids'];
+        }
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        sort($ids);
+        foreach ($ids as $id) {
+            if ($id > 0) {
+                DB::table('inventory_assets')->where('id', $id)->where('product_id', $product->id)->lockForUpdate()->first();
+            }
+        }
+    }
+
     /** @param  list<int>  $locationIds @param  list<int>  $batchIds */
     private static function lockGraph(int $productId, array $locationIds, array $batchIds): void
     {
+        self::lockWarehouseIds(self::warehouseIdsForLocations($locationIds));
         self::lockProduct($productId);
         sort($locationIds);
         foreach (array_unique($locationIds) as $id) {
@@ -741,11 +775,73 @@ final class InventoryStock
         if (! $location || (int) $location->family_id !== (int) $product->family_id) {
             throw ValidationException::withMessages(['location_id' => Translations::get('inventory.location_parent_invalid')]);
         }
+        self::assertLocationOpen($location);
+
+        return (int) $location->id;
+    }
+
+    private static function assertLocationOpen(InventoryLocation $location): void
+    {
         if ($location->archived_at) {
             throw ValidationException::withMessages(['location_id' => Translations::get('inventory.location_archived')]);
         }
+        if ($location->warehouse_id) {
+            $warehouse = InventoryWarehouse::query()->where('id', $location->warehouse_id)->first();
+            if (! $warehouse || $warehouse->archived_at) {
+                throw ValidationException::withMessages(['location_id' => Translations::get('inventory.warehouse_archived')]);
+            }
+        }
+    }
 
-        return (int) $location->id;
+    private static function lockWarehousesFor(InventoryProduct $product, string $type, array $input): void
+    {
+        $locationIds = [];
+        if ($type === 'transfer') {
+            $locationIds[] = (int) ($input['from_location_id'] ?? 0);
+            $locationIds[] = (int) ($input['to_location_id'] ?? 0);
+        } elseif ($type === 'reverse') {
+            $movementId = (int) ($input['movement_id'] ?? 0);
+            $locationIds = DB::table('inventory_movement_lines')->where('movement_id', $movementId)->pluck('location_id')->all();
+        } else {
+            if (! empty($input['location_id'])) {
+                $locationIds[] = (int) $input['location_id'];
+            }
+            foreach ($input['lines'] ?? [] as $row) {
+                if (! empty($row['location_id'])) {
+                    $locationIds[] = (int) $row['location_id'];
+                }
+            }
+            if ($locationIds === [] && $product->default_location_id) {
+                $locationIds[] = (int) $product->default_location_id;
+            }
+        }
+        $locationIds = array_values(array_filter(array_map('intval', $locationIds)));
+        if ($locationIds === []) {
+            $locationIds = DB::table('inventory_balances')->where('product_id', $product->id)->pluck('location_id')->all();
+        }
+        self::lockWarehouseIds(self::warehouseIdsForLocations($locationIds));
+    }
+
+    /** @param  list<int|string>  $locationIds @return list<int> */
+    private static function warehouseIdsForLocations(array $locationIds): array
+    {
+        if ($locationIds === [] || ! InventoryWarehouse::schemaReady()) {
+            return [];
+        }
+
+        return DB::table('inventory_locations')->whereIn('id', $locationIds)->whereNotNull('warehouse_id')->pluck('warehouse_id')->all();
+    }
+
+    /** @param  list<int|string>  $warehouseIds */
+    private static function lockWarehouseIds(array $warehouseIds): void
+    {
+        $ids = array_values(array_unique(array_map('intval', $warehouseIds)));
+        sort($ids);
+        foreach ($ids as $id) {
+            if ($id > 0) {
+                DB::table('inventory_warehouses')->where('id', $id)->lockForUpdate()->first();
+            }
+        }
     }
 
     private static function defaultLocationId(InventoryProduct $product, ?InventoryItem $item = null): int

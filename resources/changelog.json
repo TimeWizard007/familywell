@@ -1,5 +1,34 @@
 [
     {
+        "version": "1.24",
+        "date": "2026-12-20",
+        "items": [
+            {
+                "module": "inventory",
+                "title": "Keep stock in warehouses and rooms",
+                "text": "Each family starts with a Home warehouse and rooms such as Kitchen and Fridge. You can add another warehouse, put things on shelves, and move stock from one place to another.",
+                "href": "/m/inventory/warehouses"
+            },
+            {
+                "module": "inventory",
+                "title": "Track tools, equipment and individual belongings",
+                "text": "Products can be consumable, durable equipment, or individually tracked. Register each owned item, keep its serial number if you have one, and move it between rooms without losing its history.",
+                "href": "/m/inventory/assets"
+            },
+            {
+                "module": "inventory",
+                "title": "Keep purchase, warranty and service details",
+                "text": "Open an asset to add the purchase, warranty, documents, photos and service history. See which warranties and services are coming up.",
+                "href": "/m/inventory/assets"
+            }
+        ],
+        "fixes": [
+            "Bought individually tracked items now wait on Put away until each owned item is registered.",
+            "Scan an asset label to open it, move it, or print more labels.",
+            "Warranty and planned maintenance can send a reminder."
+        ]
+    },
+    {
         "version": "1.23",
         "date": "2026-12-20",
         "items": [

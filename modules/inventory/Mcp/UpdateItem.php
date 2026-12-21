@@ -48,7 +48,12 @@ class UpdateItem extends Tool
             'expires_at' => $item->expires_at?->toDateString(), 'auto_replenish' => $item->auto_replenish,
             'notes' => $item->notes,
         ];
-        $data = validator([...$current, ...InventoryData::fieldsFrom($request->all())], InventoryItem::rules())->validate();
+        $sent = $request->all();
+        $merged = [...$current, ...InventoryData::fieldsFrom($sent)];
+        if (! array_key_exists('category', $sent) && ! array_key_exists('category_contract', $sent)) {
+            $merged['category_contract'] = 'canonical';
+        }
+        $data = validator($merged, InventoryItem::rules())->validate();
         $item->applyEdit($data, $this->user()->id);
 
         return Response::structured(InventoryData::payload($item->fresh()));

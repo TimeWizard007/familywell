@@ -90,6 +90,8 @@ final class InventoryNotifications
             $prior !== null ? CurrentFamily::set($prior) : CurrentFamily::forget();
         }
 
+        $sent += InventoryAssetNotifications::retryAll();
+
         return $sent;
     }
 

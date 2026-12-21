@@ -1,5 +1,5 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Check, ChevronRight, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { FormEventHandler, useState } from 'react';
 
 import { IconPicker } from '@/components/icon-picker';
@@ -12,7 +12,8 @@ import { Label } from '@/components/ui/label';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { byKey, locLabel, type InvLocation } from '@/lib/inventory';
+import { useInventoryRealtime } from '@/lib/inventory-realtime';
+import { byKey, locLabel, locationCrumb, warehouseLabel, type InvLocation } from '@/lib/inventory';
 import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
 import type { BreadcrumbItem } from '@/types';
@@ -20,11 +21,14 @@ import type { BreadcrumbItem } from '@/types';
 // A location card carries its item tallies plus the DB id used by the manage endpoints.
 type LocRow = InvLocation & { id: number; count: number; low: number; empty: number; parentId?: number | null; depth?: number; archived?: boolean };
 
-type Props = { locations: LocRow[]; canManage: boolean };
+type WarehouseOpt = { id: number; name: string; key?: string | null; isDefault: boolean };
+type Props = { locations: LocRow[]; warehouses?: WarehouseOpt[]; warehouseId?: number | null; query?: string; canManage: boolean; familyId?: number };
 
-export default function InventoryLocations({ locations, canManage }: Props) {
+export default function InventoryLocations({ locations, warehouses = [], warehouseId = null, query = '', canManage, familyId }: Props) {
     const t = useT();
+    useInventoryRealtime(familyId);
     const locMap = byKey(locations);
+    const [q, setQ] = useState(query);
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('inventory.title'), href: '/m/inventory' },
         { title: t('inventory.locations_title'), href: '/m/inventory/locations' },
@@ -33,7 +37,7 @@ export default function InventoryLocations({ locations, canManage }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('inventory.locations_title')} />
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 pb-24">
                 <Link onClick={backClick} href="/m/inventory" className="text-muted-foreground flex items-center gap-1.5 text-sm">
                     <ArrowLeft className="size-4" /> {t('inventory.title')}
                 </Link>
@@ -42,6 +46,35 @@ export default function InventoryLocations({ locations, canManage }: Props) {
                     <h1 className="font-heading text-primary text-2xl">{t('inventory.locations_title')}</h1>
                     <p className="text-muted-foreground text-sm">{t('inventory.locations_subtitle')}</p>
                 </header>
+                {warehouses.length > 0 ? (
+                    <div className="flex flex-wrap gap-2" data-scroll-x>
+                        <Link href="/m/inventory/locations" className={`rounded-full border px-3 py-1 text-xs ${warehouseId ? '' : 'bg-primary text-primary-foreground'}`}>
+                            {t('inventory.all_warehouses')}
+                        </Link>
+                        {warehouses.filter((w) => !('archived' in w) || !(w as { archived?: boolean }).archived).map((w) => (
+                            <Link
+                                key={w.id}
+                                href={`/m/inventory/locations?warehouse=${w.id}`}
+                                className={`rounded-full border px-3 py-1 text-xs ${warehouseId === w.id ? 'bg-primary text-primary-foreground' : ''}`}
+                            >
+                                {warehouseLabel(t, { key: w.key, name: w.name })}
+                            </Link>
+                        ))}
+                    </div>
+                ) : null}
+
+                <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        router.get('/m/inventory/locations', { warehouse: warehouseId ?? undefined, q }, { preserveState: true });
+                    }}
+                >
+                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('inventory.search_locations')} className="text-base md:text-sm" />
+                    <Button type="submit" variant="outline">
+                        {t('inventory.search_action')}
+                    </Button>
+                </form>
 
                 {locations.length === 0 ? (
                     <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-10 text-center text-sm">
@@ -55,7 +88,7 @@ export default function InventoryLocations({ locations, canManage }: Props) {
                     </div>
                 )}
 
-                {canManage ? <AddForm locations={locations} /> : <p className="text-muted-foreground text-xs">{t('inventory.manage_hint_admins')}</p>}
+                {canManage ? <AddForm locations={locations} warehouseId={warehouseId} /> : <p className="text-muted-foreground text-xs">{t('inventory.manage_hint_admins')}</p>}
             </div>
         </AppLayout>
     );
@@ -221,18 +254,33 @@ function LocationRow({
             {canManage && !editing ? (
                 <div className="flex flex-wrap items-center gap-2 pl-[3.25rem]">
                     <Picker
-                        searchable={false}
                         fallbackIcon={MapPin}
                         ariaLabel={t('inventory.location_parent')}
                         options={[
                             { value: '', label: t('inventory.location_root') },
                             ...locations
-                                .filter((o) => !o.archived && !isSelfOrDescendant(l.id, o.id, locations))
-                                .map((o) => ({ value: String(o.id), label: locLabel(t, o.key, locMap) })),
+                                .filter((o) => !o.archived && !isSelfOrDescendant(l.id, o.id, locations) && (o.warehouseId ?? null) === (l.warehouseId ?? null))
+                                .map((o) => ({ value: String(o.id), label: locationCrumb(t, o, locMap) })),
                         ]}
                         selected={[l.parentId ? String(l.parentId) : '']}
                         onChange={(v) => send('patch', route('inventory.locations.update', l.id), label, { parent_id: v[0] ? Number(v[0]) : null })}
                     />
+                    <button
+                        type="button"
+                        aria-label={t('inventory.location_move_up')}
+                        onClick={() => send('patch', route('inventory.locations.update', l.id), label, { direction: 'up' })}
+                        className="text-muted-foreground hover:text-primary flex size-8 items-center justify-center"
+                    >
+                        <ChevronUp className="size-4" />
+                    </button>
+                    <button
+                        type="button"
+                        aria-label={t('inventory.location_move_down')}
+                        onClick={() => send('patch', route('inventory.locations.update', l.id), label, { direction: 'down' })}
+                        className="text-muted-foreground hover:text-primary flex size-8 items-center justify-center"
+                    >
+                        <ChevronDown className="size-4" />
+                    </button>
                     {l.archived ? (
                         <button
                             type="button"
@@ -268,14 +316,23 @@ function isSelfOrDescendant(rootId: number, candidateId: number, locations: LocR
 }
 
 // Add a custom location: an optional icon (defaults to the map-pin) + a name.
-function AddForm({ locations }: { locations: LocRow[] }) {
+function AddForm({ locations, warehouseId }: { locations: LocRow[]; warehouseId?: number | null }) {
     const t = useT();
     const locMap = byKey(locations);
-    const form = useForm<{ name: string; icon: string | null; parent_id: string }>({ name: '', icon: null, parent_id: '' });
+    const form = useForm<{ name: string; icon: string | null; parent_id: string; warehouse_id: number | '' }>({
+        name: '',
+        icon: null,
+        parent_id: '',
+        warehouse_id: warehouseId ?? '',
+    });
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        form.transform((data) => ({ ...data, parent_id: data.parent_id ? Number(data.parent_id) : null }));
-        form.post(route('inventory.locations.store'), { preserveScroll: true, onSuccess: () => form.reset() });
+        form.transform((data) => ({
+            ...data,
+            parent_id: data.parent_id ? Number(data.parent_id) : null,
+            warehouse_id: data.warehouse_id === '' ? null : data.warehouse_id,
+        }));
+        form.post(route('inventory.locations.store'), { preserveScroll: true, onSuccess: () => form.reset('name', 'parent_id') });
     };
     return (
         <form onSubmit={submit} className="bg-surface-card flex flex-col gap-2 rounded-xl border p-4">
@@ -299,14 +356,13 @@ function AddForm({ locations }: { locations: LocRow[] }) {
                 </Button>
             </div>
             <Picker
-                searchable={false}
                 fallbackIcon={MapPin}
                 ariaLabel={t('inventory.location_parent')}
                 options={[
                     { value: '', label: t('inventory.location_root') },
                     ...locations
-                        .filter((o) => !o.archived && (o.depth ?? 1) < 3)
-                        .map((o) => ({ value: String(o.id), label: locLabel(t, o.key, locMap) })),
+                        .filter((o) => !o.archived && (o.depth ?? 1) < 3 && (!warehouseId || o.warehouseId === warehouseId))
+                        .map((o) => ({ value: String(o.id), label: locationCrumb(t, o, locMap) })),
                 ]}
                 selected={[form.data.parent_id]}
                 onChange={(v) => form.setData('parent_id', v[0] ?? '')}

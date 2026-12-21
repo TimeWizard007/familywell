@@ -23,8 +23,18 @@ final class InventoryQr
         return self::baseUrl().'/m/inventory/l/'.$publicId;
     }
 
+    public static function warehouseUrl(string $publicId): string
+    {
+        return self::baseUrl().'/m/inventory/w/'.$publicId;
+    }
+
+    public static function assetUrl(string $publicId): string
+    {
+        return self::baseUrl().'/m/inventory/a/'.$publicId;
+    }
+
     /**
-     * @return array{kind:'product'|'location', publicId:string}|null
+     * @return array{kind:'product'|'location'|'warehouse'|'asset', publicId:string}|null
      */
     public static function parse(string $raw): ?array
     {
@@ -62,6 +72,12 @@ final class InventoryQr
         }
         if (preg_match('#^/m/inventory/l/([a-f0-9]{32})/?$#', $path, $m) === 1) {
             return ['kind' => 'location', 'publicId' => $m[1]];
+        }
+        if (preg_match('#^/m/inventory/w/([a-f0-9]{32})/?$#', $path, $m) === 1) {
+            return ['kind' => 'warehouse', 'publicId' => $m[1]];
+        }
+        if (preg_match('#^/m/inventory/a/([a-f0-9]{32})/?$#', $path, $m) === 1) {
+            return ['kind' => 'asset', 'publicId' => $m[1]];
         }
 
         return null;

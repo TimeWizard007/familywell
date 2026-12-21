@@ -10,6 +10,9 @@ export type ScanDraft = {
     fromLocationId?: number;
     toLocationId?: number;
     shoppingProductId?: number;
+    assetPublicId?: string;
+    assetInternalId?: number;
+    assetName?: string;
 };
 
 const KEY = 'fw009.scan.draft';

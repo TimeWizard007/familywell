@@ -44,7 +44,7 @@ Self-host it for your own family, or use the hosted version at **[familywell.co]
   - **[Spending](modules/spending)**: quick-add expenses, categories, shared trackers with automatic "who owes whom", multi-currency, receipt photos and optional AI receipt scanning.
   - **[Projects](modules/projects)**: the bigger things a family works on, with tasks, progress and linked shopping lists.
   - **[Recipes](modules/recipes)**: family recipes with a calculator (scale by servings, total amount or what you have) and add-to-shopping.
-  - **[Notes](modules/notes)**, **[Contacts](modules/contacts)**, **[Birthdays](modules/birthdays)**, **[Inventory](modules/inventory)** (what's in the house and what's running low) and **[Vehicles](modules/vehicles)** (mileage, maintenance, documents).
+  - **[Notes](modules/notes)**, **[Contacts](modules/contacts)**, **[Birthdays](modules/birthdays)**, **[Inventory](modules/inventory)** (what's in the house, which warehouse and room it is kept in, what's running low, and individually tracked belongings with purchase, warranty and service details) and **[Vehicles](modules/vehicles)** (mileage, maintenance, documents).
 - **A home screen that brings it together**: this month's spending, what's on now and next, birthdays, and what's due today and this week.
 - **Granular sharing**: anything shareable can be *family-wide*, *invited-only* or *private*, with per-person roles and read-only public links.
 - **Works with AI assistants**: a built-in [MCP server](docs/mcp.md) lets Claude, ChatGPT and other MCP clients read and update your family's lists, calendar and more, with per-module permissions you pick when you connect. Interactive widgets render right in the chat.

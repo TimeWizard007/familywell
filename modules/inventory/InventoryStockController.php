@@ -14,16 +14,16 @@ class InventoryStockController extends Controller
 {
     public function movements(Request $request): Response
     {
-        $movements = InventoryMovement::query()
+        $query = InventoryMovement::query()
             ->with(['product:id,name,public_id', 'user:id,name', 'lines'])
             ->latest('created_at')
-            ->limit(100)
-            ->get()
-            ->map(fn (InventoryMovement $m) => $this->movementPayload($m))
-            ->values();
+            ->orderByDesc('id');
+        $paged = InventoryPage::take($query, $request);
+        $movements = $paged['items']->map(fn (InventoryMovement $m) => $this->movementPayload($m))->values();
 
         return Inertia::render('inventory/movements', [
             'movements' => $movements,
+            'page' => $paged['page'],
             'familyId' => (int) CurrentFamily::id(),
         ]);
     }

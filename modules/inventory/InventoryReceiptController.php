@@ -20,8 +20,9 @@ class InventoryReceiptController extends Controller
             'queue' => $queue,
             'locations' => InventoryLocation::forFamily()
                 ->filter(fn (InventoryLocation $location) => $location->archived_at === null)
-                ->map(fn (InventoryLocation $location) => [...$location->toPayload(), 'id' => $location->id])
+                ->map(fn (InventoryLocation $location) => [...$location->toPayload(), 'id' => $location->id, 'breadcrumb' => InventoryWarehouseCatalog::breadcrumb($location)])
                 ->values(),
+            'warehouses' => InventoryWarehouse::payloadFor(),
             'familyId' => (int) CurrentFamily::id(),
             'pendingCount' => count($queue),
         ]);
@@ -44,6 +45,15 @@ class InventoryReceiptController extends Controller
             'lines.*.quantity' => ['required_with:lines', 'string', 'max:32'],
             'lines.*.expires_on' => ['sometimes', 'nullable', 'date'],
             'lines.*.lot_code' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'lines.*.assets' => ['sometimes', 'array'],
+            'lines.*.count' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'assets' => ['sometimes', 'array', 'max:100'],
+            'count' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'asset_tag' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'serial_number' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'condition' => ['sometimes', 'nullable', 'string', 'max:24'],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ]), $request->user()->id);
 
         return back();

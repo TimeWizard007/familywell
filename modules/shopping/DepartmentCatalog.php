@@ -27,6 +27,8 @@ class DepartmentCatalog
         'hammer', 'shovel', 'sprout', 'droplets', 'zap', 'paint-roller', 'bolt', 'ruler', 'plug', 'pill',
         'tablets', 'baby', 'bath', 'sparkles', 'heart-pulse', 'shirt', 'shopping-bag', 'gift', 'flower',
         'leaf', 'dog', 'home', 'star', 'box', 'tag',
+        'cpu', 'sofa', 'briefcase', 'car', 'dumbbell', 'puzzle', 'cog',
+        'utensils', 'shower-head', 'washing-machine', 'house',
     ];
 
     public static function icon(string $icon): string
@@ -43,13 +45,62 @@ class DepartmentCatalog
     public const OWNED_SLUGS = [
         'produce', 'dairy', 'bakery', 'pantry', 'household', 'frozen', 'meat', 'beverages', 'other',
         'baby', 'personal-care',
+        'hand-tools', 'power-tools', 'gardening', 'plumbing', 'electrical', 'paint', 'hardware',
+        'medicine', 'vitamins', 'electronics', 'appliances', 'furniture', 'office', 'automotive',
+        'clothing', 'sports', 'toys', 'spare-parts',
     ];
 
-    /** Grocery built-ins for a family that does not have them yet. Does not rewrite an existing row. */
+    /**
+     * Canonical family builtins. Does not rewrite an existing row. If Other was last, newly added
+     * builtins are placed before it so Other remains the default fallback. Customized order is kept.
+     */
     public static function ensureBuiltins(int $familyId): void
     {
-        foreach (StoreTemplates::default() as [$slug, $name, $icon]) {
+        if (! Schema::hasTable('shopping_departments') || $familyId < 1) {
+            return;
+        }
+        if (! SharedProductCategories::schemaReady()) {
+            // Code may be live before the P1 schema exists. Keep the invite.11 grocery seed only.
+            $other = self::findSlug($familyId, self::FALLBACK);
+            $max = ShoppingDepartment::withoutGlobalScope('family')->where('family_id', $familyId)->max('position');
+            $otherWasLast = $other === null || $max === null || (int) $other->position === (int) $max;
+            foreach (StoreTemplates::default() as [$slug, $name, $icon]) {
+                self::placeBuiltin($familyId, $slug, $name, $icon);
+            }
+            if ($otherWasLast) {
+                self::pinOtherLast($familyId);
+            }
+
+            return;
+        }
+        SharedProductCategories::ensure($familyId);
+        if (SharedProductCategories::migrationCompleted($familyId) || ! self::inventoryFamilyLooksPopulated($familyId)) {
+            self::placeMissingBuiltins($familyId);
+        }
+    }
+
+    private static function inventoryFamilyLooksPopulated(int $familyId): bool
+    {
+        return Schema::hasTable('inventory_categories')
+            && DB::table('inventory_categories')->where('family_id', $familyId)->whereIn('key', ['food', 'drinks', 'cleaning', 'bathroom', 'laundry'])->exists();
+    }
+
+    /** Insert missing canonical builtins. Does not rewrite inventory keys or drop projection rows. */
+    public static function placeMissingBuiltins(int $familyId): void
+    {
+        if (! Schema::hasTable('shopping_departments') || $familyId < 1) {
+            return;
+        }
+        $other = self::findSlug($familyId, self::FALLBACK);
+        $max = ShoppingDepartment::withoutGlobalScope('family')->where('family_id', $familyId)->max('position');
+        $otherWasLast = $other === null || $max === null || (int) $other->position === (int) $max;
+
+        foreach (SharedProductCategories::builtins() as [$slug, $name, $icon]) {
             self::placeBuiltin($familyId, $slug, $name, $icon);
+        }
+
+        if ($otherWasLast) {
+            self::pinOtherLast($familyId);
         }
     }
 
@@ -102,6 +153,7 @@ class DepartmentCatalog
         if (! $row->wasRecentlyCreated) {
             return self::existingOrFail($row, $reuse);
         }
+        SharedProductCategories::syncProjection($familyId);
 
         return $row;
     }
@@ -134,6 +186,7 @@ class DepartmentCatalog
                 self::propagateName($locked, $previous);
                 $dept->setRawAttributes($locked->getAttributes());
                 $dept->syncOriginal();
+                SharedProductCategories::syncProjection((int) $locked->family_id);
             });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['name' => Translations::get('shopping.department_exists')]);
@@ -168,6 +221,7 @@ class DepartmentCatalog
             }
             $dept->setRawAttributes($locked->getAttributes());
             $dept->syncOriginal();
+            SharedProductCategories::syncProjection((int) $locked->family_id);
         });
     }
 
@@ -178,6 +232,7 @@ class DepartmentCatalog
         }
         $dept->archived_at = $dept->archived_at ?? now();
         $dept->save();
+        SharedProductCategories::syncProjection((int) $dept->family_id);
     }
 
     /** @param  list<string>  $slugs */
@@ -189,6 +244,7 @@ class DepartmentCatalog
                 ->where('slug', $slug)
                 ->update(['position' => $i]);
         }
+        SharedProductCategories::syncProjection($familyId);
     }
 
     /**
@@ -397,6 +453,68 @@ class DepartmentCatalog
         return $existing;
     }
 
+    public static function insertCustom(int $familyId, string $slug, string $name, string $icon): ShoppingDepartment
+    {
+        return self::insert($familyId, $slug, $name, $icon, self::nextPosition($familyId));
+    }
+
+    /**
+     * Migration insert that keeps an independent identity. A matching name or slug is not reused.
+     * The stored name and slug are suffixed until both unique constraints accept the row.
+     */
+    public static function insertIndependent(int $familyId, string $slug, string $name, string $icon, ?string $archivedAt = null, ?int $position = null): ShoppingDepartment
+    {
+        $baseName = self::fit($name === '' ? $slug : $name);
+        $baseSlug = Str::slug(str_replace('_', '-', $slug)) ?: Str::slug($baseName) ?: 'category';
+        $candidateName = $baseName;
+        $candidateSlug = $baseSlug;
+        for ($i = 0; $i < 50; $i++) {
+            $nameTaken = self::findKey($familyId, Quantity::nameKey($candidateName)) !== null;
+            $slugTaken = self::findSlug($familyId, $candidateSlug) !== null;
+            if (! $nameTaken && ! $slugTaken) {
+                $row = new ShoppingDepartment([
+                    'slug' => $candidateSlug,
+                    'name' => $candidateName,
+                    'name_key' => Quantity::nameKey($candidateName),
+                    'icon' => self::icon($icon),
+                    'position' => $position ?? self::nextPosition($familyId),
+                    'archived_at' => $archivedAt,
+                ]);
+                $row->family_id = $familyId;
+                try {
+                    DB::transaction(fn () => $row->save());
+
+                    return $row;
+                } catch (UniqueConstraintViolationException) {
+                    // Nested transaction rolls back to a savepoint, so a unique race does not abort the family migration.
+                }
+            }
+            $suffix = $i === 0 ? $baseSlug : $baseSlug.'-'.($i + 1);
+            $candidateSlug = self::freeSlug($familyId, $suffix);
+            $candidateName = self::fit($baseName.' ('.$suffix.')');
+        }
+
+        throw ValidationException::withMessages(['name' => Translations::get('shopping.department_exists')]);
+    }
+
+    public static function nextFreeSlug(int $familyId, string $base): string
+    {
+        return self::freeSlug($familyId, $base);
+    }
+
+    private static function pinOtherLast(int $familyId): void
+    {
+        $other = self::findSlug($familyId, self::FALLBACK);
+        if (! $other) {
+            return;
+        }
+        $max = (int) ShoppingDepartment::withoutGlobalScope('family')->where('family_id', $familyId)->max('position');
+        if ((int) $other->position < $max) {
+            $other->position = $max + 1;
+            $other->save();
+        }
+    }
+
     private static function insert(int $familyId, string $slug, string $name, string $icon, int $position): ShoppingDepartment
     {
         $name = self::fit($name);
@@ -417,7 +535,7 @@ class DepartmentCatalog
                 'position' => $position,
             ]);
             $row->family_id = $familyId;
-            $row->save();
+            self::saveRow($row);
 
             return $row;
         } catch (UniqueConstraintViolationException) {
@@ -433,10 +551,25 @@ class DepartmentCatalog
                 'position' => $position,
             ]);
             $row->family_id = $familyId;
-            $row->save();
+            self::saveRow($row);
 
             return $row;
         }
+    }
+
+    /**
+     * Nested transactions become savepoints. A unique race inside a family migration must not
+     * abort the outer PostgreSQL transaction. Outside a transaction the insert stays a single statement
+     * so a concurrent winner committed by another connection remains visible.
+     */
+    private static function saveRow(ShoppingDepartment $row): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql' && DB::transactionLevel() > 0) {
+            DB::transaction(fn () => $row->save());
+
+            return;
+        }
+        $row->save();
     }
 
     private static function disambiguate(int $familyId, string $name, string $store, int $id): string
@@ -500,7 +633,13 @@ class DepartmentCatalog
     /** @return list<string> */
     private static function equivalentNames(string $slug, string $canonical): array
     {
-        return array_values(array_unique([$canonical, ...StoreTemplates::builtinNames($slug)]));
+        $names = [$canonical, ...StoreTemplates::builtinNames($slug)];
+        $shared = SharedProductCategories::englishName($slug);
+        if ($shared) {
+            $names[] = $shared;
+        }
+
+        return array_values(array_unique($names));
     }
 
     private static function slugIsThisCategory(string $slug, ShoppingDepartment $row, string $canonical): bool

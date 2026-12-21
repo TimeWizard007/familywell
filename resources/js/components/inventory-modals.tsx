@@ -12,6 +12,7 @@ import { addQty, subQty, trimQty } from '@/lib/exact-qty';
 import { useT, type TFn } from '@/lib/i18n';
 import { byKey, catLabel, fmtNumber, locLabel, unitLabel, type InvCategory, type InvItem, type InvLocation, type InvUnit } from '@/lib/inventory';
 import { save as saveInBackground } from '@/lib/save';
+import { aisleIcon } from '@/lib/shopping';
 
 // A field label styled like the rest of the app's form controls.
 function FieldLabel({ children }: { children: React.ReactNode }) {
@@ -123,6 +124,7 @@ export function ItemFormModal({
             min_quantity: d.min_quantity === '' ? '0' : d.min_quantity,
             target_quantity: d.target_quantity === '' ? null : d.target_quantity,
             category: d.category || null,
+            category_contract: 'canonical',
             location: d.location || null,
             shop: d.shop || null,
             expires_at: d.expires_at || null,
@@ -240,7 +242,7 @@ export function ItemFormModal({
                         searchable
                         fallbackIcon={Package}
                         placeholder={t('inventory.pick_category')}
-                        options={categories.map((c) => ({ value: c.key, label: catLabel(t, c.key, catMap) }))}
+                        options={categories.filter((c) => !c.archived).map((c) => ({ value: c.key, label: catLabel(t, c.key, catMap), icon: aisleIcon(c.icon) }))}
                         selected={data.category ? [data.category] : []}
                         onChange={(next) => setData('category', next[0] ?? '')}
                         onCreate={(name) => setData('category', name)}

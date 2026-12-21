@@ -17,6 +17,8 @@ use Modules\Inventory\InventoryReplenishment;
 use Modules\Inventory\InventorySetting;
 use Modules\Inventory\InventoryShoppingOccurrence;
 use Modules\Notifications\PushAlert;
+use Modules\Shopping\DepartmentCatalog;
+use Modules\Shopping\SharedProductCategories;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
 use Modules\Shopping\ShoppingShop;
@@ -47,7 +49,7 @@ function makeItem(array $attrs = []): InventoryItem
         'name' => 'Thing',
         'quantity' => 5,
         'unit' => 'pieces',
-        'category' => 'food',
+        'category' => 'produce',
         'location' => 'pantry',
         'min_quantity' => 0,
         'auto_replenish' => true,
@@ -179,7 +181,7 @@ it('creates an item, logs its opening stock, and derives the right state', funct
         'name' => 'Eggs',
         'quantity' => 12,
         'unit' => 'pieces',
-        'category' => 'food',
+        'category' => 'produce',
         'location' => 'fridge',
         'min_quantity' => 6,
         'auto_replenish' => true,
@@ -314,9 +316,9 @@ it('resolves a typed category/location name into a new custom key', function () 
     ])->assertRedirect();
 
     $item = InventoryItem::where('name', 'Cat food')->firstOrFail();
-    expect($item->category)->toBe('pet');
+    expect($item->category)->not->toBeNull();
     expect($item->location)->toBe('balcony');
-    expect(InventoryCategory::where('key', 'pet')->where('is_default', false)->exists())->toBeTrue();
+    expect(InventoryCategory::where('key', $item->category)->where('name', 'Pet')->where('is_default', false)->exists())->toBeTrue();
     expect(InventoryLocation::where('key', 'balcony')->where('is_default', false)->exists())->toBeTrue();
 });
 
@@ -328,11 +330,11 @@ it('reuses a built-in category when its display name is typed (no duplicate)', f
         'name' => 'Bread',
         'quantity' => 1,
         'unit' => 'pieces',
-        'category' => 'Food', // slugs to the built-in `food`
+        'category' => 'Fruit & Vegetables',
     ])->assertRedirect();
 
-    expect(InventoryItem::where('name', 'Bread')->firstOrFail()->category)->toBe('food');
-    expect(InventoryCategory::where('key', 'food')->count())->toBe(1); // not duplicated
+    expect(InventoryItem::where('name', 'Bread')->firstOrFail()->category)->toBe('produce');
+    expect(InventoryCategory::where('key', 'produce')->count())->toBe(1); // not duplicated
 });
 
 it('validates the write payload', function () {
@@ -445,9 +447,9 @@ it('flags an otherwise-fine item as stale only after it goes quiet, never a low 
 it('computes category counts (items + attention), family-scoped, ignoring unknowns', function () {
     [$familyA, $usersA] = inventoryFamily();
 
-    makeItem(['name' => 'Rice', 'category' => 'food', 'quantity' => 8, 'min_quantity' => 2]);   // food, good
-    makeItem(['name' => 'Milk', 'category' => 'food', 'quantity' => 1, 'min_quantity' => 2]);   // food, low
-    makeItem(['name' => 'Salt', 'category' => 'food', 'quantity' => null, 'min_quantity' => 5]); // food, unknown (not low/empty)
+    makeItem(['name' => 'Rice', 'category' => 'produce', 'quantity' => 8, 'min_quantity' => 2]);   // produce, good
+    makeItem(['name' => 'Milk', 'category' => 'produce', 'quantity' => 1, 'min_quantity' => 2]);   // produce, low
+    makeItem(['name' => 'Salt', 'category' => 'produce', 'quantity' => null, 'min_quantity' => 5]); // produce, unknown (not low/empty)
 
     // A second family's food item must not bleed into family A's counts.
     $userB = User::factory()->create();
@@ -455,15 +457,15 @@ it('computes category counts (items + attention), family-scoped, ignoring unknow
     $familyB->members()->attach($userB, ['role' => 'admin']);
     CurrentFamily::set($familyB->id);
     app(ModuleRegistry::class)->enable('inventory', $familyB->id);
-    InventoryItem::create(['name' => 'B-Food', 'category' => 'food', 'quantity' => 0, 'min_quantity' => 1, 'family_id' => $familyB->id]);
+    InventoryItem::create(['name' => 'B-Food', 'category' => 'produce', 'quantity' => 0, 'min_quantity' => 1, 'family_id' => $familyB->id]);
 
     session(['active_family_id' => $familyA->id]);
     CurrentFamily::set($familyA->id);
 
     actingAs($usersA[0])->get('/m/inventory/categories')->assertOk()->assertInertia(
         fn ($p) => $p->component('inventory/categories')
-            ->where('categories.0.key', 'food')
-            ->where('categories.0.count', 3)      // 3 food items in family A (unknown included in the total)
+            ->where('categories.0.key', 'produce')
+            ->where('categories.0.count', 3)      // 3 produce items in family A (unknown included in the total)
             ->where('categories.0.attention', 1) // only the low one needs attention; unknown does not
             ->etc()
     );
@@ -492,13 +494,12 @@ it('lets an admin add a custom category with an icon and assign it to an item', 
 
     actingAs($users[0])->post('/m/inventory/categories', ['name' => 'Pet', 'icon' => 'dog'])->assertRedirect();
 
-    $cat = InventoryCategory::where('key', 'pet')->firstOrFail();
+    $cat = InventoryCategory::where('name', 'Pet')->firstOrFail();
     expect($cat->is_default)->toBeFalse();
     expect($cat->icon)->toBe('dog');
 
-    // The new category can be assigned to an item.
-    actingAs($users[0])->post('/m/inventory/items', ['name' => 'Kibble', 'quantity' => 2, 'unit' => 'boxes', 'category' => 'pet'])->assertRedirect();
-    expect(InventoryItem::where('name', 'Kibble')->firstOrFail()->category)->toBe('pet');
+    actingAs($users[0])->post('/m/inventory/items', ['name' => 'Kibble', 'quantity' => 2, 'unit' => 'boxes', 'category' => $cat->key])->assertRedirect();
+    expect(InventoryItem::where('name', 'Kibble')->firstOrFail()->category)->toBe($cat->key);
 });
 
 it('lets an admin add a custom location and assign it', function () {
@@ -531,19 +532,23 @@ it('blocks a non-admin from managing categories/locations', function () {
     actingAs($users[1])->get('/m/inventory/locations')->assertOk();
 });
 
-it('will not delete a category that is still in use, but deletes an empty one', function () {
+it('archives a category without dropping historical item references', function () {
     [, $users] = inventoryFamily();
 
     InventoryCategory::ensureDefaults();
-    $used = InventoryCategory::create(['key' => 'pet', 'name' => 'Pet', 'icon' => 'dog', 'color' => '#6B7A99', 'is_default' => false, 'position' => 20]);
-    $empty = InventoryCategory::create(['key' => 'garden', 'name' => 'Garden', 'icon' => 'flower', 'color' => '#7A9A80', 'is_default' => false, 'position' => 21]);
-    makeItem(['name' => 'Kibble', 'category' => 'pet']);
+    actingAs($users[0])->post('/m/inventory/categories', ['name' => 'Pet', 'icon' => 'dog'])->assertRedirect();
+    actingAs($users[0])->post('/m/inventory/categories', ['name' => 'Garden', 'icon' => 'flower'])->assertRedirect();
+    $used = InventoryCategory::where('name', 'Pet')->firstOrFail();
+    $empty = InventoryCategory::where('name', 'Garden')->firstOrFail();
+    makeItem(['name' => 'Kibble', 'category' => $used->key]);
 
-    actingAs($users[0])->delete("/m/inventory/categories/{$used->id}")->assertSessionHasErrors('category');
-    expect(InventoryCategory::find($used->id))->not->toBeNull(); // still there
+    actingAs($users[0])->delete("/m/inventory/categories/{$used->id}")->assertRedirect();
+    expect(InventoryCategory::find($used->id))->not->toBeNull()
+        ->and(InventoryCategory::find($used->id)->archived_at)->not->toBeNull()
+        ->and(InventoryItem::where('name', 'Kibble')->firstOrFail()->category)->toBe($used->key);
 
     actingAs($users[0])->delete("/m/inventory/categories/{$empty->id}")->assertRedirect();
-    expect(InventoryCategory::find($empty->id))->toBeNull();
+    expect(InventoryCategory::find($empty->id)->archived_at)->not->toBeNull();
 });
 
 // ---------------------------------------------------------------------------------------------------
@@ -555,57 +560,58 @@ it('will not delete a category that is still in use, but deletes an empty one', 
 
 it('renames a custom category, keeping its stable key', function () {
     [, $users] = inventoryFamily();
-    $cat = InventoryCategory::create(['key' => 'pet', 'name' => 'Pet', 'icon' => 'dog', 'color' => '#6B7A99', 'is_default' => false, 'position' => 20]);
+    actingAs($users[0])->post('/m/inventory/categories', ['name' => 'Pet', 'icon' => 'dog'])->assertRedirect();
+    $cat = InventoryCategory::where('name', 'Pet')->firstOrFail();
+    $key = $cat->key;
 
     actingAs($users[0])->patch("/m/inventory/categories/{$cat->id}", ['name' => 'Pets & Animals'])->assertRedirect();
 
     $cat->refresh();
     expect($cat->name)->toBe('Pets & Animals')
-        ->and($cat->key)->toBe('pet')            // key stable
+        ->and($cat->key)->toBe($key)
         ->and($cat->is_default)->toBeFalse();
 });
 
 it('renames a seeded default category, detaching it from its localised label', function () {
     [, $users] = inventoryFamily();
     InventoryCategory::ensureDefaults();
-    $food = InventoryCategory::where('key', 'food')->firstOrFail();
-    expect($food->is_default)->toBeTrue();
+    $produce = InventoryCategory::where('key', 'produce')->firstOrFail();
+    expect($produce->is_default)->toBeTrue();
 
-    makeItem(['name' => 'Bread', 'category' => 'food']); // an item on the default, to prove it keeps resolving
+    makeItem(['name' => 'Bread', 'category' => 'produce']);
 
-    actingAs($users[0])->patch("/m/inventory/categories/{$food->id}", ['name' => 'Groceries'])->assertRedirect();
+    actingAs($users[0])->patch("/m/inventory/categories/{$produce->id}", ['name' => 'Groceries'])->assertRedirect();
 
-    $food->refresh();
-    expect($food->name)->toBe('Groceries')
-        ->and($food->is_default)->toBeFalse()    // a renamed default becomes the family's own -> uses name, not i18n
-        ->and($food->key)->toBe('food');         // key stable, the item still points at `food`
+    $produce->refresh();
+    expect($produce->name)->toBe('Groceries')
+        ->and($produce->is_default)->toBeTrue()
+        ->and($produce->key)->toBe('produce');
 
-    // Reflects on the categories screen (food is position 0).
     actingAs($users[0])->get('/m/inventory/categories')->assertInertia(
-        fn ($p) => $p->where('categories.0.key', 'food')->where('categories.0.name', 'Groceries')->where('categories.0.isDefault', false)->etc()
+        fn ($p) => $p->where('categories.0.key', 'produce')->where('categories.0.name', 'Groceries')->etc()
     );
 });
 
 it('changes a default category icon without detaching its localised label', function () {
     [, $users] = inventoryFamily();
     InventoryCategory::ensureDefaults();
-    $food = InventoryCategory::where('key', 'food')->firstOrFail();
+    $produce = InventoryCategory::where('key', 'produce')->firstOrFail();
 
-    actingAs($users[0])->patch("/m/inventory/categories/{$food->id}", ['icon' => 'cat'])->assertRedirect();
+    actingAs($users[0])->patch("/m/inventory/categories/{$produce->id}", ['icon' => 'apple'])->assertRedirect();
 
-    $food->refresh();
-    expect($food->icon)->toBe('cat')
-        ->and($food->is_default)->toBeTrue()     // an icon-only edit keeps the default localised
-        ->and($food->name)->toBe('Food');
+    $produce->refresh();
+    expect($produce->icon)->toBe('apple')
+        ->and($produce->is_default)->toBeTrue()
+        ->and($produce->name)->toBe('Fruit & Vegetables');
 });
 
 it('validates a category rename (name required, max 40)', function () {
     [, $users] = inventoryFamily();
     InventoryCategory::ensureDefaults();
-    $food = InventoryCategory::where('key', 'food')->firstOrFail();
+    $produce = InventoryCategory::where('key', 'produce')->firstOrFail();
 
-    actingAs($users[0])->patch("/m/inventory/categories/{$food->id}", ['name' => ''])->assertSessionHasErrors('name');
-    actingAs($users[0])->patch("/m/inventory/categories/{$food->id}", ['name' => str_repeat('a', 41)])->assertSessionHasErrors('name');
+    actingAs($users[0])->patch("/m/inventory/categories/{$produce->id}", ['name' => ''])->assertSessionHasErrors('name');
+    actingAs($users[0])->patch("/m/inventory/categories/{$produce->id}", ['name' => str_repeat('a', 61)])->assertSessionHasErrors('name');
 });
 
 it('renames and re-icons a seeded default location, and it reflects on the items screen', function () {
@@ -647,15 +653,15 @@ it('blocks a non-admin from renaming or deleting a category/location', function 
     [, $users] = inventoryFamily(2); // users[1] is a plain member
     InventoryCategory::ensureDefaults();
     InventoryLocation::ensureDefaults();
-    $food = InventoryCategory::where('key', 'food')->firstOrFail();
+    $produce = InventoryCategory::where('key', 'produce')->firstOrFail();
     $kitchen = InventoryLocation::where('key', 'kitchen')->firstOrFail();
 
-    actingAs($users[1])->patch("/m/inventory/categories/{$food->id}", ['name' => 'X'])->assertForbidden();
-    actingAs($users[1])->delete("/m/inventory/categories/{$food->id}")->assertForbidden();
+    actingAs($users[1])->patch("/m/inventory/categories/{$produce->id}", ['name' => 'X'])->assertForbidden();
+    actingAs($users[1])->delete("/m/inventory/categories/{$produce->id}")->assertForbidden();
     actingAs($users[1])->patch("/m/inventory/locations/{$kitchen->id}", ['name' => 'X'])->assertForbidden();
     actingAs($users[1])->delete("/m/inventory/locations/{$kitchen->id}")->assertForbidden();
 
-    expect($food->fresh()->name)->toBe('Food');
+    expect($produce->fresh()->name)->toBe('Fruit & Vegetables');
 });
 
 it('will not let an admin manage another family\'s category', function () {
@@ -666,7 +672,9 @@ it('will not let an admin manage another family\'s category', function () {
     $familyB->members()->attach($userB, ['role' => 'admin']);
     CurrentFamily::set($familyB->id);
     app(ModuleRegistry::class)->enable('inventory', $familyB->id);
-    $catB = InventoryCategory::create(['key' => 'pet', 'name' => 'Pet', 'icon' => 'dog', 'color' => '#6B7A99', 'is_default' => false, 'position' => 20, 'family_id' => $familyB->id]);
+    DepartmentCatalog::provision($familyB->id, 'Pet', 'dog', false);
+    SharedProductCategories::syncProjection($familyB->id);
+    $catB = InventoryCategory::withoutGlobalScopes()->where('family_id', $familyB->id)->where('name', 'Pet')->firstOrFail();
 
     session(['active_family_id' => $familyA->id]);
     CurrentFamily::set($familyA->id);

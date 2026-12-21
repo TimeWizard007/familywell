@@ -136,6 +136,10 @@ class StoreTemplates
         foreach (self::LEGACY_NAMES[$slug] ?? [] as $legacy) {
             $names[$legacy] = true;
         }
+        $shared = SharedProductCategories::englishName($slug);
+        if ($shared) {
+            $names[$shared] = true;
+        }
 
         return array_keys($names);
     }
@@ -168,6 +172,10 @@ class StoreTemplates
         $other = self::nonGroceryTemplate($slug, $name);
         if ($other !== null) {
             return self::templateKey($other, $slug);
+        }
+        $shared = SharedProductCategories::labelKey($slug, $name);
+        if ($shared !== null) {
+            return $shared;
         }
 
         return null;

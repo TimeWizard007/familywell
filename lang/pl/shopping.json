@@ -406,5 +406,14 @@
     "inventory_link_forbidden": "Ta lista nie może powiązać produktów z zapasów.",
     "inventory_link_invalid": "Wybierz produkt z katalogu rodziny.",
     "put_away_purchases": "Odłóż powiązane zakupy",
-    "scan_product": "Skanuj produkt"
+    "scan_product": "Skanuj produkt",
+    "aisle_electronics": "Elektronika",
+    "aisle_appliances": "Sprzęt AGD",
+    "aisle_furniture": "Meble",
+    "aisle_office": "Artykuły biurowe",
+    "aisle_automotive": "Motoryzacja",
+    "aisle_clothing": "Odzież i obuwie",
+    "aisle_sports": "Sprzęt sportowy",
+    "aisle_toys": "Zabawki",
+    "aisle_spare_parts": "Części zamienne"
 }

@@ -11,6 +11,7 @@ use Modules\Inventory\InventoryOff;
 use Modules\Inventory\InventoryProduct;
 use Modules\Inventory\InventoryScan;
 use Modules\Inventory\InventoryStock;
+use Modules\Inventory\InventoryTracking;
 
 // Shared lookups + payload shape for the Inventory MCP tools. Stock is family-wide (no per-item sharing:
 // every member sees and edits the same items, like the web UI), so the BelongsToFamily scope under
@@ -45,6 +46,9 @@ class InventoryData
             'product_public_id' => $i->product_id
                 ? InventoryProduct::query()->where('id', $i->product_id)->value('public_id')
                 : null,
+            'tracking_mode' => $i->product_id
+                ? InventoryTracking::mode(InventoryProduct::query()->find($i->product_id))
+                : 'consumable',
         ];
     }
 
@@ -74,6 +78,8 @@ class InventoryData
             'name' => $product->name,
             'brand' => $product->brand,
             'archived' => $product->archived_at !== null,
+            'tracking_mode' => InventoryTracking::mode($product),
+            'model' => $product->model,
             'unit' => $product->stockUnit?->key,
             'stock_state' => $product->stock_state,
             'on_hand' => $snapshot['onHand'],
@@ -128,7 +134,8 @@ class InventoryData
             'unit' => $schema->string()->description('Unit the quantity is counted in.')->enum(InventoryItem::UNITS),
             'min_quantity' => $schema->string()->description('At or below this the item is "low" (0 = no low alert). Exact decimal string.'),
             'target_quantity' => $schema->string()->description('The "full" level a purchase tops it up to. Exact decimal string.'),
-            'category' => $schema->string()->description('Category key or name; a new name creates the category.'),
+            'category' => $schema->string()->description('Canonical category key or name. After the shared-taxonomy upgrade, household means Household Cleaning only when category_contract=canonical. Legacy Inventory household must be sent as supplies, or as household with category_contract=legacy. drinks and cleaning remain accepted aliases. A bare household on a migrated family is rejected.'),
+            'category_contract' => $schema->string()->description('canonical or legacy. Required when category is the ambiguous key household on a migrated family. New clients should send canonical.'),
             'location' => $schema->string()->description('Location key or name; a new name creates the location.'),
             'shop' => $schema->string()->description('Where it is usually bought (shop name).'),
             'expires_on' => $schema->string()->format('date')->description('YYYY-MM-DD.'),

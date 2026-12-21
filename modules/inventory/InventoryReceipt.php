@@ -13,7 +13,7 @@ class InventoryReceipt extends Model
     protected $table = 'inventory_receipts';
 
     protected $fillable = [
-        'family_id', 'occurrence_id', 'movement_id', 'quantity_stock', 'idempotency_key', 'reversed_at',
+        'family_id', 'occurrence_id', 'movement_id', 'quantity_stock', 'idempotency_key', 'payload_hash', 'reversed_at',
     ];
 
     protected $casts = [

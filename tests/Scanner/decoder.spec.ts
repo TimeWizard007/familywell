@@ -27,6 +27,16 @@ test('browser WASM decoder reads synthetic retail and QR fixtures from local ass
         margin: 4,
         width: 256,
     });
+    const assetQr = await QRCode.toBuffer('https://familywell.test/m/inventory/a/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', {
+        type: 'png',
+        margin: 4,
+        width: 256,
+    });
+    const warehouseQr = await QRCode.toBuffer('https://familywell.test/m/inventory/w/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', {
+        type: 'png',
+        margin: 4,
+        width: 256,
+    });
 
     const html = `<!doctype html><html><body>
       <img id="ean8" src="data:image/png;base64,${ean8.toString('base64')}" />
@@ -34,6 +44,8 @@ test('browser WASM decoder reads synthetic retail and QR fixtures from local ass
       <img id="upca" src="data:image/png;base64,${upca.toString('base64')}" />
       <img id="upce" src="data:image/png;base64,${upce.toString('base64')}" />
       <img id="qr" src="data:image/png;base64,${qr.toString('base64')}" />
+      <img id="assetQr" src="data:image/png;base64,${assetQr.toString('base64')}" />
+      <img id="warehouseQr" src="data:image/png;base64,${warehouseQr.toString('base64')}" />
       <script type="module">
         import { BarcodeDetector, prepareZXingModule } from '/ponyfill.js';
         prepareZXingModule({
@@ -55,6 +67,8 @@ test('browser WASM decoder reads synthetic retail and QR fixtures from local ass
           upca: await read('upca'),
           upce: await read('upce'),
           qr: await read('qr'),
+          assetQr: await read('assetQr'),
+          warehouseQr: await read('warehouseQr'),
         });
       </script></body></html>`;
 
@@ -99,6 +113,8 @@ test('browser WASM decoder reads synthetic retail and QR fixtures from local ass
         expect(digits(result.upca)).toBe('00036000291452');
         expect(['00012345000065', '00000001234565']).toContain(digits(result.upce));
         expect(result.qr).toContain('/m/inventory/l/');
+        expect(result.assetQr).toContain('/m/inventory/a/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+        expect(result.warehouseQr).toContain('/m/inventory/w/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
         expect(['chromium', 'webkit']).toContain(browserName);
         expect(seen.some((url) => url.includes('jsdelivr') || url.includes('cdn.'))).toBeFalsy();
         expect(seen.some((url) => url.endsWith('/zxing_reader.wasm'))).toBeTruthy();

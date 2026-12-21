@@ -125,7 +125,7 @@ final class InventoryCutover
             ]);
 
             if (! ExactQty::isZero($qty)) {
-                DB::table('inventory_movement_lines')->insert([
+                $line = [
                     'family_id' => $familyId,
                     'movement_id' => $movementId,
                     'product_id' => $product->id,
@@ -133,7 +133,11 @@ final class InventoryCutover
                     'batch_id' => $batchId,
                     'delta' => $qty,
                     'ordinal' => 1,
-                ]);
+                ];
+                if (Schema::hasColumn('inventory_movement_lines', 'warehouse_id')) {
+                    $line['warehouse_id'] = DB::table('inventory_locations')->where('id', $locationId)->value('warehouse_id');
+                }
+                DB::table('inventory_movement_lines')->insert($line);
             }
 
             $unitKey = DB::table('inventory_units')->where('id', $product->stock_unit_id)->value('key');

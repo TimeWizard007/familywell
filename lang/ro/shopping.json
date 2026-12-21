@@ -392,5 +392,14 @@
     "inventory_link_forbidden": "Lista aceasta nu poate lega produse din inventar.",
     "inventory_link_invalid": "Alege un produs din catalogul familiei.",
     "put_away_purchases": "Pune la loc cumpărăturile legate",
-    "scan_product": "Scanează un produs"
+    "scan_product": "Scanează un produs",
+    "aisle_electronics": "Electronice",
+    "aisle_appliances": "Electrocasnice",
+    "aisle_furniture": "Mobilier",
+    "aisle_office": "Articole de birou",
+    "aisle_automotive": "Auto",
+    "aisle_clothing": "Îmbrăcăminte și încălțăminte",
+    "aisle_sports": "Echipament sportiv",
+    "aisle_toys": "Jucării",
+    "aisle_spare_parts": "Piese de schimb"
 }

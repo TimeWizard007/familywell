@@ -380,5 +380,14 @@
     "inventory_link_forbidden": "Esta lista no puede vincular productos del inventario.",
     "inventory_link_invalid": "Elige un producto del catálogo de la familia.",
     "put_away_purchases": "Guardar compras vinculadas",
-    "scan_product": "Escanear un producto"
+    "scan_product": "Escanear un producto",
+    "aisle_electronics": "Electrónica",
+    "aisle_appliances": "Electrodomésticos",
+    "aisle_furniture": "Muebles",
+    "aisle_office": "Material de oficina",
+    "aisle_automotive": "Automoción",
+    "aisle_clothing": "Ropa y calzado",
+    "aisle_sports": "Equipamiento deportivo",
+    "aisle_toys": "Juguetes",
+    "aisle_spare_parts": "Piezas de recambio"
 }

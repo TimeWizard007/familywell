@@ -44,7 +44,7 @@ per-module `TrashSource`); `trash:purge` removes it for good afterwards.
 | Contacts | `contacts_list` (with search), `contacts_get` | `contacts_create`, `contacts_update`, `contacts_delete` |
 | Birthdays | `birthdays_list` (soonest first, `within_days`) | `birthdays_add`, `birthdays_update`, `birthdays_delete` |
 | Recipes | `recipes_list` (search title / tag / ingredient), `recipes_get`, `recipes_scale` | `recipes_create`, `recipes_update`, `recipes_set_photo`, `recipes_add_to_shopping`, `recipes_delete` |
-| Inventory | `inventory_list`, `inventory_get`, `inventory_list_needs_attention`, `inventory_lookup_barcode` | `inventory_add_item`, `inventory_update_item`, `inventory_adjust_quantity`, `inventory_add_to_shopping`, `inventory_receive`, `inventory_consume`, `inventory_transfer`, `inventory_waste`, `inventory_reverse_movement`, `inventory_delete_item`, `inventory_list_trash`, `inventory_restore` |
+| Inventory | `inventory_list`, `inventory_get`, `inventory_list_needs_attention`, `inventory_lookup_barcode`, `inventory_list_warehouses`, `inventory_get_warehouse`, `inventory_list_locations`, `inventory_list_assets`, `inventory_get_asset`, `inventory_list_asset_maintenance`, `inventory_list_upcoming_maintenance`, `inventory_list_asset_warranties`, `inventory_list_asset_documents` | `inventory_add_item`, `inventory_update_item`, `inventory_adjust_quantity`, `inventory_add_to_shopping`, `inventory_receive`, `inventory_consume`, `inventory_transfer`, `inventory_waste`, `inventory_reverse_movement`, `inventory_delete_item`, `inventory_list_trash`, `inventory_restore`, `inventory_create_warehouse`, `inventory_create_location`, `inventory_register_asset`, `inventory_transfer_assets`, `inventory_update_asset`, `inventory_update_asset_purchase`, `inventory_update_asset_warranty`, `inventory_record_asset_maintenance`, `inventory_close_asset`, `inventory_restore_asset` |
 | Projects | `projects_list`, `projects_get` | `projects_create`, `projects_update`, `projects_add_task`, `projects_update_task`, `projects_delete_task`, `projects_delete` |
 | Calendar | `calendar_list_entries`, `calendar_get_event`, `calendar_list_categories` | `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, `calendar_add_todo`, `calendar_update_todo`, `calendar_delete_todo`, `calendar_add_mark`, `calendar_update_mark`, `calendar_delete_mark`, `calendar_set_day_note`, `calendar_delete_day_note`, `calendar_create_category`, `calendar_update_category`, `calendar_list_trash`, `calendar_restore` |
 
@@ -98,6 +98,45 @@ never changes stock. Open Food Facts is contacted only when `look_up_off` is tru
 Inventory quantities are exact decimal strings. Read `quantity_exact` (also mirrored in `quantity`) and send
 receive, consume, transfer, waste, add, update and adjust amounts as strings such as `"1.001"`. A JSON number
 is formatted at six decimal places after PHP has already decoded it, so it is not the authoritative path.
+
+Inventory and Shopping now share one family category catalog. After the shared-taxonomy upgrade,
+`household` means Household Cleaning and `supplies` means Household Supplies. Invite.11 Inventory used
+`household` for general household supplies, so that stored key is rewritten to `supplies`. `drinks` and
+`cleaning` remain accepted aliases for `beverages` and `household`. Shopping `household` stays Household
+Cleaning. New MCP clients should send canonical keys and `category_contract=canonical`. A migrated family
+rejects a bare `household` write or list filter, because that key is ambiguous. Send `supplies`, or send
+`household` with `category_contract=legacy` to keep the invite.11 Inventory meaning, or
+`category_contract=canonical` to select Household Cleaning. Updates that omit `category` keep the stored
+canonical key.
+
+Inventory warehouses are family-scoped. `inventory_list_warehouses` and `inventory_get_warehouse` list them.
+`inventory_list_locations` accepts an optional `warehouse_id`. `inventory_create_warehouse` and
+`inventory_create_location` are administrator writes. A location create may omit `warehouse_id` when
+`parent_id` already determines the warehouse. Existing location-based receive, consume, transfer and waste
+tools stay compatible: a valid location id determines the warehouse, so clients do not need to send
+`warehouse_id`. Cross-warehouse stock moves still go through `inventory_transfer`. Quantities remain exact
+decimal strings.
+
+Products expose `tracking_mode` (`consumable`, `durable`, `asset`). Generic receive, consume, transfer, waste and
+adjust tools refuse individually tracked products. Those products change stock only through
+`inventory_register_asset` and `inventory_transfer_assets`, or by reversing an asset movement. Shopping
+put-away for an asset product stays pending until each received piece is registered as an identified
+asset. `inventory_receive` on an asset product requires `assets` or `count`, and `occurrence_id` when
+the receipt belongs to a Shopping purchase. Quantity-only receive is refused. Lists accept `limit` and
+`cursor` and return `next_cursor` when more records exist. `inventory_get_asset` also returns
+optional purchase and warranty fields, maintenance, and document metadata. History uses `cursor`
+or `history_cursor`. Maintenance, documents, photos and the combined timeline use
+`maintenance_cursor`, `documents_cursor`, `photos_cursor` and `timeline_cursor`, and return the
+matching `*_next_cursor` when more records exist. `inventory_list_upcoming_maintenance` pages
+plans with `cursor`, recently completed rows with `recent_cursor`, and assets under repair with
+`repair_cursor`. `inventory_update_asset_purchase`
+and `inventory_update_asset_warranty` change those metadata fields and never create a Spending record.
+`inventory_record_asset_maintenance`, `inventory_list_asset_maintenance`, `inventory_list_upcoming_maintenance`
+and `inventory_list_asset_warranties` cover service history and upcoming dates. `inventory_list_asset_documents`
+returns document metadata only: no file contents and no storage paths. `inventory_close_asset` and
+`inventory_restore_asset` end or restore ownership through the authoritative asset service. Category
+filters keep the existing `category_contract` rules: after the shared-taxonomy upgrade a bare
+`household` filter is rejected.
 
 Vehicle deletes run the same path as the app's delete button and free stored files. `vehicles_delete_record` also removes a
 single mileage reading (the app has no button for that): deleting the newest reading, when the odometer still shows

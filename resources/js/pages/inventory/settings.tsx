@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { LayoutGrid, MapPin } from 'lucide-react';
 
 import { Segmented } from '@/components/segmented';
+import { Input } from '@/components/ui/input';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
@@ -21,6 +22,12 @@ type Settings = {
     notifyExpiring: boolean;
     notifyStale: boolean;
     offEnabled: boolean;
+    notifyWarranty: boolean;
+    notifyMaintenance: boolean;
+    warrantyRemindDays: string;
+    warrantyRemindExpiryDay: boolean;
+    maintenanceRemindDays: string;
+    maintenanceRemindOverdue: boolean;
 };
 
 type Props = {
@@ -51,6 +58,12 @@ export default function InventorySettings({ settings, unitSystems, replenishment
         notify_expiring: boolean;
         notify_stale: boolean;
         off_enabled: boolean;
+        notify_warranty: boolean;
+        notify_maintenance: boolean;
+        warranty_remind_days: string;
+        warranty_remind_expiry_day: boolean;
+        maintenance_remind_days: string;
+        maintenance_remind_overdue: boolean;
     }>;
     // Optimistic toggle overlay keyed by the request field name, so a switch flips instantly and only
     // snaps back if the patch fails. Render each toggle's `on` through `flag(field, serverValue)`.
@@ -176,6 +189,46 @@ export default function InventorySettings({ settings, unitSystems, replenishment
                         disabled={!canManage}
                         onToggle={() => toggle('notify_stale', flag('notify_stale', settings.notifyStale))}
                     />
+                    <ToggleRow
+                        label={t('inventory.notify_warranty')}
+                        hint={t('inventory.notify_warranty_hint')}
+                        on={flag('notify_warranty', settings.notifyWarranty)}
+                        disabled={!canManage}
+                        onToggle={() => toggle('notify_warranty', flag('notify_warranty', settings.notifyWarranty))}
+                    />
+                    <ToggleRow
+                        label={t('inventory.notify_maintenance')}
+                        hint={t('inventory.notify_maintenance_hint')}
+                        on={flag('notify_maintenance', settings.notifyMaintenance)}
+                        disabled={!canManage}
+                        onToggle={() => toggle('notify_maintenance', flag('notify_maintenance', settings.notifyMaintenance))}
+                    />
+                    <div className="mt-2 flex flex-col gap-2">
+                        <label className="text-primary text-sm font-medium">{t('inventory.warranty_remind_days')}</label>
+                        <Input
+                            defaultValue={settings.warrantyRemindDays}
+                            disabled={!canManage}
+                            onBlur={(e) => void saveInBackground('patch', route('inventory.settings.update'), { warranty_remind_days: e.target.value })}
+                        />
+                        <ToggleRow
+                            label={t('inventory.warranty_remind_expiry_day')}
+                            on={flag('warranty_remind_expiry_day', settings.warrantyRemindExpiryDay)}
+                            disabled={!canManage}
+                            onToggle={() => toggle('warranty_remind_expiry_day', flag('warranty_remind_expiry_day', settings.warrantyRemindExpiryDay))}
+                        />
+                        <label className="text-primary text-sm font-medium">{t('inventory.maintenance_remind_days')}</label>
+                        <Input
+                            defaultValue={settings.maintenanceRemindDays}
+                            disabled={!canManage}
+                            onBlur={(e) => void saveInBackground('patch', route('inventory.settings.update'), { maintenance_remind_days: e.target.value })}
+                        />
+                        <ToggleRow
+                            label={t('inventory.maintenance_remind_overdue')}
+                            on={flag('maintenance_remind_overdue', settings.maintenanceRemindOverdue)}
+                            disabled={!canManage}
+                            onToggle={() => toggle('maintenance_remind_overdue', flag('maintenance_remind_overdue', settings.maintenanceRemindOverdue))}
+                        />
+                    </div>
                     <p className="text-muted-foreground mt-2 text-xs">{t('inventory.notify_footnote')}</p>
                 </section>
 

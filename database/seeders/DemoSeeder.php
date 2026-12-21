@@ -24,6 +24,9 @@ use Modules\ExpenseImport\ImportBatch;
 use Modules\ExpenseImport\Importer;
 use Modules\ExpenseImport\ImportSetting;
 use Modules\ImportantTodos\ImportantFlag;
+use Modules\Inventory\InventoryAsset;
+use Modules\Inventory\InventoryAssetCare;
+use Modules\Inventory\InventoryAssets;
 use Modules\Inventory\InventoryBarcodes;
 use Modules\Inventory\InventoryCategory;
 use Modules\Inventory\InventoryItem;
@@ -253,10 +256,10 @@ class DemoSeeder extends Seeder
                 ['Sourdough loaf', '1', 'bakery', false], ['Chicken thighs', '2 lb', 'meat', false],
                 ['Frozen mango', '1 bag', 'frozen', true], ['Sparkling water', '12-pack', 'beverages', false],
                 ['Olive oil', '1', 'pantry', false], ['Peanut butter', '1 jar', 'pantry', false],
-                ['Banana chips', '1 bag', 'snacks', false],
+                ['Banana chips', '1 bag', 'sweets', false],
             ]],
             ['Costco run', 'Costco', 'amber', 'store', 'David', [
-                ['Paper towels', '12-pack', 'household', false], ['Rotisserie chicken', '1', 'meat', false],
+                ['Paper towels', '12-pack', 'supplies', false], ['Rotisserie chicken', '1', 'meat', false],
                 ['Kirkland almonds', '1', 'pantry', true], ['Dish soap', '2', 'household', false],
                 ['Blueberries', '2 lb', 'produce', false], ['String cheese', '1 box', 'dairy', true],
                 ['Laundry pods', '1', 'household', false], ['Coffee beans', '2.5 lb', 'pantry', false],
@@ -272,8 +275,8 @@ class DemoSeeder extends Seeder
                 ['Vanilla ice cream', '1', 'frozen', false], ['Sauvignon blanc', '2 bottles', 'beverages', false],
             ]],
             ['Household odds and ends', 'Walmart', 'amber', 'home', 'Sarah', [
-                ['AA batteries', '1 pack', 'household', false], ['Light bulbs (60W LED)', '4', 'household', true],
-                ['Trash bags', '1 box', 'household', false], ['Furnace filter 16x25', '2', 'household', false],
+                ['AA batteries', '1 pack', 'supplies', false], ['Light bulbs (60W LED)', '4', 'supplies', true],
+                ['Trash bags', '1 box', 'supplies', false], ['Furnace filter 16x25', '2', 'supplies', false],
             ]],
         ];
 
@@ -378,30 +381,30 @@ class DemoSeeder extends Seeder
 
         // [name, qty (null = not counted), unit, category, location, min, target, shop, expires in days]
         $items = [
-            ['Paper towels', 1, 'packs', 'household', 'garage', 2, 6, 'Costco', null],          // low
-            ['Dish soap', 0, 'bottles', 'cleaning', 'kitchen', 1, 2, 'Costco', null],            // empty
-            ['Laundry pods', 4, 'pieces', 'laundry', 'other', 10, 60, 'Costco', null],           // low
-            ['Toilet paper', 18, 'pieces', 'bathroom', 'bathroom', 6, 30, 'Costco', null],
-            ['Coffee beans', 0.5, 'kg', 'food', 'pantry', 0.5, 2, 'Costco', null],               // low
-            ['Peanut butter', 1, 'pieces', 'food', 'pantry', 1, 2, "Trader Joe's", 120],          // low
-            ['Whole milk', 1, 'bottles', 'drinks', 'fridge', 1, 2, "Trader Joe's", 3],            // low + expiring
-            ['Eggs', 0, 'pieces', 'food', 'fridge', 6, 24, "Trader Joe's", null],                // empty
-            ['Greek yogurt', 3, 'pieces', 'food', 'fridge', 2, 6, "Trader Joe's", -2],             // expired
-            ['Frozen mango', 2, 'packs', 'food', 'freezer', 1, 3, "Trader Joe's", 200],
-            ['Chicken thighs', 2, 'kg', 'food', 'freezer', 1, 3, 'Costco', 90],
-            ['Sparkling water', 8, 'pieces', 'drinks', 'pantry', 6, 24, 'Costco', null],
-            ['Olive oil', 1, 'bottles', 'food', 'pantry', 1, 2, 'Whole Foods', 300],
-            ['Pasta', 4, 'boxes', 'food', 'pantry', 2, 6, 'Walmart', 400],
-            ['Rice (jasmine)', 3, 'kg', 'food', 'pantry', 1, 5, 'Costco', 500],
-            ['Hand soap refill', 1, 'bottles', 'bathroom', 'bathroom', 1, 2, 'Target', null],    // low
-            ['Shampoo', 2, 'bottles', 'bathroom', 'bathroom', 1, 3, 'Target', null],
-            ['All-purpose cleaner', 1, 'bottles', 'cleaning', 'kitchen', 1, 2, 'Walmart', null], // low
-            ['Trash bags (13 gal)', 40, 'pieces', 'household', 'garage', 20, 100, 'Costco', null],
-            ['AA batteries', 6, 'pieces', 'household', 'other', 8, 24, 'Walmart', null],         // low
-            ['Furnace filter 16x25', 0, 'pieces', 'household', 'garage', 1, 2, 'Home Depot', null], // empty
-            ['Dog food', 1, 'packs', 'other', 'garage', 1, 2, 'Costco', null],                   // low
-            ['Ketchup', null, 'bottles', 'food', 'fridge', 1, 2, 'Walmart', null],               // unknown
-            ['Dishwasher tabs', 30, 'pieces', 'cleaning', 'kitchen', 10, 60, 'Costco', null],
+            ['Paper towels', 1, 'packs', 'supplies', 'garage', 2, 6, 'Costco', null],          // low
+            ['Dish soap', 0, 'bottles', 'household', 'kitchen', 1, 2, 'Costco', null],            // empty
+            ['Laundry pods', 4, 'pieces', 'household', 'other', 10, 60, 'Costco', null],           // low
+            ['Toilet paper', 18, 'pieces', 'personal-care', 'bathroom', 6, 30, 'Costco', null],
+            ['Coffee beans', 0.5, 'kg', 'coffee', 'pantry', 0.5, 2, 'Costco', null],               // low
+            ['Peanut butter', 1, 'pieces', 'pantry', 'pantry', 1, 2, "Trader Joe's", 120],          // low
+            ['Whole milk', 1, 'bottles', 'dairy', 'fridge', 1, 2, "Trader Joe's", 3],            // low + expiring
+            ['Eggs', 0, 'pieces', 'dairy', 'fridge', 6, 24, "Trader Joe's", null],                // empty
+            ['Greek yogurt', 3, 'pieces', 'dairy', 'fridge', 2, 6, "Trader Joe's", -2],             // expired
+            ['Frozen mango', 2, 'packs', 'frozen', 'freezer', 1, 3, "Trader Joe's", 200],
+            ['Chicken thighs', 2, 'kg', 'meat', 'freezer', 1, 3, 'Costco', 90],
+            ['Sparkling water', 8, 'pieces', 'beverages', 'pantry', 6, 24, 'Costco', null],
+            ['Olive oil', 1, 'bottles', 'pantry', 'pantry', 1, 2, 'Whole Foods', 300],
+            ['Pasta', 4, 'boxes', 'pantry', 'pantry', 2, 6, 'Walmart', 400],
+            ['Rice (jasmine)', 3, 'kg', 'pantry', 'pantry', 1, 5, 'Costco', 500],
+            ['Hand soap refill', 1, 'bottles', 'personal-care', 'bathroom', 1, 2, 'Target', null],    // low
+            ['Shampoo', 2, 'bottles', 'personal-care', 'bathroom', 1, 3, 'Target', null],
+            ['All-purpose cleaner', 1, 'bottles', 'household', 'kitchen', 1, 2, 'Walmart', null], // low
+            ['Trash bags (13 gal)', 40, 'pieces', 'supplies', 'garage', 20, 100, 'Costco', null],
+            ['AA batteries', 6, 'pieces', 'supplies', 'other', 8, 24, 'Walmart', null],         // low
+            ['Furnace filter 16x25', 0, 'pieces', 'supplies', 'garage', 1, 2, 'Home Depot', null], // empty
+            ['Dog food', 1, 'packs', 'pet', 'garage', 1, 2, 'Costco', null],                   // low
+            ['Ketchup', null, 'bottles', 'spices', 'fridge', 1, 2, 'Walmart', null],               // unknown
+            ['Dishwasher tabs', 30, 'pieces', 'household', 'kitchen', 10, 60, 'Costco', null],
         ];
 
         foreach ($items as [$name, $qty, $unit, $cat, $loc, $min, $target, $shop, $expires]) {
@@ -418,6 +421,61 @@ class DemoSeeder extends Seeder
         if ($product && $product->barcodes()->doesntExist()) {
             InventoryBarcodes::register($product, '4006381333931', 'ean13');
         }
+        $cord = InventoryItem::create([
+            'name' => $this->t('Extension cord'), 'quantity' => 2, 'unit' => 'pieces', 'category' => 'supplies', 'location' => 'garage',
+            'min_quantity' => 0, 'auto_replenish' => false, 'created_by' => $this->u['Sarah']->id,
+        ]);
+        $cordProduct = InventoryProduct::query()->where('legacy_item_id', $cord->id)->first();
+        $cordProduct?->update(['tracking_mode' => 'durable', 'brand' => 'Brennenstuhl', 'model' => 'Premium 5m', 'auto_replenish' => false]);
+
+        $laptop = InventoryItem::create([
+            'name' => $this->t('Family laptop'), 'quantity' => null, 'unit' => 'pieces', 'category' => 'electronics', 'location' => 'office',
+            'min_quantity' => 0, 'auto_replenish' => false, 'created_by' => $this->u['Sarah']->id,
+        ]);
+        $laptopProduct = InventoryProduct::query()->where('legacy_item_id', $laptop->id)->first();
+        if ($laptopProduct) {
+            $laptopProduct->update(['tracking_mode' => 'asset', 'brand' => 'Lenovo', 'model' => 'ThinkPad', 'auto_replenish' => false, 'stock_unit_id' => $laptopProduct->stock_unit_id]);
+            $office = InventoryLocation::query()->where('key', 'office')->first() ?? InventoryLocation::query()->where('key', 'other')->first();
+            if ($office) {
+                InventoryAssets::register($laptopProduct->fresh(), [
+                    'location_id' => $office->id,
+                    'count' => 1,
+                    'name' => $this->t('Work laptop'),
+                    'serial_number' => 'FW-DEMO-001',
+                    'condition' => 'good',
+                    'idempotency_key' => 'demo-laptop-1',
+                ], $this->u['Sarah']->id);
+                $demoAsset = InventoryAsset::query()->where('serial_number', 'FW-DEMO-001')->first();
+                if ($demoAsset && InventoryAssetCare::schemaReady()) {
+                    InventoryAssetCare::savePurchase($demoAsset, [
+                        'purchased_on' => '2025-03-12',
+                        'purchase_amount' => '4299.00',
+                        'purchase_currency' => 'PLN',
+                        'seller' => 'MediaMarkt',
+                        'invoice_number' => 'FV-DEMO-1',
+                    ], $this->u['Sarah']->id);
+                    InventoryAssetCare::saveWarranty($demoAsset->fresh(), [
+                        'warranty_provider' => 'Lenovo',
+                        'warranty_starts_on' => '2025-03-12',
+                        'warranty_expires_on' => '2027-03-12',
+                    ], $this->u['Sarah']->id);
+                    InventoryAssetCare::addMaintenance($demoAsset->fresh(), [
+                        'serviced_on' => '2026-01-08',
+                        'type' => 'inspection',
+                        'title' => 'Inspection',
+                        'next_service_on' => '2027-01-08',
+                    ], $this->u['Sarah']->id);
+                }
+            }
+        }
+
+        $ssd = InventoryItem::create([
+            'name' => $this->t('Portable SSD'), 'quantity' => null, 'unit' => 'pieces', 'category' => 'electronics', 'location' => 'office',
+            'min_quantity' => 0, 'auto_replenish' => false, 'created_by' => $this->u['Sarah']->id,
+        ]);
+        $ssdProduct = InventoryProduct::query()->where('legacy_item_id', $ssd->id)->first();
+        $ssdProduct?->update(['tracking_mode' => 'asset', 'brand' => 'Samsung', 'model' => 'T7', 'auto_replenish' => false, 'stock_unit_id' => $ssdProduct->stock_unit_id]);
+
         $list = ShoppingList::query()->orderBy('id')->first();
         if ($product && $list) {
             $row = ShoppingItem::create([
@@ -434,6 +492,22 @@ class DemoSeeder extends Seeder
             $row->quantityIntent = Quantity::STRUCTURED;
             $row->save();
             $row->update(['bought' => true]);
+        }
+        if ($ssdProduct && $list) {
+            $pending = ShoppingItem::create([
+                'shopping_list_id' => $list->id,
+                'name' => $ssd->name,
+                'department' => 'electronics',
+                'created_by' => $this->u['Sarah']->id,
+                'inventory_product_id' => $ssdProduct->id,
+                'quantity_mode' => Quantity::STRUCTURED,
+                'quantity_amount' => '2',
+                'quantity_unit' => 'pcs',
+                'quantity' => '2 pcs',
+            ]);
+            $pending->quantityIntent = Quantity::STRUCTURED;
+            $pending->save();
+            $pending->update(['bought' => true]);
         }
     }
 

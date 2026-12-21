@@ -8,6 +8,8 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Modules\Inventory\InventoryAssets;
+use Modules\Inventory\InventoryProduct;
 
 #[IsDestructive]
 class DeleteItem extends Tool
@@ -32,6 +34,10 @@ class DeleteItem extends Tool
         $item = InventoryData::item($request->get('item_id'));
         if (! $item) {
             return $this->notFound('Item');
+        }
+        $product = $item->product_id ? InventoryProduct::query()->find($item->product_id) : InventoryProduct::query()->where('legacy_item_id', $item->id)->first();
+        if ($product) {
+            InventoryAssets::assertNoPossessed($product);
         }
         $item->delete(); // same as the web delete (30-day trash)
 

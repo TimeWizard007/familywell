@@ -380,5 +380,14 @@
     "inventory_link_forbidden": "Den här listan kan inte koppla lagerprodukter.",
     "inventory_link_invalid": "Välj en produkt från familjens katalog.",
     "put_away_purchases": "Ställ undan länkade inköp",
-    "scan_product": "Skanna en produkt"
+    "scan_product": "Skanna en produkt",
+    "aisle_electronics": "Elektronik",
+    "aisle_appliances": "Hushållsapparater",
+    "aisle_furniture": "Möbler",
+    "aisle_office": "Kontorsmaterial",
+    "aisle_automotive": "Fordon",
+    "aisle_clothing": "Kläder och skor",
+    "aisle_sports": "Sportutrustning",
+    "aisle_toys": "Leksaker",
+    "aisle_spare_parts": "Reservdelar"
 }
