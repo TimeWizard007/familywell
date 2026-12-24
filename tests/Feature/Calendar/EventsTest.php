@@ -93,13 +93,10 @@ it('keeps private events private and blocks other families', function () {
     actingAs($users[1])->get('/m/calendar?date=2026-07-10')->assertInertia(fn ($p) => $p->where('items', []));
 
     [, $others] = calendarFamily();
-    // calendarFamily() sets CurrentFamily::id() directly (needed for the synchronous CalendarEvent calls
-    // other tests make without an HTTP round trip). A real request never carries that leftover value in:
-    // SetActiveFamily (which derives it from the session) runs AFTER route-model binding, so at bind time
-    // CurrentFamily is whatever a prior request left it — null on a fresh process/Octane worker. Forgetting
-    // it here reproduces that so the family scope doesn't 404 the binding before canView() gets to say 403.
+    // Other families must not learn that the event exists. Binding now runs after SetActiveFamily,
+    // so the family scope 404s a foreign id instead of leaking a 403 from canView().
     CurrentFamily::forget();
-    actingAs($others[0])->get("/m/calendar/events/{$e->id}")->assertForbidden();
+    actingAs($others[0])->get("/m/calendar/events/{$e->id}")->assertNotFound();
 });
 
 it('expands a repeating event across the range', function () {

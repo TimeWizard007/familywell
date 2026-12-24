@@ -38,13 +38,20 @@ Route::get('/app-version', fn (Request $request) => response()
 // Client-side crash reporter: the frontend ErrorBoundary POSTs here so account/device-specific
 // render errors (that never reach our test accounts) land in the server logs with the page + stack.
 Route::post('/client-error', function (Request $request) {
+    $redact = function (string $value): string {
+        $value = preg_replace('/(Bearer\s+)[A-Za-z0-9._\-]+/i', '$1[redacted]', $value) ?? $value;
+        $value = preg_replace('/(password|token|secret|authorization|cookie)[=:]\s*\S+/i', '$1=[redacted]', $value) ?? $value;
+
+        return $value;
+    };
+    $clip = fn (string $value, int $max) => mb_substr($redact($value), 0, $max);
+
     Log::warning('client-error', [
-        'message' => (string) $request->input('message'),
-        'url' => (string) $request->input('url'),
-        'stack' => mb_substr((string) $request->input('stack', ''), 0, 2000),
-        'storage' => mb_substr((string) $request->input('storage', ''), 0, 2000),
+        'message' => $clip((string) $request->input('message'), 500),
+        'url' => $clip((string) (parse_url((string) $request->input('url'), PHP_URL_PATH) ?: $request->input('url')), 500),
+        'stack' => $clip((string) $request->input('stack', ''), 2000),
         'standalone' => (bool) $request->input('standalone'),
-        'ua' => mb_substr((string) $request->input('ua', ''), 0, 300),
+        'ua' => $clip((string) $request->input('ua', ''), 300),
         'user' => optional($request->user())->id,
     ]);
 
@@ -68,8 +75,14 @@ Route::get('invite/{token}', [FamilyInviteController::class, 'show'])->name('inv
 // 404 until DemoSeeder has run. Anyone already signed in is switched to the demo account. Throttled
 // because it is an unauthenticated login endpoint. Its data is wiped hourly by `demo:reset`.
 Route::get('demo', function (Request $request) {
+    abort_unless(config('security.demo_enabled'), 404);
     $family = DemoFamily::locate();
     abort_unless($family, 404);
+
+    // A signed-in real account must not be swapped onto the public demo by a top-level GET.
+    if ($request->user() && ! $request->user()->isDemo()) {
+        return redirect()->route('dashboard');
+    }
 
     Auth::login(User::findOrFail($family->owner_id));
     $request->session()->regenerate();

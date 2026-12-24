@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "operator_decisions_required": false,
+  "reason": "Operator authorized the exact 201 S6A Critical/High scanner identities as temporary residual-risk exceptions through 2027-01-23. Axios GHSA-5gxj-9r28-x6r4 is a separately recorded temporary residual-risk acceptance through the same date. DS-0023 remains an accepted image metadata finding. Known-open findings stay visible. Exceptions expire without automatic renewal.",
+  "updated": "2026-12-24",
+  "axios": {
+    "id": "GHSA-5gxj-9r28-x6r4",
+    "package": "axios",
+    "installed": "1.22.0",
+    "disposition": "temporary-residual-risk-acceptance",
+    "owner": "operator",
+    "review_date": "2026-12-24",
+    "expires": "2027-01-23",
+    "reassess_when": "A verified fix becomes available or exposure materially changes."
+  },
+  "ds0023": {
+    "id": "DS-0023",
+    "disposition": "accepted-image-metadata",
+    "note": "Inherited base HEALTHCHECK plus effective FamilyWell role-aware HEALTHCHECK."
+  }
+}

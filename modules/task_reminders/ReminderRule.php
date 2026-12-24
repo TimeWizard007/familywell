@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Modules\RecurringTodos\RecurringRule;
 use Modules\Tasks\Task;
 
 /**
@@ -178,8 +179,8 @@ class ReminderRule extends Model
 
         // Done + recurring: remind against the next occurrence before the tick rolls due_date.
         // withoutGlobalScopes: P3's console tick has no CurrentFamily; BelongsToFamily would hide the row.
-        if (class_exists(\Modules\RecurringTodos\RecurringRule::class)) {
-            $next = \Modules\RecurringTodos\RecurringRule::withoutGlobalScopes()
+        if (class_exists(RecurringRule::class)) {
+            $next = RecurringRule::withoutGlobalScopes()
                 ->where('task_id', $task->id)
                 ->value('next_occurrence');
             if ($next) {

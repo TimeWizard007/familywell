@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expectCleanLayout } from './layout-check';
 

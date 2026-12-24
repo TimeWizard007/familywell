@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\Sharing\ShareableRegistry;
-use Modules\Notifications\Notify;
 use App\Support\Sharing\ShareAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Modules\Notifications\Notify;
 
 // Generic management for any shareable entity, addressed as {type}/{id}. Only the entity's owner may
 // change visibility, member roles, or links. External (non-family) grants are out of scope for now,

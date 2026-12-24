@@ -1,0 +1,63 @@
+{
+  "verified_at": "2026-12-23",
+  "note": "Full commit SHAs resolved from the named upstream GitHub repositories. Do not replace with floating tags.",
+  "actions": [
+    {
+      "action": "actions/checkout",
+      "version": "v4",
+      "sha": "11d5960a326750d5838078e36cf38b85af677262"
+    },
+    {
+      "action": "shivammathur/setup-php",
+      "version": "v2",
+      "sha": "c91f2a269170e088f7ac26baf75b2ed61772ce8a"
+    },
+    {
+      "action": "actions/setup-node",
+      "version": "v4",
+      "sha": "49933ea5288caeca8642d1e84afbd3f7d6820020"
+    },
+    {
+      "action": "actions/upload-artifact",
+      "version": "v4",
+      "sha": "ea165f8d65b6e75b540449e92b4886f43607fa02"
+    },
+    {
+      "action": "actions/download-artifact",
+      "version": "v4",
+      "sha": "d3f86a106a0bac45b974a628896c90dbdf5c8093"
+    },
+    {
+      "action": "docker/setup-buildx-action",
+      "version": "v3",
+      "sha": "8d2750c68a42422c14e847fe6c8ac0403b4cbd6f"
+    },
+    {
+      "action": "docker/login-action",
+      "version": "v3",
+      "sha": "c94ce9fb468520275223c153574b00df6fe4bcc9"
+    },
+    {
+      "action": "docker/build-push-action",
+      "version": "v6",
+      "sha": "10e90e3645eae34f1e60eeb005ba3a3d33f178e8"
+    }
+  ],
+  "scanner_images": [
+    {
+      "image": "aquasec/trivy",
+      "version": "0.77.0",
+      "digest": "sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+    },
+    {
+      "image": "anchore/grype",
+      "version": "v0.124.0",
+      "digest": "sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77"
+    },
+    {
+      "image": "anchore/syft",
+      "version": "v1.58.0",
+      "digest": "sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03"
+    }
+  ]
+}

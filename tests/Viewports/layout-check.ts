@@ -107,11 +107,63 @@ function findLayoutProblems(): string[] {
 }
 
 // Wait until the page has settled (lazy route loaded, no skeletons).
+// networkidle is the wrong ready signal here: Inertia prefetch, module scripts and a
+// registered service worker keep background traffic alive, and a blank 500 page can
+// still go idle. Readiness is the rendered document, not an idle network.
+//
+// page.goto / page.reload default to waitUntil:'load', which also hangs when a
+// long-lived script or thrashing asset pipeline never finishes. Navigation itself
+// only waits for the document; settle() and expectRenderedApp() assert readiness.
+export const NAV_READY = { waitUntil: 'domcontentloaded' as const };
+
 export async function settle(page: Page) {
-  await page.waitForLoadState('networkidle');
+  await page.waitForLoadState('domcontentloaded');
   await expect(page.locator('[data-slot="skeleton"], [aria-busy="true"]')).toHaveCount(0);
   await expect(page.getByText('Loading…')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
+}
+
+export async function gotoPage(page: Page, path: string) {
+  return page.goto(path, NAV_READY);
+}
+
+export async function reloadPage(page: Page) {
+  return page.reload(NAV_READY);
+}
+
+export async function expectRenderedApp(page: Page, options: { signedIn?: boolean } = {}) {
+  const signedIn = options.signedIn ?? true;
+  await settle(page);
+  await expect(page.locator('body')).toBeVisible();
+  if (signedIn) {
+    await expect(page, 'unexpected login redirect').not.toHaveURL(/\/login(?:\?|$)/);
+  }
+  const body = (await page.locator('body').innerText()).trim();
+  expect(body.length, 'blank or nearly blank page').toBeGreaterThan(40);
+  expect(body, 'server error page').not.toMatch(/500\s+SERVER ERROR|Internal Server Error|Whoops, looks like something went wrong/i);
+
+  const app = page.locator('#app');
+  if (await app.count()) {
+    const raw = await app.getAttribute('data-page');
+    expect(raw, 'Inertia data-page missing: JavaScript did not initialize').toBeTruthy();
+    const parsed = JSON.parse(raw!) as { component?: string };
+    expect(parsed.component, 'Inertia component missing').toBeTruthy();
+    const htmlLen = await app.evaluate((el) => el.innerHTML.trim().length);
+    expect(htmlLen, 'empty Inertia root').toBeGreaterThan(50);
+  } else {
+    // Feature-gated routes such as /settings/billing render the branded
+    // "Nothing here" Blade page without an Inertia root.
+    expect(body, 'missing application content').toMatch(/Nothing here|FamilyWell|Familywell/i);
+  }
+}
+
+export async function expectHttpOk(response: { status(): number } | null, path: string) {
+  expect(response, `${path} returned no response`).toBeTruthy();
+  const status = response!.status();
+  // Feature-gated pages such as /settings/billing return the app's "Nothing here"
+  // page with HTTP 404. That is a real rendered response. Server errors are not.
+  expect(status, `${path} HTTP status`).toBeGreaterThanOrEqual(200);
+  expect(status, `${path} HTTP status`).toBeLessThan(500);
 }
 
 // Settle, run `before` (take the screenshots, so a failing page still leaves them behind), then assert it is clean.

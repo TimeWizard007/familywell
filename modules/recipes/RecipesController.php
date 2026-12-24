@@ -99,6 +99,7 @@ class RecipesController extends Controller
 
     public function destroy(Request $request, Recipe $recipe): RedirectResponse
     {
+        abort_unless($this->access->canView($request->user(), $recipe), 403);
         abort_unless($recipe->created_by === $request->user()->id, 403); // creator only, like notes
         $recipe->delete(); // trash; the photo is freed when the trash is purged (RecipesServiceProvider)
 
@@ -109,8 +110,8 @@ class RecipesController extends Controller
     {
         abort_unless($this->access->canEdit($request->user(), $recipe), 403);
         $request->validate([
-            'photo' => ['required', 'image', 'max:12288'],      // client compresses first
-            'photo_thumb' => ['nullable', 'image', 'max:4096'], // small client-made variant for cards
+            'photo' => StoredImage::rasterRules(12288, required: true),
+            'photo_thumb' => StoredImage::rasterRules(4096),
         ]);
         $recipe->setPhoto($request->file('photo'), $request->file('photo_thumb'));
 

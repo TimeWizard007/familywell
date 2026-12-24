@@ -49,7 +49,7 @@ Three numberings. They are not the same thing.
 
 Working branch: `work/invite-only-registration`.
 
-On this fork, `tests.yml` and `lint.yml` still run on push and pull request to `main` and `dev`. Image publication is deliberate only: `build-image.yml` is manual (`workflow_dispatch`), and `release.yml` runs on version tags such as `v1.3.0-invite.1`. Ordinary branch pushes do not publish an image. There is no DigitalOcean deploy workflow. The release branch for our distribution is TBD. See [BUILD-RELEASE.md](BUILD-RELEASE.md).
+On this fork, `tests.yml`, `lint.yml`, and `security.yml` run on push and pull request to `main` and `dev`. Image publication is deliberate only: `build-image.yml` is manual (`workflow_dispatch`), and `release.yml` runs on version tags such as `v1.3.0-invite.1`. Both publication workflows validate the revision before any registry push. Ordinary branch pushes do not publish an image. There is no DigitalOcean deploy workflow. The release branch for our distribution is TBD. See [BUILD-RELEASE.md](BUILD-RELEASE.md) and [../security/SECURITY-GATES.md](../security/SECURITY-GATES.md).
 
 ## Where to look next
 

@@ -10,6 +10,7 @@ use App\Support\Tenancy\FamilyClock;
 use App\Support\Translations;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Modules\Notifications\Notify;
 use Modules\TaskReminders\DeliveryPlanner;
@@ -81,7 +82,7 @@ class TickReminders extends Command
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, ReminderSettings>  $settingsByFamily
+     * @param  Collection<int, ReminderSettings>  $settingsByFamily
      * @return 'sent'|'skip'|'noop'
      */
     private function processRule(
@@ -167,7 +168,7 @@ class TickReminders extends Command
     }
 
     /**
-     * @param  array{date: \Illuminate\Support\Carbon, time: ?string}  $due
+     * @param  array{date: Carbon, time: ?string}  $due
      * @return 'sent'|'skip'|'noop'
      */
     private function processDelivery(
@@ -231,6 +232,7 @@ class TickReminders extends Command
             if ($delivery->series !== ReminderDelivery::SERIES_SNOOZE) {
                 if (ReminderSnooze::blockingFor((int) $task->id, (int) $user->id, $occurrenceKey)) {
                     $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_SUPPRESSED);
+
                     continue;
                 }
             }
@@ -338,7 +340,7 @@ class TickReminders extends Command
         return Notify::accessibleUsers($list);
     }
 
-    /** @param  array{date: \Illuminate\Support\Carbon, time: ?string}  $due */
+    /** @param  array{date: Carbon, time: ?string}  $due */
     private function copy(Task $task, array $due, string $locale, ReminderDelivery $delivery): array
     {
         $when = $due['date']->copy()->locale($locale)->translatedFormat('M j');

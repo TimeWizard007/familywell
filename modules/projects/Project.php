@@ -68,6 +68,7 @@ class Project extends Model
      */
     public function deleteFor(User $actor): void
     {
+        abort_unless($actor->families()->whereKey($this->family_id)->exists(), 403);
         abort_unless($this->created_by === $actor->id, 403);
         Notify::toAccessOf($this, 'projects', $actor->id, 'Projects', "{$actor->name} deleted project: {$this->name}", '/m/projects');
         $this->delete();

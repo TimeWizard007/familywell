@@ -22,8 +22,8 @@ it('sends an event its sheet values for Edit and Duplicate, to people who can se
     actingAs($users[1])->getJson("/m/calendar/events/{$e->id}/form")->assertForbidden();
 
     [, $others] = calendarFamily();
-    CurrentFamily::forget(); // a real request binds the route before the family scope (see EventsTest)
-    actingAs($others[0])->getJson("/m/calendar/events/{$e->id}/form")->assertForbidden();
+    CurrentFamily::forget();
+    actingAs($others[0])->getJson("/m/calendar/events/{$e->id}/form")->assertNotFound();
 });
 
 it('marks only the creator\'s events as deletable', function () {

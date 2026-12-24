@@ -4,6 +4,7 @@ namespace Modules\Contacts;
 
 use App\Http\Controllers\Controller;
 use App\Support\Modules\Hooks;
+use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -46,6 +47,7 @@ class ContactsController extends Controller
 
     public function update(Request $request, Person $person): RedirectResponse
     {
+        abort_unless((int) $person->family_id === (int) CurrentFamily::id(), 404);
         // Lenient on update: a module's extension field (e.g. Birthdays' `birthdate`) may arrive on its
         // own via a slot's onPatch, with no name/contact_methods. Only touch what the request carries —
         // otherwise a birthday-only patch would fail name validation or wipe the contact methods.
@@ -65,6 +67,7 @@ class ContactsController extends Controller
 
     public function destroy(Request $request, Person $person): RedirectResponse
     {
+        abort_unless((int) $person->family_id === (int) CurrentFamily::id(), 404);
         $this->hooks->fire('person.deleted', $person, $request);
         $person->delete(); // 30-day trash; contact methods + module extension rows stay hidden with it (see Person)
 

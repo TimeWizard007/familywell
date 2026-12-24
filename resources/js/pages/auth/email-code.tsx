@@ -32,6 +32,7 @@ interface Props {
     mode: 'login' | 'register';
     status?: string;
     canDemo: boolean;
+    canPasswordLogin?: boolean;
     // The address the last code went to: show the code box for it.
     codeSentTo?: string | null;
 }
@@ -67,7 +68,7 @@ function mailAppUrl(email: string): string | null {
 // code by email -> in (AuthenticatedSessionController). No passwords. Paper form on the left, the sun panel on the
 // right (photo + demo on sign up, the waiting tips on the code step); on a phone the form stands alone. Fixed
 // paper / ink palette like the onboarding: the brand look doesn't follow the app's skins or dark mode.
-export default function EmailCode({ mode, status, canDemo, codeSentTo }: Props) {
+export default function EmailCode({ mode, status, canDemo, canPasswordLogin = false, codeSentTo }: Props) {
     const t = useT();
     const register = mode === 'register';
     // "Use a different email" goes back to step 1 without a server round trip.
@@ -263,7 +264,7 @@ export default function EmailCode({ mode, status, canDemo, codeSentTo }: Props) 
                                     <ArrowRight className="size-5" />
                                 </SunButton>
 
-                                {!register && (
+                                {!register && canPasswordLogin && (
                                     <button
                                         type="button"
                                         className="text-stone text-center text-sm underline underline-offset-4"

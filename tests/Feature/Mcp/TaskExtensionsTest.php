@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
 use Modules\ImportantTodos\ImportantFlag;
 use Modules\RecurringTodos\RecurringRule;
@@ -40,7 +41,7 @@ it('offers important + recurrence only when those modules are on, and persists t
 it('leaves the parameters out when the extensions are off', function () {
     [$family, $users] = mcpFamily(['tasks']);
     // Enabling tasks also default-enables task_reminders; opt out to assert schema without addons.
-    app(\App\Support\Modules\ModuleRegistry::class)->disable('task_reminders', $family->id);
+    app(ModuleRegistry::class)->disable('task_reminders', $family->id);
     $token = mcpConnect($users[0], $family->id, ['tasks' => 'write'])['access_token'];
 
     expect(toolSchema($token, 'tasks_create_task'))

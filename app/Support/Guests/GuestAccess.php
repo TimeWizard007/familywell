@@ -44,7 +44,7 @@ class GuestAccess
     // already authenticated the entity, so adopting its family context is legitimate.
     public function entity(GuestLink $link): Model
     {
-        $entity = $link->guestable;
+        $entity = $link->guestable()->withoutGlobalScope('family')->first();
         abort_unless($entity instanceof ProvidesGuestView, 404);
 
         if ($familyId = $entity->family_id ?? null) {

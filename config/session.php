@@ -169,7 +169,9 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // Production defaults to Secure cookies. Local/testing stay request-driven so HTTP artisan serve
+    // and isolated tests keep working. SESSION_SECURE_COOKIE still overrides either way.
+    'secure' => env('SESSION_SECURE_COOKIE', env('APP_ENV') === 'production' ? true : null),
 
     /*
     |--------------------------------------------------------------------------

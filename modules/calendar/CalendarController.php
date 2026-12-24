@@ -240,6 +240,7 @@ class CalendarController extends Controller
 
     public function destroy(Request $request, CalendarEvent $event): RedirectResponse
     {
+        abort_unless($this->access->canView($request->user(), $event), 403);
         abort_unless($event->created_by === $request->user()->id, 403); // creator only, like notes/recipes
         $event->delete(); // trash; its to-dos go with it (CalendarEvent::booted)
 

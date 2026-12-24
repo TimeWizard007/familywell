@@ -403,8 +403,8 @@ class VehiclesController extends Controller
     {
         $this->authorizeVehicle($vehicle);
         $request->validate([
-            'photo' => ['required', 'image', 'max:12288'],       // full image, up to 12 MB (client compresses first)
-            'photo_thumb' => ['nullable', 'image', 'max:4096'],  // small client-generated variant for cards
+            'photo' => StoredImage::rasterRules(12288, required: true),
+            'photo_thumb' => StoredImage::rasterRules(4096),
         ]);
 
         StoredImage::delete($vehicle->photo_path);

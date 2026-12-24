@@ -21,7 +21,7 @@ export default defineConfig({
         {
             name: 'mobile',
             dependencies: ['auth'],
-            testIgnore: /mcp-widgets/,
+            testIgnore: /mcp-widgets|harness-negative/,
             use: {
                 browserName: 'chromium',
                 viewport: { width: 390, height: 844 },
@@ -50,12 +50,18 @@ export default defineConfig({
         {
             name: 'desktop',
             dependencies: ['auth'],
-            testIgnore: /mcp-widgets/,
+            testIgnore: /mcp-widgets|harness-negative/,
             use: { browserName: 'chromium', viewport: { width: 1280, height: 800 }, storageState: 'tests/Viewports/.auth/demo.json' },
         },
         // MCP App widgets at the widths assistant hosts render them (phone chat ~360px, desktop column ~700px).
         { name: 'mcp-360', testMatch: /mcp-widgets\.spec\.ts/, use: { browserName: 'chromium', viewport: { width: 360, height: 800 } } },
         { name: 'mcp-700', testMatch: /mcp-widgets\.spec\.ts/, use: { browserName: 'chromium', viewport: { width: 700, height: 800 } } },
+        // Negative controls do not use the demo session. They prove the harness rejects blank and HTTP 500 pages.
+        {
+            name: 'harness',
+            testMatch: /harness-negative\.spec\.ts/,
+            use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } },
+        },
     ],
     webServer: process.env.VIEWPORTS_URL
         ? undefined

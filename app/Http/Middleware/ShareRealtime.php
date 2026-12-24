@@ -15,9 +15,9 @@ class ShareRealtime
         // Public host/port/scheme may differ from the server-to-server values.
         View::share('reverb', [
             'key' => config('broadcasting.connections.reverb.key'),
-            'host' => env('REVERB_PUBLIC_HOST', env('REVERB_HOST', 'localhost')),
-            'port' => (int) env('REVERB_PUBLIC_PORT', env('REVERB_PORT', 8080)),
-            'scheme' => env('REVERB_PUBLIC_SCHEME', env('REVERB_SCHEME', 'http')),
+            'host' => config('reverb.public_host', 'localhost'),
+            'port' => (int) config('reverb.public_port', 8080),
+            'scheme' => config('reverb.public_scheme', 'http'),
         ]);
         View::share('activeFamilyId', CurrentFamily::id());
 

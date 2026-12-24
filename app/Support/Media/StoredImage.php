@@ -15,6 +15,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 // a small variant for free. Old images with no thumb fall back to the original when a thumb is asked.
 class StoredImage
 {
+    /** Raster uploads only. Laravel's `image` rule still accepts SVG, which can carry script. */
+    public static function rasterRules(int $maxKb, bool $required = false): array
+    {
+        return [$required ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,gif,webp,bmp', 'max:'.$maxKb];
+    }
+
     public static function thumbPath(string $path): string
     {
         return $path.'.thumb.jpg';
@@ -66,11 +72,20 @@ class StoredImage
     public static function response(string $path, ?string $variant, string $disk = 'r2'): StreamedResponse
     {
         $d = Storage::disk($disk);
-        $headers = request()->query('k') ? ['Cache-Control' => 'private, max-age=31536000, immutable'] : [];
-        if ($variant === 'thumb' && $d->exists(self::thumbPath($path))) {
-            return $d->response(self::thumbPath($path), null, $headers);
+        $serve = ($variant === 'thumb' && $d->exists(self::thumbPath($path))) ? self::thumbPath($path) : $path;
+        $mime = (string) $d->mimeType($serve);
+        $headers = [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => request()->query('k')
+                ? 'private, max-age=31536000, immutable'
+                : 'private, no-store',
+        ];
+        // Raster images stay inline for <img> previews. SVG and other documents download instead of
+        // rendering: an uploaded SVG can carry script, and a PDF opened inline is an XSS surface.
+        if (! str_starts_with($mime, 'image/') || str_contains($mime, 'svg')) {
+            $headers['Content-Disposition'] = 'attachment; filename="'.basename($serve).'"';
         }
 
-        return $d->response($path, null, $headers);
+        return $d->response($serve, null, $headers);
     }
 }

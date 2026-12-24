@@ -745,12 +745,12 @@ class SpendingController extends Controller
     {
         $event = $this->event($event);
 
+        abort_unless($this->access->canView($request->user(), $event) || $event->created_by === $request->user()->id, 403);
         // Self-heal events created before sharing existed: the original creator adopts ownership so
         // they can manage visibility/roles/links. Idempotent.
         if (! $event->shares()->where('role', 'owner')->exists()) {
             $event->shares()->firstOrCreate(['user_id' => $event->created_by], ['role' => 'owner']);
         }
-
         abort_unless($this->access->canView($request->user(), $event), 403);
 
         // Mark this event as "just opened" for the dashboard's Pick-up-where-you-left-off.
@@ -777,7 +777,7 @@ class SpendingController extends Controller
     public function scanReceipt(Request $request): JsonResponse
     {
         abort_unless(ReceiptScanner::configured(), 404);
-        $request->validate(['photo' => ['required', 'image', 'max:10240']]);
+        $request->validate(['photo' => StoredImage::rasterRules(10240, required: true)]);
         // A scan is an AI action: one point from the family's monthly allowance (AiPoints), charged once it worked.
         $family = Family::findOrFail(CurrentFamily::id());
         if (! AiPoints::canSpend($family)) {
@@ -1185,9 +1185,9 @@ class SpendingController extends Controller
         return $request->validate([
             ...$event->spendRules($currentCategory),
             'receipts' => ['nullable', 'array', 'max:10'], // up to 10 photos per spend
-            'receipts.*' => ['image', 'max:12288'], // up to 12 MB each (PHP allows 16M, see Dockerfile)
+            'receipts.*' => StoredImage::rasterRules(12288), // up to 12 MB each (PHP allows 16M, see Dockerfile)
             'receipts_thumb' => ['nullable', 'array', 'max:10'],   // small client-generated variants, aligned by index
-            'receipts_thumb.*' => ['image', 'max:4096'],
+            'receipts_thumb.*' => StoredImage::rasterRules(4096),
             'remove_receipt_ids' => ['nullable', 'array'], // ids of existing receipts to detach (on edit)
             'remove_receipt_ids.*' => ['integer'],
             // How the spend splits: all (everyone), some (a subset), exact (per-person amounts).

@@ -3,6 +3,7 @@
 use App\Models\Family;
 use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
+use Illuminate\Support\Collection;
 use Modules\Tasks\Task;
 use Modules\Tasks\TaskList;
 
@@ -11,7 +12,7 @@ use function Pest\Laravel\actingAs;
 /**
  * Shared fixtures for TaskReminders feature tests (P3 tick + P4 edge cases).
  *
- * @return array{0: Family, 1: \Illuminate\Support\Collection<int, User>|array<int, User>, 2: TaskList}
+ * @return array{0: Family, 1: Collection<int, User>|array<int, User>, 2: TaskList}
  */
 function tickFamily(array $extra = [], string $tz = 'UTC'): array
 {

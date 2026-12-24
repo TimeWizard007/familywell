@@ -2,6 +2,7 @@
 
 namespace Modules\Calendar;
 
+use App\Support\Security\PublicUrl;
 use Closure;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -32,7 +33,7 @@ class IcsFetcher
             try {
                 $response = Http::timeout(15)->connectTimeout(5)->withoutRedirecting()
                     ->withHeaders(['Accept' => 'text/calendar, */*;q=0.5', 'User-Agent' => 'FamilyWell-Calendar/1.0'])
-                    ->withOptions(['stream' => true, 'curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:{$ip}"]]])
+                    ->withOptions(['stream' => true, 'curl' => [CURLOPT_RESOLVE => [self::curlResolve($host, $port, $ip)]]])
                     ->get($url);
             } catch (\Throwable) {
                 throw new RuntimeException('unreachable');
@@ -88,25 +89,24 @@ class IcsFetcher
         $host = strtolower(trim($parts['host'], '[]'));
         $port = $parts['port'] ?? (strtolower($parts['scheme']) === 'https' ? 443 : 80);
 
-        // A literal IP is checked like a resolved one. IPv6 literals are refused outright.
-        // ponytail: IPv4 only (gethostbynamel); calendar hosts all serve IPv4. Add AAAA + v6 range checks if one doesn't.
-        if (filter_var($host, FILTER_VALIDATE_IP)) {
-            $ips = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? [$host] : [];
-        } else {
-            $ips = self::$resolveUsing ? (self::$resolveUsing)($host) : (gethostbynamel($host) ?: []);
-        }
+        $resolve = self::$resolveUsing;
+        $ips = PublicUrl::publicAddresses($host, $resolve);
         if ($ips === []) {
-            throw new RuntimeException('unreachable');
-        }
-        // Every answer must be public: one internal address in the set is enough to refuse. GLOBAL_RANGE (PHP 8.2+)
-        // is private + reserved + the rest of RFC 6890 (CGNAT 100.64/10, benchmarking, ...), which a cloud host may route.
-        foreach ($ips as $ip) {
-            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_GLOBAL_RANGE)) {
+            if (filter_var($host, FILTER_VALIDATE_IP)) {
                 throw new RuntimeException('blocked');
             }
+            $raw = $resolve ? $resolve($host) : PublicUrl::lookup($host);
+            throw new RuntimeException($raw === [] ? 'unreachable' : 'blocked');
         }
 
         return [$host, $port, $ips[0]];
+    }
+
+    private static function curlResolve(string $host, int|string $port, string $ip): string
+    {
+        $pinned = str_contains($ip, ':') ? '['.$ip.']' : $ip;
+
+        return "{$host}:{$port}:{$pinned}";
     }
 
     private static function absolute(string $base, string $location): string

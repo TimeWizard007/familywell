@@ -2,11 +2,15 @@
 
 use App\Http\Middleware\BlockDemo;
 use App\Http\Middleware\CaptureFirstTouch;
+use App\Http\Middleware\ConfigureTrustedHosts;
+use App\Http\Middleware\ConfigureTrustedProxies;
 use App\Http\Middleware\EnsureModuleEnabled;
 use App\Http\Middleware\FillFamilyTimezone;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RejectInsecureOAuthRedirects;
 use App\Http\Middleware\RequireFamily;
 use App\Http\Middleware\RequireName;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetActiveFamily;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ShareModules;
@@ -17,6 +21,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -36,10 +41,16 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // App Platform terminates TLS at its load balancer and forwards plain HTTP to the container,
-        // so without this Laravel builds http:// URLs and secure cookies never stick. '*' is safe here:
-        // the container is only reachable through the LB, never directly.
-        $middleware->trustProxies(at: '*');
+        // Forwarded headers are applied only for TRUSTED_PROXIES (see ConfigureTrustedProxies).
+        // The previous trust-all default let any client spoof IP, host and HTTPS detection.
+        // ConfigureTrustedProxies must run AFTER Laravel's TrustProxies, which otherwise
+        // resets the trusted list to empty on every request.
+        $middleware->prepend(ConfigureTrustedHosts::class);
+        $middleware->append([
+            ConfigureTrustedProxies::class,
+            SecurityHeaders::class,
+            RejectInsecureOAuthRedirects::class,
+        ]);
 
         // Written by the browser (calendar view picker, CalendarController::index), so it can't be encrypted. It only
         // ever holds a view name, which the server checks against a fixed list before using.
@@ -50,6 +61,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // A visitor who isn't signed in lands on login. A new account is created from that same
         // email-code page only when a family invitation is already in the session.
         $middleware->redirectGuestsTo(fn () => route('login'));
+
+        // Route-model binding must see the active family. SubstituteBindings otherwise loads
+        // BelongsToFamily models with the tenant scope still empty, which is a cross-family IDOR.
+        $middleware->prependToPriorityList(
+            before: SubstituteBindings::class,
+            prepend: SetActiveFamily::class,
+        );
 
         $middleware->web(append: [
             // SetLocale runs BEFORE HandleInertiaRequests on purpose: Inertia resolves share() at the

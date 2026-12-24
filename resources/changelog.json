@@ -1,5 +1,29 @@
 [
     {
+        "version": "1.26",
+        "date": "2026-12-24",
+        "items": [
+            {
+                "module": "core",
+                "title": "Safer family access",
+                "text": "Sign-in, invitations, and sharing stay limited to the people who should see a family's information.",
+                "href": "/settings"
+            }
+        ],
+        "fixes": [
+            "Security updates for the libraries the app uses.",
+            "The running app is better isolated from the rest of the server."
+        ]
+    },
+    {
+        "version": "1.25",
+        "date": "2026-12-23",
+        "items": [],
+        "fixes": [
+            "Moving to another page no longer jumps back while the previous page is still finishing its load."
+        ]
+    },
+    {
         "version": "1.24",
         "date": "2026-12-20",
         "items": [
