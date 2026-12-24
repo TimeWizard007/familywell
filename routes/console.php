@@ -18,3 +18,10 @@ Schedule::command('demo:reset')->hourly()->withoutOverlapping();
 // Reversible delete: remove items that sat in the trash past config('familywell.trash_days'). Daily, off-peak.
 // See App\Console\Commands\PurgeTrash and App\Support\Trash\Trash.
 Schedule::command('trash:purge')->dailyAt('03:30')->withoutOverlapping();
+
+// Image HEALTHCHECK for the scheduler role. A live `schedule:work` process is not enough: this
+// heartbeat proves the scheduler is still performing work. The file lives in the container temp
+// directory so the probe does not write family storage or query the database.
+Schedule::call(function () {
+    file_put_contents(sys_get_temp_dir().'/familywell-scheduler-heartbeat', (string) time());
+})->everyMinute()->name('familywell-scheduler-heartbeat');

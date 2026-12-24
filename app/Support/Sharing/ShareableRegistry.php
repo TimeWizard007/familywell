@@ -23,6 +23,12 @@ class ShareableRegistry
         return array_search($entity::class, self::$types, true) ?: null;
     }
 
+    /** @return list<class-string<Model>> */
+    public static function types(): array
+    {
+        return array_values(self::$types);
+    }
+
     // Resolve a registered entity, or abort 404. Callers still authorize access separately.
     public static function resolve(string $slug, int|string $id): Model
     {

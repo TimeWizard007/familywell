@@ -15,7 +15,7 @@ class PublicShareController extends Controller
         $link = ShareLink::where('token', $token)->firstOrFail();
         abort_if($link->isExpired(), 410, 'This link has expired.');
 
-        $entity = $link->shareable;
+        $entity = $link->shareable()->withoutGlobalScope('family')->first();
         abort_unless($entity instanceof ProvidesPublicShareView, 404);
 
         $view = $entity->publicShareView();

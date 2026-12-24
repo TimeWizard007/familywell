@@ -44,7 +44,8 @@ class AuthenticatedSessionController extends Controller
             'mode' => $mode,
             'status' => $request->session()->get('status'),
             // "Try the demo" only shows once a demo family exists (DemoSeeder has run).
-            'canDemo' => Family::where('is_demo', true)->exists(),
+            'canDemo' => config('security.demo_enabled') && Family::where('is_demo', true)->exists(),
+            'canPasswordLogin' => (bool) config('security.password_login'),
             // Set once a code is on its way: the page shows the code box for this address.
             'codeSentTo' => $request->session()->get(self::CODE_EMAIL),
         ]);
@@ -123,6 +124,8 @@ class AuthenticatedSessionController extends Controller
      */
     public function passwordLogin(Request $request): RedirectResponse
     {
+        abort_unless(config('security.password_login'), 404);
+
         $data = $request->validate(['email' => ['required', 'string', 'email'], 'password' => ['required', 'string']]);
         $email = EmailCode::normalize($data['email']);
 
@@ -131,7 +134,11 @@ class AuthenticatedSessionController extends Controller
             throw ValidationException::withMessages(['email' => Translations::get('auth.code_too_many')]);
         }
 
+        $allowed = config('security.password_login_emails', []);
         $user = User::whereRaw('lower(email) = ?', [$email])->first();
+        if ($allowed !== [] && ! in_array($email, $allowed, true)) {
+            $user = null;
+        }
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             RateLimiter::hit($key, 60);
             throw ValidationException::withMessages(['email' => Translations::get('auth.password_wrong')]);

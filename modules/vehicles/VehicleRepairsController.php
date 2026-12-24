@@ -123,7 +123,7 @@ class VehicleRepairsController extends Controller
             'attachments' => ['nullable', 'array', 'max:10'],
             'attachments.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,heic', 'max:12288'], // up to 12 MB each
             'attachments_thumb' => ['nullable', 'array', 'max:10'],
-            'attachments_thumb.*' => ['image', 'max:4096'],
+            'attachments_thumb.*' => StoredImage::rasterRules(4096),
             'remove_attachment_ids' => ['nullable', 'array'],
             'remove_attachment_ids.*' => ['integer'],
         ]);

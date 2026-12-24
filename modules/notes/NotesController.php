@@ -9,6 +9,7 @@ use App\Support\Sharing\ShareAccess;
 use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Notifications\Notify;
@@ -65,7 +66,7 @@ class NotesController extends Controller
     public function storeNote(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'folder_id' => ['nullable', 'integer', 'exists:notes_folders,id'],
+            'folder_id' => ['nullable', 'integer', Rule::exists('notes_folders', 'id')->where('family_id', CurrentFamily::id())],
             'title' => ['nullable', 'string', 'max:255'],
             'color' => ['nullable', 'string', 'max:20'],
         ]);
@@ -78,11 +79,12 @@ class NotesController extends Controller
 
     public function show(Request $request, Note $note): Response
     {
-        // Self-heal notes created before an owner share existed. Idempotent.
+        abort_unless($this->access->canView($request->user(), $note) || $note->created_by === $request->user()->id, 403);
+        // Self-heal notes created before an owner share existed. Idempotent. Runs after the access
+        // check so a stranger cannot write a share row onto another family's note.
         if (! $note->shares()->where('role', 'owner')->exists()) {
             $note->shares()->firstOrCreate(['user_id' => $note->created_by], ['role' => 'owner']);
         }
-
         abort_unless($this->access->canView($request->user(), $note), 403);
 
         // Mark this note as "just opened" for the dashboard's Pick-up-where-you-left-off.
@@ -118,7 +120,7 @@ class NotesController extends Controller
             'body' => ['sometimes', 'string'],
             'color' => ['sometimes', 'string', 'max:20'],
             'pinned' => ['sometimes', 'boolean'],
-            'folder_id' => ['sometimes', 'nullable', 'integer', 'exists:notes_folders,id'],
+            'folder_id' => ['sometimes', 'nullable', 'integer', Rule::exists('notes_folders', 'id')->where('family_id', CurrentFamily::id())],
             'visibility' => ['sometimes', 'in:family,invited,private'],
         ]);
 
@@ -133,6 +135,7 @@ class NotesController extends Controller
 
     public function destroyNote(Request $request, Note $note): RedirectResponse
     {
+        abort_unless($this->access->canView($request->user(), $note), 403);
         abort_unless($note->created_by === $request->user()->id, 403);
         $title = trim($note->title) !== '' ? $note->title : 'Untitled note';
         Notify::toAccessOf($note, 'notes', $request->user()->id, 'Notes', "{$request->user()->name} deleted note: {$title}", route('notes.index', [], false));
@@ -160,6 +163,7 @@ class NotesController extends Controller
 
     public function updateFolder(Request $request, Folder $folder): RedirectResponse
     {
+        abort_unless((int) $folder->family_id === (int) CurrentFamily::id(), 404);
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'color' => ['sometimes', 'string', 'max:20'],
@@ -171,6 +175,7 @@ class NotesController extends Controller
 
     public function destroyFolder(Request $request, Folder $folder): RedirectResponse
     {
+        abort_unless((int) $folder->family_id === (int) CurrentFamily::id(), 404);
         // Notes inside detach (folder_id -> null via nullOnDelete), they are not deleted.
         $folder->delete();
 

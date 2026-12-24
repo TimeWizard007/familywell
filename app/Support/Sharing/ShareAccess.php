@@ -18,6 +18,12 @@ class ShareAccess
             return null;
         }
 
+        $familyId = $entity->sharingFamilyId();
+        // A leftover share row must not outlive family membership.
+        if (! $familyId || ! $user->families()->whereKey($familyId)->exists()) {
+            return null;
+        }
+
         // Explicit grant always wins (this is also how the creator gets 'owner').
         $explicit = $entity->shares()->where('user_id', $user->id)->value('role');
         if ($explicit) {
@@ -26,10 +32,7 @@ class ShareAccess
 
         // Default from visibility. `family` => any member of the entity's family is an editor.
         if ($entity->visibility() === 'family') {
-            $familyId = $entity->sharingFamilyId();
-            if ($familyId && $user->families()->whereKey($familyId)->exists()) {
-                return 'editor';
-            }
+            return 'editor';
         }
 
         return null; // invited / private with no explicit share, or outside the family

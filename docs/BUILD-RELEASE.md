@@ -37,9 +37,10 @@ The Dockerfile stops the build when the base image has PHP older than 8.3.36. Up
 | File | When it runs | What it does |
 |---|---|---|
 | `.github/workflows/tests.yml` | Push and pull request to `main` and `dev`. Skips `docs/**` and `**.md`. | PHP 8.4, Composer, Node 22, `npm run build`, Pest, viewport tests. `contents: read` only. |
-| `.github/workflows/lint.yml` | Push and pull request to `main` and `dev`. | Pint, frontend format, frontend lint. `contents: read` only. Auto-commit remains disabled. |
-| `.github/workflows/build-image.yml` | **Manual only** (`workflow_dispatch`). | Builds and pushes `ghcr.io/<owner>/familywell:<sha>`, and an optional extra tag from the input. Refuses reserved tags `stable`, `latest`, and `dev`. No deploy step. |
-| `.github/workflows/release.yml` | Push of a tag matching `v*.*.*` (includes `v1.3.0-invite.1`). | Publishes the exact version tag. For `vX.Y.Z-<label>.N`, also moves `:vX.Y.Z-<label>`. Promotes an existing SHA image when present; otherwise builds. Never writes `:stable`, `:latest`, or `:dev`. No DigitalOcean step. |
+| `.github/workflows/lint.yml` | Push and pull request to `main` and `dev`. | Pint, frontend format, frontend lint, TypeScript check. `contents: read` only. Auto-commit remains disabled. |
+| `.github/workflows/security.yml` | Push and pull request. Also called by the publication workflows. | Action-pin checks, gate negative controls, Composer and npm audits, image integrity, Trivy, Grype, and SBOM generation. Does not publish. |
+| `.github/workflows/build-image.yml` | **Manual only** (`workflow_dispatch`). | Validates the revision, then builds and pushes `ghcr.io/<owner>/familywell:<sha>`, and an optional extra tag from the input. Refuses reserved tags `stable`, `latest`, and `dev`. No deploy step. |
+| `.github/workflows/release.yml` | Push of a tag matching `v*.*.*` (includes `v1.3.0-invite.1`). | Validates the tagged revision first. Publishes the exact version tag. For `vX.Y.Z-<label>.N`, also moves `:vX.Y.Z-<label>`. If a SHA image already exists, re-runs integrity, Trivy, Grype, dependency audits and the release gate against that image before promotion; otherwise builds. Never writes `:stable`, `:latest`, or `:dev`. No DigitalOcean step. |
 
 Pushing an ordinary branch (`main`, `dev`, or a feature branch) does **not** publish an image. There is no DigitalOcean App Platform deploy workflow in this fork. Upstream `deploy.yml` was removed.
 

@@ -14,5 +14,42 @@ caddy
 # Build/test artefacts that would only bloat the layer.
 .phpunit.cache
 database/database.sqlite
+# Isolated local databases, Playwright session state, logs and test uploads.
+# The published invite.12 image did not contain these files.
+*.sqlite
+*.sqlite-*
+database/*.sqlite
+database/*.sqlite-*
+auth.json
+storage/*.key
+storage/app/private/*
+!storage/app/private/.gitignore
+storage/app/public/*
+!storage/app/public/.gitignore
+tests/Viewports/.auth
+tests/Viewports/screenshots
+tests/Viewports/results
+tests/Viewports/results-webkit
+tests/Viewports/report
+tests/Viewports/mcp-fixtures
+test-results
+playwright-report
+storage/logs/*
+!storage/logs/.gitignore
 # Pest disk fakes. They are created as another user and are not part of the image.
 storage/framework/testing
+# Compiled Blade views and PDF font cache from local tests. invite.12 ships only the placeholders.
+storage/framework/views/*.php
+storage/framework/views/test_*
+storage/framework/cache/dompdf
+storage/framework/sessions/*
+!storage/framework/sessions/.gitignore
+storage/framework/cache/data/*
+!storage/framework/cache/data/.gitignore
+# Local backups, dumps and editor leftovers. Production files stay in the context.
+*.sql
+*.dump
+*.bak
+*.backup
+.phpunit.result.cache
+phpunit.xml

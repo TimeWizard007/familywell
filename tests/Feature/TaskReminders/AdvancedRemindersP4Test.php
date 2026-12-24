@@ -9,12 +9,9 @@ use Illuminate\Support\Facades\Notification;
 use Modules\Notifications\PushAlert;
 use Modules\TaskReminders\ReminderRule;
 use Modules\TaskReminders\ReminderSnooze;
-use Modules\Tasks\Task;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
-use function Pest\Laravel\post;
-use function Pest\Laravel\postJson;
 
 require_once dirname(__DIR__, 2).'/Support/task-reminders.php';
 

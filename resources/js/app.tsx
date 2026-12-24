@@ -103,7 +103,7 @@ createInertiaApp({
 // A prefetch (the tab bar's, the More sheet's) only fetches the page's data; its code chunk used to download on the
 // first tap, ~300ms on a phone (measured 2026-11-10). Start loading the chunk as soon as the data is in, so the first
 // tap on a tab is as instant as the later ones.
-watchPrefetches((component) => void pages[`./pages/${component}.tsx`]?.());
+watchPrefetches((component) => void pages[`./pages/${component}.tsx`]?.().catch(() => {}));
 
 router.on('navigate', (event) => {
     // The onboarding is drawn in fixed brand colours, light only. In dark mode the page behind it (body) was dark,
@@ -131,4 +131,4 @@ listenForInstallPrompt();
 // Realtime is not needed for the first paint: fetch its chunk once the browser is idle (lib/realtime). Safari has no
 // requestIdleCallback, hence the timeout fallback.
 const whenIdle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1000));
-whenIdle(() => void loadEcho());
+whenIdle(() => void loadEcho().catch(() => {}));

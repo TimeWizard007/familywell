@@ -2,6 +2,7 @@ name: release
 
 # Publish a deliberate fork image to this repository's GHCR package when a
 # version tag is pushed. Does not deploy to DigitalOcean or familywell.co.
+# Validation happens before any registry publication.
 #
 # Cut one with:
 #   git tag v1.3.0-invite.2
@@ -14,10 +15,7 @@ name: release
 # Never writes :stable, :latest, or :dev.
 #
 # GHCR requires a lowercase repository path. github.repository_owner may be
-# mixed-case (TimeWizard007); we always normalize to lowercase (timewizard007).
-#
-# If a SHA image already exists (from build-image.yml), it is promoted.
-# Otherwise the image is built from this Dockerfile.
+# mixed-case; the owner is always normalized to lowercase.
 on:
   push:
     tags: ['v*.*.*']
@@ -26,27 +24,43 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
+  validate:
+    name: validate release revision
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+    with:
+      mode: release
+
   publish:
+    name: publish validated release
+    needs: validate
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Normalize image repository
         id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          owner="$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')"
           echo "name=ghcr.io/${owner}/familywell" >> "$GITHUB_OUTPUT"
           echo "Image repository: ghcr.io/${owner}/familywell"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -85,19 +99,71 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Promote the existing SHA image
+      - name: Setup PHP for existing-image revalidation
+        if: steps.existing.outputs.found == 'true'
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node for existing-image revalidation
+        if: steps.existing.outputs.found == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Revalidate the existing SHA image before promotion
         if: steps.existing.outputs.found == 'true'
         env:
           IMAGE: ${{ steps.image.outputs.name }}
         run: |
+          set -euo pipefail
+          docker pull "$IMAGE:${GITHUB_SHA}"
+          digest="$(docker image inspect "$IMAGE:${GITHUB_SHA}" --format '{{.Id}}')"
+          echo "Existing SHA image digest: $digest"
+          mkdir -p security-out
+          if bash docker/check-image-integrity.sh "$IMAGE:${GITHUB_SHA}" | tee security-out/integrity.txt; then
+            echo '{"ok": true}' > security-out/integrity-status.json
+          else
+            echo '{"ok": false}' > security-out/integrity-status.json
+            exit 1
+          fi
+          docker pull aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          docker pull anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners vuln --format json --timeout 20m "$IMAGE:${GITHUB_SHA}" > security-out/trivy-vuln.json
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners secret --format json --timeout 20m "$IMAGE:${GITHUB_SHA}" > security-out/trivy-secret.json
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+            "$IMAGE:${GITHUB_SHA}" -o json > security-out/grype.json
+          composer audit --locked --format=json > security-out/composer-audit-complete.json
+          composer audit --locked --no-dev --format=json > security-out/composer-audit-production.json
+          npm ci
+          npm audit --json > security-out/npm-audit-complete.json
+          npm audit --omit=dev --json > security-out/npm-audit-production.json
+          echo '{"exits": {"trivy": 0, "grype": 0, "integrity": 0, "composer": 0, "npm": 0}}' > security-out/scanner-status.json
+          python3 security/gates/evaluate.py --mode release --findings-dir security-out --policy-dir security/gates
+
+      - name: Promote the existing SHA image
+        if: steps.existing.outputs.found == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          TAG_LIST: ${{ steps.tags.outputs.list }}
+        run: |
+          set -euo pipefail
           args=()
-          IFS=',' read -ra tags <<< "${{ steps.tags.outputs.list }}"
+          IFS=',' read -ra tags <<< "$TAG_LIST"
           for t in "${tags[@]}"; do args+=(-t "$t"); done
           docker buildx imagetools create "${args[@]}" "$IMAGE:${GITHUB_SHA}"
 
       - name: Build (SHA image was never published)
         if: steps.existing.outputs.found != 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: true

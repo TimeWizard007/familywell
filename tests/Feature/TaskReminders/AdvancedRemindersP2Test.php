@@ -5,6 +5,7 @@
  */
 
 use Carbon\CarbonImmutable;
+use Illuminate\Notifications\ChannelManager;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Modules\Notifications\PushAlert;
@@ -12,6 +13,7 @@ use Modules\TaskReminders\DeliveryPlanner;
 use Modules\TaskReminders\ReminderDelivery;
 use Modules\TaskReminders\ReminderRecipientState;
 use Modules\TaskReminders\ReminderRule;
+use Modules\TaskReminders\ReminderSettings;
 use Modules\TaskReminders\ReminderSnooze;
 
 use function Pest\Laravel\actingAs;
@@ -204,7 +206,7 @@ it('retries only failed recipients after a partial send failure', function () {
 
     // Retry: only the failed recipient is attempted again.
     $calls = 0;
-    $this->app->forgetInstance(\Illuminate\Notifications\ChannelManager::class);
+    $this->app->forgetInstance(ChannelManager::class);
     Notification::clearResolvedInstances();
     Notification::partialMock()->shouldReceive('send')->andReturnUsing(function () use (&$calls) {
         $calls++;
@@ -449,7 +451,7 @@ it('stops overdue series after reassignment removes the only eligible recipient'
 
 it('preserves date-only send_hour behaviour through the ledger path', function () {
     [$family, $users, $list] = tickFamily();
-    \Modules\TaskReminders\ReminderSettings::withoutGlobalScopes()->create(['family_id' => $family->id, 'send_hour' => 9]);
+    ReminderSettings::withoutGlobalScopes()->create(['family_id' => $family->id, 'send_hour' => 9]);
     Carbon::setTestNow(Carbon::parse('2026-12-10 09:05:00', 'UTC'));
     $task = addRemindedTask($users[0], $list, [
         'title' => 'Date only',

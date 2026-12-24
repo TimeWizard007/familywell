@@ -7,12 +7,19 @@ import * as React from 'react';
 
 const RELOAD_FLAG = 'fw:reloaded-after-crash';
 
+// Full document navigations cancel in-flight module imports. WebKit reports those as
+// "Importing a module script failed", which is the same text as a stale hashed chunk after a
+// deploy. Reloading on the cancelled import reloads the page being left and interrupts the
+// next navigation. beforeunload fires before those cancellations, so skip recovery then.
+let pageIsUnloading = false;
+
 export function isChunkError(message?: string | null): boolean {
     return /dynamically imported module|module script failed|ChunkLoadError|Failed to fetch|Load failed/i.test(message ?? '');
 }
 
 // Reload the page at most once (guarded by sessionStorage so a persistent failure can't loop).
 export function reloadOnceOnChunkError(message?: string | null): boolean {
+    if (pageIsUnloading) return false;
     if (isChunkError(message) && !sessionStorage.getItem(RELOAD_FLAG)) {
         sessionStorage.setItem(RELOAD_FLAG, '1');
         window.location.reload();
@@ -24,6 +31,15 @@ export function reloadOnceOnChunkError(message?: string | null): boolean {
 // Once the app has been alive a few seconds without crashing, clear the guard so a *future* deploy
 // can auto-reload again.
 export function armCrashRecovery(): void {
+    window.addEventListener('beforeunload', () => {
+        pageIsUnloading = true;
+    });
+    window.addEventListener('pagehide', () => {
+        pageIsUnloading = true;
+    });
+    window.addEventListener('pageshow', () => {
+        pageIsUnloading = false;
+    });
     window.addEventListener('unhandledrejection', (e) => reloadOnceOnChunkError((e.reason as Error)?.message ?? String(e.reason)));
     window.addEventListener('error', (e) => reloadOnceOnChunkError(e.message));
     setTimeout(() => sessionStorage.removeItem(RELOAD_FLAG), 4000);

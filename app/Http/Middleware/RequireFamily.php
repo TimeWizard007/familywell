@@ -19,6 +19,16 @@ class RequireFamily
             return to_route('onboarding.index');
         }
 
+        // A revoked membership must not keep the previous family as the tenant, even if the session
+        // still names it. SetActiveFamily already re-binds; this is the route-level backstop.
+        $familyId = CurrentFamily::id();
+        if ($familyId && ! $request->user()->families()->where('families.id', $familyId)->exists()) {
+            CurrentFamily::forget();
+            $request->session()->forget('active_family_id');
+
+            return to_route('dashboard');
+        }
+
         // Paywall (hosted plan only): this gate already wraps every app + module route, so it is the one place an
         // unpaid family is held. Billing itself is under it too, so it must be let through. Billing::enabled()
         // first: self-hosted installs pay no extra query. Worked out BEFORE the onboarding step below, so the tour

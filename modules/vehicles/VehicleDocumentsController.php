@@ -125,7 +125,7 @@ class VehicleDocumentsController extends Controller
             'expires_on' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp,heic', 'max:12288'],  // up to 12 MB
-            'file_thumb' => ['nullable', 'image', 'max:4096'],   // optional client thumb for image previews
+            'file_thumb' => StoredImage::rasterRules(4096),
         ]);
     }
 

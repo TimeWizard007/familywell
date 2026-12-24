@@ -223,7 +223,7 @@ final class DeliveryPlanner
      * (snooze > due > pre > overdue) and return the losers for the tick to mark skipped.
      *
      * @param  Collection<int, ReminderDelivery>  $deliveries
-     * @return array{0: Collection<int, ReminderDelivery>, 1: Collection<int, ReminderDelivery>}  [winners, losers]
+     * @return array{0: Collection<int, ReminderDelivery>, 1: Collection<int, ReminderDelivery>} [winners, losers]
      */
     public static function partitionOverlapping(Collection $deliveries): array
     {
@@ -263,7 +263,7 @@ final class DeliveryPlanner
      * Latest-only catch-up within the 24h window, per series (+ per user for snooze).
      *
      * @param  Collection<int, ReminderDelivery>  $deliveries
-     * @return array{0: Collection<int, ReminderDelivery>, 1: Collection<int, ReminderDelivery>}  [keep, skip]
+     * @return array{0: Collection<int, ReminderDelivery>, 1: Collection<int, ReminderDelivery>} [keep, skip]
      */
     public static function partitionCatchUp(Collection $deliveries, CarbonImmutable $nowUtc): array
     {

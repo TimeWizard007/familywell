@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\OAuth\ApproveController;
 use App\Http\Controllers\OAuth\AuthorizeController;
+use App\Http\Middleware\EnsurePassportKeys;
 use App\Http\Middleware\McpFamilyContext;
 use App\Http\Middleware\TrackLastSeen;
 use App\Mcp\FamilywellServer;
@@ -20,8 +21,8 @@ use Laravel\Passport\Http\Controllers\DenyAuthorizationController;
 // personal access tokens, no device flow. Route names match Passport's (laravel/mcp's discovery
 // document links to them by name).
 Route::prefix('oauth')->name('passport.')->group(function () {
-    Route::post('/token', [AccessTokenController::class, 'issueToken'])->middleware('throttle')->name('token');
-    Route::get('/authorize', [AuthorizeController::class, 'authorize'])->middleware('web')->name('authorizations.authorize');
+    Route::post('/token', [AccessTokenController::class, 'issueToken'])->middleware(['throttle', EnsurePassportKeys::class])->name('token');
+    Route::get('/authorize', [AuthorizeController::class, 'authorize'])->middleware(['web', EnsurePassportKeys::class])->name('authorizations.authorize');
     Route::middleware(['web', 'auth'])->group(function () {
         Route::post('/authorize', [ApproveController::class, 'approve'])->name('authorizations.approve');
         Route::delete('/authorize', [DenyAuthorizationController::class, 'deny'])->name('authorizations.deny');
@@ -37,4 +38,4 @@ Route::middleware('throttle:20,1')->group(fn () => Mcp::oauthRoutes());
 Route::get('/.well-known/openai-apps-challenge', fn () => response('DU5Q1SF_J4H6RvAetSYXSqQvonvovMkosuaHi2rA9bo', 200, ['Content-Type' => 'text/plain']));
 
 Mcp::web('/mcp', FamilywellServer::class)
-    ->middleware(['auth:api', McpFamilyContext::class, 'throttle:mcp', TrackLastSeen::class.':mcp']);
+    ->middleware([EnsurePassportKeys::class, 'auth:api', McpFamilyContext::class, 'throttle:mcp', TrackLastSeen::class.':mcp']);

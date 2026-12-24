@@ -2,13 +2,13 @@
 
 namespace App\Support\Mcp;
 
+use App\Support\Security\PublicUrl;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
-use Psr\Http\Message\UriInterface;
 
 /**
  * A file handed to an MCP tool. MCP has no upload primitive, so a tool accepts the file one of three ways:
@@ -19,7 +19,7 @@ use Psr\Http\Message\UriInterface;
  * The result is an UploadedFile, so it goes through the same storage code as a browser upload.
  *
  * SECURITY: fetching a URL from the server is an SSRF risk (an assistant could be talked into pointing it
- * at internal hosts). So: https only, every hop's host must resolve to public addresses only, the first
+ * at internal hosts). So: https only, every hop's host must resolve to public addresses only, every
  * connection is pinned to the address we checked (no DNS-rebinding swap), max 3 redirects, and the body
  * is read up to the size cap and no further. The type is decided by sniffing the bytes, not by the name.
  */
@@ -152,37 +152,64 @@ class IncomingFile
 
     private static function download(string $url, int $maxBytes): string
     {
-        $ip = self::publicAddress($url);
-        $host = (string) parse_url($url, PHP_URL_HOST);
-        $port = (int) (parse_url($url, PHP_URL_PORT) ?: 443);
+        for ($hop = 0; $hop <= 3; $hop++) {
+            $ip = self::publicAddress($url);
+            $host = (string) parse_url($url, PHP_URL_HOST);
+            $port = (int) (parse_url($url, PHP_URL_PORT) ?: 443);
 
-        try {
-            $response = Http::timeout(30)->withOptions([
-                'stream' => true,
-                'curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:{$ip}"]], // connect to the address we vetted
-                'allow_redirects' => [
-                    'max' => 3,
-                    'protocols' => ['https'],
-                    'on_redirect' => fn ($req, $res, UriInterface $uri) => self::publicAddress((string) $uri),
-                ],
-            ])->get($url);
-        } catch (ValidationException $e) {
-            throw $e;
-        } catch (\Throwable) {
-            self::fail('Could not download the file from that URL.');
-        }
-        if (! $response->successful()) {
-            self::fail("Downloading the file failed (HTTP {$response->status()}).");
+            try {
+                $response = Http::timeout(30)->withoutRedirecting()->withOptions([
+                    'stream' => true,
+                    'curl' => [CURLOPT_RESOLVE => [self::curlResolve($host, $port, $ip)]],
+                ])->get($url);
+            } catch (ValidationException $e) {
+                throw $e;
+            } catch (\Throwable) {
+                self::fail('Could not download the file from that URL.');
+            }
+
+            if ($response->redirect()) {
+                $location = (string) $response->header('Location');
+                if ($location === '') {
+                    self::fail('Could not download the file from that URL.');
+                }
+                $url = self::absolute($url, $location);
+
+                continue;
+            }
+            if (! $response->successful()) {
+                self::fail("Downloading the file failed (HTTP {$response->status()}).");
+            }
+
+            // Read at most one byte past the cap, so an oversized body is detected without loading all of it.
+            $body = $response->toPsrResponse()->getBody();
+            $bytes = '';
+            while (! $body->eof() && strlen($bytes) <= $maxBytes) {
+                $bytes .= $body->read(65536);
+            }
+
+            return $bytes;
         }
 
-        // Read at most one byte past the cap, so an oversized body is detected without loading all of it.
-        $body = $response->toPsrResponse()->getBody();
-        $bytes = '';
-        while (! $body->eof() && strlen($bytes) <= $maxBytes) {
-            $bytes .= $body->read(65536);
-        }
+        self::fail('Could not download the file from that URL.');
+    }
 
-        return $bytes;
+    private static function absolute(string $base, string $location): string
+    {
+        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $location)) {
+            return $location;
+        }
+        $b = parse_url($base);
+        $origin = $b['scheme'].'://'.$b['host'].(isset($b['port']) ? ':'.$b['port'] : '');
+        if (str_starts_with($location, '//')) {
+            return $b['scheme'].':'.$location;
+        }
+        if (str_starts_with($location, '/')) {
+            return $origin.$location;
+        }
+        $dir = preg_replace('#/[^/]*$#', '/', $b['path'] ?? '/');
+
+        return $origin.$dir.$location;
     }
 
     /** The host's address if the URL is https and every address it resolves to is public; fails otherwise. */
@@ -193,17 +220,19 @@ class IncomingFile
             self::fail('file_url must be an https URL.');
         }
         $host = trim($parts['host'], '[]');
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
-        foreach ($ips as $candidate) {
-            if (! filter_var($candidate, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-                self::fail('That URL points to a private network address.');
-            }
-        }
+        $ips = PublicUrl::publicAddresses($host);
         if ($ips === []) {
-            self::fail('Could not resolve the file URL host.');
+            self::fail('That URL points to a private network address or could not be resolved.');
         }
 
         return $ips[0];
+    }
+
+    private static function curlResolve(string $host, int $port, string $ip): string
+    {
+        $pinned = str_contains($ip, ':') ? '['.$ip.']' : $ip;
+
+        return "{$host}:{$port}:{$pinned}";
     }
 
     private static function fail(string $message): never

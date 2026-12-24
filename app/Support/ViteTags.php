@@ -15,7 +15,7 @@ use Illuminate\Support\HtmlString;
  */
 final class ViteTags
 {
-    /** @var array<string, array{0: HtmlString, 1: array<string, mixed>}> tags + the preloads they registered */
+    /** @var array<string, array{0: HtmlString, 1: array<string, mixed>, 2: string}> tags + preloads + nonce used to build them */
     private static array $memo = [];
 
     /** @param  list<string>  $entrypoints */
@@ -26,12 +26,32 @@ final class ViteTags
             return $vite($entrypoints);
         }
 
-        [$html, $preloads] = self::$memo[implode('|', $entrypoints)] ??= [$vite($entrypoints), $vite->preloadedAssets()];
+        // Memoize per entrypoint. A CSP nonce changes every request, so the cached HTML is rewritten
+        // with the current nonce rather than growing a new memo entry per page view (Octane leak).
+        $memoKey = implode('|', $entrypoints);
+        $nonce = $vite->cspNonce() ?? '';
+        [$html, $preloads, $cachedNonce] = self::$memo[$memoKey] ??= [$vite($entrypoints), $vite->preloadedAssets(), $nonce];
         // Building the tags also records the preloads that AddLinkHeadersForPreloadedAssets turns into the response's
         // Link header, and Octane empties that list between requests (FlushVite). Put it back on a memo hit, or every
         // page after the first would lose its Link header. Vite has no setter, hence the bound closure.
         (fn () => $this->preloadedAssets = $preloads + $this->preloadedAssets)->call($vite);
 
-        return $html;
+        return new HtmlString(self::withNonce((string) $html, $cachedNonce, $nonce));
+    }
+
+    /** Keep one memo entry per page; rewrite CSP nonces instead of caching every request. */
+    private static function withNonce(string $html, string $cachedNonce, string $nonce): string
+    {
+        if ($cachedNonce === $nonce) {
+            return $html;
+        }
+        if ($cachedNonce !== '' && $nonce !== '') {
+            return str_replace($cachedNonce, $nonce, $html);
+        }
+        if ($cachedNonce !== '') {
+            return str_replace(' nonce="'.$cachedNonce.'"', '', $html);
+        }
+
+        return preg_replace('/<(script|link)(\s)/', '<$1 nonce="'.$nonce.'"$2', $html) ?? $html;
     }
 }

@@ -39,6 +39,9 @@ frankenphp-worker.php
 /tests/Viewports/.auth
 /tests/Viewports/screenshots
 /tests/Viewports/results
+/tests/Viewports/results-webkit
 /tests/Viewports/report
 /tests/Viewports/mcp-fixtures
 /test-results
+__pycache__/
+*.pyc

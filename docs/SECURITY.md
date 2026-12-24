@@ -136,3 +136,5 @@ This file does not describe a hosting network or a reverse proxy. The upstream C
 The repository has no production passwords. Google keys, Apple keys, mail settings, and `APP_KEY` are environment variables or `storage/app.key` on the application's storage. The full list of names is in `docs/configuration.md`. Values from a running install are not copied here.
 
 `.env`, `storage/app.key`, the Apple key, and a GHCR token do not go into git.
+
+Source and image security gates are described in [security/SECURITY-GATES.md](../security/SECURITY-GATES.md).

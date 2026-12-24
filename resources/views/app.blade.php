@@ -27,13 +27,13 @@
 
         {{-- Brand fonts (Playfair, Inter, Geist Mono) are bundled via @fontsource in app.tsx; no CDN. --}}
 
-        <script>window.__familywellModules = @json($moduleFrontends ?? []);</script>
-        <script>
+        <script nonce="{{ Illuminate\Support\Facades\Vite::cspNonce() }}">window.__familywellModules = @json($moduleFrontends ?? []);</script>
+        <script nonce="{{ Illuminate\Support\Facades\Vite::cspNonce() }}">
             window.__familywellReverb = @json($reverb ?? null);
             window.__familywellFamilyId = @json($activeFamilyId ?? null);
         </script>
 
-        @routes
+        {!! app(\Tighten\Ziggy\BladeRouteGenerator::class)->generate(null, Illuminate\Support\Facades\Vite::cspNonce()) !!}
         @viteReactRefresh
         {{-- Not @vite: ViteTags memoizes the same output per page component (it cost ~480ms per app open in prod). --}}
         {{ \App\Support\ViteTags::for(['resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"]) }}
@@ -46,7 +46,7 @@
                  the Google/Apple sign-in and Stripe checkout round trips come back with their host as referrer, so
                  without this a direct visit showed up as "referral" or (accounts.google.com) "search" in
                  Channels/Attribution. Same list as familywell-site's visitor.js. See docs/analytics.md. --}}
-            <script>
+            <script nonce="{{ Illuminate\Support\Facades\Vite::cspNonce() }}">
                 window.fwUmamiBeforeSend = function (type, payload) {
                     try {
                         var host = payload.referrer && new URL(payload.referrer, location.href).hostname;

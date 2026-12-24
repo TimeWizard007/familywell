@@ -1,10 +1,10 @@
 <?php
 
+use App\Support\Calendar\CalendarSources;
 use Illuminate\Support\Facades\DB;
 use Modules\Calendar\CalendarEvent;
 use Modules\Calendar\CalendarEventDayNote;
 use Modules\Calendar\CalendarEventMark;
-use App\Support\Calendar\CalendarSources;
 
 use function Pest\Laravel\actingAs;
 

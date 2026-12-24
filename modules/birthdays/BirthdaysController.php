@@ -3,6 +3,7 @@
 namespace Modules\Birthdays;
 
 use App\Http\Controllers\Controller;
+use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,6 +64,7 @@ class BirthdaysController extends Controller
 
     public function update(Request $request, BirthdayDate $birthday): RedirectResponse
     {
+        abort_unless((int) $birthday->family_id === (int) CurrentFamily::id(), 404);
         $request->validate(self::rules());
         $birthday->update(self::attributesFromRequest($request) + self::reminderFromRequest($request));
 
@@ -91,6 +93,7 @@ class BirthdaysController extends Controller
     /** Removes the birthday only. The person stays a contact; deleting them is a Contacts action. */
     public function destroy(BirthdayDate $birthday): RedirectResponse
     {
+        abort_unless((int) $birthday->family_id === (int) CurrentFamily::id(), 404);
         $birthday->delete();
 
         return back();

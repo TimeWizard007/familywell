@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './test';
+import { expectRenderedApp, gotoPage, reloadPage } from './layout-check';
 
 // Edit-and-save flows, at phone (390) and desktop (1280) width like every viewport check. Each test opens
 // a real editor, changes one field, saves the way a person does, and asserts the new value shows up
@@ -17,7 +18,8 @@ const marker = (project: string) => `Save check ${project} ${Date.now()}`;
 
 // The href of the nth link on `path` matching `re` (detail pages follow the seeded data's ids).
 async function nthHref(page: Page, path: string, re: RegExp, n: number) {
-    await page.goto(path);
+    await gotoPage(page, path);
+    await expectRenderedApp(page);
     const hrefs = await page.locator('a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
     const href = [...new Set(hrefs.filter((h) => re.test(h)))][n];
     expect(href, `link ${re} #${n} on ${path}`).toBeTruthy();
@@ -26,7 +28,7 @@ async function nthHref(page: Page, path: string, re: RegExp, n: number) {
 
 test('tasks: edit a task, the list shows the change', async ({ page }, info) => {
     const list = await nthHref(page, '/m/tasks', /\/m\/tasks\/lists\/\d+$/, 0);
-    await page.goto(list);
+    await gotoPage(page, list);
     const original = marker(info.project.name);
     await page.getByPlaceholder('Add a task…').fill(original);
     await page.getByPlaceholder('Add a task…').press('Enter');
@@ -46,13 +48,14 @@ test('tasks: edit a task, the list shows the change', async ({ page }, info) => 
     await expect(dialog.locator('input').first()).toHaveValue(edited);
     await dialog.getByRole('button', { name: 'Close' }).click();
 
-    await page.reload();
+    await reloadPage(page);
+    await expectRenderedApp(page);
     await expect(page.getByRole('button', { name: edited })).toBeVisible();
 });
 
 test('spending: edit an expense note', async ({ page }, info) => {
     const event = await nthHref(page, '/m/spending', /\/m\/spending\/events\/\d+$/, 0);
-    await page.goto(event);
+    await gotoPage(page, event);
     const note = marker(info.project.name);
     // Expense rows show the payer · category line; pick a different one per project.
     await page.getByRole('button', { name: /·/ }).nth(slot(info.project.name)).click();
@@ -61,12 +64,13 @@ test('spending: edit an expense note', async ({ page }, info) => {
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('button', { name: new RegExp(note) })).toBeVisible();
-    await page.reload();
+    await reloadPage(page);
+    await expectRenderedApp(page);
     await expect(page.getByRole('button', { name: new RegExp(note) })).toBeVisible();
 });
 
 test('contacts: edit a contact name', async ({ page }, info) => {
-    await page.goto('/m/contacts');
+    await gotoPage(page, '/m/contacts');
     const name = marker(info.project.name);
     await page.locator('main').getByRole('button', { name: /🎂/ }).nth(slot(info.project.name)).click();
     const dialog = page.getByRole('dialog');
@@ -74,13 +78,14 @@ test('contacts: edit a contact name', async ({ page }, info) => {
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
-    await page.reload();
+    await reloadPage(page);
+    await expectRenderedApp(page);
     await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
 });
 
 test('inventory: edit an item name', async ({ page }, info) => {
     const item = await nthHref(page, '/m/inventory/items', /\/m\/inventory\/items\/\d+$/, slot(info.project.name));
-    await page.goto(item);
+    await gotoPage(page, item);
     const name = marker(info.project.name);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const dialog = page.getByRole('dialog');
@@ -89,20 +94,22 @@ test('inventory: edit an item name', async ({ page }, info) => {
     await expect(dialog).toBeHidden();
     // The page title, not getByText: on phones the breadcrumb that also carries the name sits in the hidden desktop header.
     await expect(page.getByRole('heading', { name })).toBeVisible();
-    await page.reload();
+    await reloadPage(page);
+    await expectRenderedApp(page);
     await expect(page.getByRole('heading', { name })).toBeVisible();
 });
 
 test('vehicles: edit a car', async ({ page }, info) => {
     const car = await nthHref(page, '/m/vehicles', /\/m\/vehicles\/\d+$/, slot(info.project.name));
-    await page.goto(`${car}/edit`);
+    await gotoPage(page, `${car}/edit`);
     const notes = marker(info.project.name);
     await page.locator('textarea').first().fill(notes);
     // The car form is a page, not a drawer; it saves and stays put (`back()`), so wait for the save itself.
     const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/m\/vehicles\/\d+$/.test(r.url()));
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     expect((await saved).status()).toBe(303); // 302/422 = validation error, not a save
-    await page.reload();
+    await reloadPage(page);
+    await expectRenderedApp(page);
     await expect(page.locator('textarea').first()).toHaveValue(notes);
 });
 
@@ -119,7 +126,7 @@ test('expense import: upload a statement, review, import, undo', async ({ page }
         `IN-${Date.now()},${day},100.00,USD,"Received money from ${shop}",`,
     ].join('\n');
 
-    await page.goto('/m/expense-import');
+    await gotoPage(page, '/m/expense-import');
     await page.locator('input[type=file]').setInputFiles({ name: 'wise.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
     await page.waitForURL(/\/m\/expense-import\/batches\/\d+$/);
     const review = page.url();
@@ -135,7 +142,7 @@ test('expense import: upload a statement, review, import, undo', async ({ page }
     await expect(page.getByText(shop).first()).toBeVisible();
 
     // ...and Undo (on the import's own page) takes it back out.
-    await page.goto(review);
+    await gotoPage(page, review);
     page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByText('This import was undone.')).toBeVisible();

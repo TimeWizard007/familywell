@@ -1,0 +1,213 @@
+name: security
+
+# Validation only. This workflow never publishes an image or deploys an environment.
+on:
+  push:
+    branches:
+      - dev
+      - main
+  pull_request:
+  workflow_call:
+    inputs:
+      mode:
+        description: ci keeps known-open findings visible; release also requires operator PASS.
+        required: false
+        type: string
+        default: ci
+      image:
+        description: Optional existing local image tag to scan. Empty builds the current revision.
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pins-and-policy:
+    name: pins and gate controls
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Verify action SHA pins
+        run: python3 scripts/security/verify-action-pins.py
+      - name: Security gate negative controls
+        run: python3 security/gates/tests/test_gates.py
+
+  dependencies:
+    name: dependency audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Composer complete audit
+        run: composer audit --locked --format=json | tee composer-audit-complete.json
+      - name: Composer production audit
+        run: composer audit --locked --no-dev --format=json | tee composer-audit-production.json
+      - name: npm complete audit
+        run: npm audit --json | tee npm-audit-complete.json
+      - name: npm production audit
+        run: npm audit --omit=dev --json | tee npm-audit-production.json
+
+  image:
+    name: image scan and integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.identity.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Resolve image under test
+        id: image
+        env:
+          INPUT_IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_IMAGE}" ]; then
+            echo "tag=${INPUT_IMAGE}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=familywell:ci-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+            docker build --pull -t "familywell:ci-${GITHUB_SHA}" .
+          fi
+      - name: Record image identity
+        id: identity
+        env:
+          IMAGE: ${{ steps.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          digest="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          docker image inspect "$IMAGE" --format 'Id={{.Id}} Size={{.Size}} User={{.Config.User}}'
+      - name: Image integrity
+        env:
+          IMAGE: ${{ steps.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p security-out
+          if bash docker/check-image-integrity.sh "$IMAGE" | tee security-out/integrity.txt; then
+            echo '{"ok": true}' > security-out/integrity-status.json
+          else
+            echo '{"ok": false}' > security-out/integrity-status.json
+            exit 1
+          fi
+      - name: Pull pinned scanners
+        run: |
+          set -euo pipefail
+          docker pull aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          docker pull anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
+          docker pull anchore/syft@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+      - name: Trivy vulnerability, secret and config scans
+        env:
+          IMAGE: ${{ steps.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p security-out
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners vuln --format json --timeout 20m "$IMAGE" > security-out/trivy-vuln.json
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners secret --format json --timeout 20m "$IMAGE" > security-out/trivy-secret.json
+          docker run --rm -v "$PWD":/src:ro \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            config --format json /src/Dockerfile > security-out/trivy-dockerfile-config.json
+      - name: Grype vulnerability scan
+        env:
+          IMAGE: ${{ steps.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+            "$IMAGE" -o json > security-out/grype.json
+      - name: SBOM
+        env:
+          IMAGE: ${{ steps.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            anchore/syft@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03 \
+            "$IMAGE" -o spdx-json > security-out/image.spdx.json
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            anchore/syft@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03 \
+            "$IMAGE" -o cyclonedx-json > security-out/image.cdx.json
+          echo '{"exits": {"trivy": 0, "grype": 0, "syft": 0, "integrity": 0}}' > security-out/scanner-status.json
+      - name: Upload raw scanner evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-image-evidence
+          path: security-out/
+          if-no-files-found: ignore
+
+  evaluate:
+    name: evaluate security gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    needs: [pins-and-policy, dependencies, image]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Download image evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: security-image-evidence
+          path: security-out
+      - name: Collect dependency audit inputs
+        run: |
+          set -euo pipefail
+          mkdir -p security-out
+          composer audit --locked --format=json > security-out/composer-audit-complete.json
+          composer audit --locked --no-dev --format=json > security-out/composer-audit-production.json
+          npm audit --json > security-out/npm-audit-complete.json
+          npm audit --omit=dev --json > security-out/npm-audit-production.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("security-out/scanner-status.json")
+          status = json.loads(path.read_text()) if path.is_file() else {"exits": {}}
+          status.setdefault("exits", {})
+          status["exits"]["composer"] = 0
+          status["exits"]["npm"] = 0
+          path.write_text(json.dumps(status) + "\n")
+          PY
+      - name: Evaluate gate
+        env:
+          MODE: ${{ inputs.mode || 'ci' }}
+        run: |
+          set -euo pipefail
+          python3 security/gates/evaluate.py --mode "$MODE" --findings-dir security-out --policy-dir security/gates

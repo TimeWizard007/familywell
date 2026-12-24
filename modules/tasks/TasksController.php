@@ -120,11 +120,11 @@ class TasksController extends Controller
 
     public function show(Request $request, TaskList $list): Response
     {
+        abort_unless($this->access->canView($request->user(), $list) || $list->created_by === $request->user()->id, 403);
         // Self-heal lists created before an owner share existed. Idempotent.
         if (! $list->shares()->where('role', 'owner')->exists()) {
             $list->shares()->firstOrCreate(['user_id' => $list->created_by], ['role' => 'owner']);
         }
-
         abort_unless($this->access->canView($request->user(), $list), 403);
 
         // Mark this list as "just opened" for the dashboard's Pick-up-where-you-left-off.
@@ -273,6 +273,7 @@ class TasksController extends Controller
 
     public function destroyList(Request $request, TaskList $list): RedirectResponse
     {
+        abort_unless($this->access->canView($request->user(), $list), 403);
         abort_unless($list->created_by === $request->user()->id, 403);
         Notify::toAccessOf($list, 'tasks', $request->user()->id, 'Tasks', "{$request->user()->name} deleted list: {$list->name}", route('tasks.index', [], false));
         $list->delete();

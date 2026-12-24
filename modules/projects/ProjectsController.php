@@ -98,6 +98,7 @@ class ProjectsController extends Controller
 
     public function show(Request $request, Project $project): Response
     {
+        abort_unless($this->access->canView($request->user(), $project) || $project->created_by === $request->user()->id, 403);
         if (! $project->shares()->where('role', 'owner')->exists()) {
             $project->shares()->firstOrCreate(['user_id' => $project->created_by], ['role' => 'owner']);
         }
@@ -246,8 +247,8 @@ class ProjectsController extends Controller
     {
         abort_unless($this->access->roleFor($request->user(), $project) !== null, 403);
         $request->validate([
-            'photo' => ['required', 'image', 'max:12288'],   // full image, up to 12 MB (client compresses first)
-            'photo_thumb' => ['nullable', 'image', 'max:4096'], // small client-generated variant for cards
+            'photo' => StoredImage::rasterRules(12288, required: true),
+            'photo_thumb' => StoredImage::rasterRules(4096),
         ]);
 
         StoredImage::delete($project->cover_path);

@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
-import { expectCleanLayout } from './layout-check';
+import { expect, type Page, test } from './test';
+import { expectCleanLayout, expectHttpOk, expectRenderedApp, gotoPage, settle } from './layout-check';
 
 // Every page of the app. Adding a page? Add it here too, or it isn't covered.
 const PAGES: [string, string][] = [
@@ -111,21 +111,27 @@ const DETAILS: [string, string, RegExp, string?][] = [
 
 const shoot = async (page: import('@playwright/test').Page, name: string, project: string) => {
     // Full page plus the first screen: look at both widths before calling UI work done.
-    await page.screenshot({ path: `tests/Viewports/screenshots/${name}-${project}.png`, fullPage: true });
-    await page.screenshot({ path: `tests/Viewports/screenshots/${name}-${project}-fold.png` });
+    // scale:'css' keeps WebKit under its 32767px screenshot ceiling when deviceScaleFactor is 2
+    // (mobile projects). Layout assertions use CSS geometry; evidence screenshots match that.
+    const shot = { scale: 'css' as const };
+    await page.screenshot({ path: `tests/Viewports/screenshots/${name}-${project}.png`, fullPage: true, ...shot });
+    await page.screenshot({ path: `tests/Viewports/screenshots/${name}-${project}-fold.png`, ...shot });
 };
 
 for (const [name, path] of PAGES) {
     test(name, async ({ page }, info) => {
-        await page.goto(path);
+        const response = await gotoPage(page, path);
+        await expectHttpOk(response, path);
+        await expectRenderedApp(page);
         await expectCleanLayout(page, () => shoot(page, name, info.project.name));
     });
 }
 
 for (const [name, index, href, sub = ''] of DETAILS) {
     test(name, async ({ page }, info) => {
-        await page.goto(index);
-        await page.waitForLoadState('networkidle');
+        const indexResponse = await gotoPage(page, index);
+        await expectHttpOk(indexResponse, index);
+        await expectRenderedApp(page);
         const findDetail = async () => {
             const links = await page.locator('a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
             return links.find((h) => href.test(new URL(h).pathname));
@@ -136,7 +142,9 @@ for (const [name, index, href, sub = ''] of DETAILS) {
             url = await findDetail();
         }
         test.skip(!url, `no ${name} link on ${index} in the seeded data`);
-        await page.goto(url! + sub);
+        const detailResponse = await gotoPage(page, url! + sub);
+        await expectHttpOk(detailResponse, url! + sub);
+        await expectRenderedApp(page);
         await expectCleanLayout(page, () => shoot(page, name, info.project.name));
     });
 }
@@ -147,7 +155,10 @@ test.describe('signed out', () => {
         ['login', '/login'],
     ] as const) {
         test(name, async ({ page }, info) => {
-            await page.goto(path);
+            const response = await gotoPage(page, path);
+            await expectHttpOk(response, path);
+            await expectRenderedApp(page, { signedIn: false });
+            await expect(page.locator('input[type="email"], input[name="email"]').first()).toBeVisible();
             await expectCleanLayout(page, () => shoot(page, name, info.project.name));
         });
     }
@@ -164,10 +175,13 @@ test.describe('phone navigation', () => {
     test('nav-drawer', async ({ page }, info) => {
         // A page opened straight (no history) gets the family top bar on phones, and a page reached from inside the app
         // gets a back button (lib/nav-origin); a page with its own header actions (a project) keeps the sidebar toggle.
-        await page.goto('/m/projects');
-        await page.waitForLoadState('networkidle');
+        const projectsResponse = await gotoPage(page, '/m/projects');
+        await expectHttpOk(projectsResponse, '/m/projects');
+        await expectRenderedApp(page);
         const project = await page.locator('a[href*="/m/projects/"]').first().getAttribute('href');
-        await page.goto(project!);
+        const projectResponse = await gotoPage(page, project!);
+        await expectHttpOk(projectResponse, project!);
+        await expectRenderedApp(page);
         await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
         const drawer = page.locator('[data-mobile="true"]');
         await expect(drawer).toBeVisible();
@@ -187,7 +201,9 @@ test.describe('phone navigation', () => {
     });
 
     test('nav-more', async ({ page }, info) => {
-        await page.goto('/dashboard');
+        const dashboardResponse = await gotoPage(page, '/dashboard');
+        await expectHttpOk(dashboardResponse, '/dashboard');
+        await expectRenderedApp(page);
         await page.locator('nav').getByRole('button', { name: 'More' }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await expectCleanLayout(page, () => shoot(page, 'nav-more', info.project.name));
@@ -203,14 +219,19 @@ test.describe('phone navigation', () => {
 // Family settings > Module settings: one link per enabled module that has a settings page (pages/settings/family.tsx).
 // Every link must open a real page, so a module that moves or drops its settings URL fails here.
 test('settings-modules', async ({ page }) => {
-    await page.goto('/settings/family');
+    const familyResponse = await gotoPage(page, '/settings/family');
+    await expectHttpOk(familyResponse, '/settings/family');
+    await expectRenderedApp(page);
     const group = page.getByRole('group', { name: 'Module settings' });
     await expect(group).toBeVisible();
     const hrefs = await group.getByRole('link').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href')!));
     expect(hrefs.length).toBeGreaterThan(0);
     for (const href of hrefs) {
-        const res = await page.goto(href);
+        const res = await gotoPage(page, href);
         expect(res?.status(), href).toBe(200);
+        await expect(page).toHaveURL(new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\?|$)`));
+        await expectRenderedApp(page);
+        await settle(page);
     }
 });
 
@@ -220,8 +241,8 @@ test('task-reminder-action-authenticated', async ({ page }, info) => {
     const listId = listHref.match(/\/lists\/(\d+)/)?.[1];
     expect(listId).toBeTruthy();
 
-    await page.goto(listHref);
-    await page.waitForLoadState('networkidle');
+    await gotoPage(page, listHref);
+    await expectRenderedApp(page);
 
     const title = `FW003 confirm ${info.project.name} ${Date.now()}`;
     const dueDate = '2030-06-15';
@@ -244,8 +265,8 @@ test('task-reminder-action-authenticated', async ({ page }, info) => {
     });
     expect(create.ok(), `create task status ${create.status()}`).toBeTruthy();
 
-    await page.goto(listHref);
-    await page.waitForLoadState('networkidle');
+    await gotoPage(page, listHref);
+    await expectRenderedApp(page);
     await expect(page.getByRole('button', { name: title })).toBeVisible();
 
     const task = await inertiaTaskByTitle(page, title);
@@ -255,7 +276,9 @@ test('task-reminder-action-authenticated', async ({ page }, info) => {
     const occ = typeof task.remind_occurrence_key === 'string' && task.remind_occurrence_key
         ? task.remind_occurrence_key
         : `${dueDate}T${dueTime}`;
-    await page.goto(`/m/task-reminders/action?a=snooze_15&task=${task.id}&occ=${encodeURIComponent(occ)}`);
+    const actionResponse = await gotoPage(page, `/m/task-reminders/action?a=snooze_15&task=${task.id}&occ=${encodeURIComponent(occ)}`);
+    await expectHttpOk(actionResponse, 'task-reminder-action');
+    await expectRenderedApp(page);
     await expect(page.getByTestId('remind-action-confirm')).toBeVisible();
     await expect(page.getByText(title)).toBeVisible();
     await expectCleanLayout(page, () => shoot(page, 'task-reminder-action-authenticated', info.project.name));
@@ -266,8 +289,8 @@ test('reminder-sheet', async ({ page }) => {
     const listHref = await nthTaskListHref(page, 0);
     const listId = listHref.match(/\/lists\/(\d+)/)?.[1];
     expect(listId).toBeTruthy();
-    await page.goto(listHref);
-    await page.waitForLoadState('networkidle');
+    await gotoPage(page, listHref);
+    await expectRenderedApp(page);
 
     const title = `FW004 sheet ${Date.now()}`;
     const xsrf = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value;
@@ -280,8 +303,8 @@ test('reminder-sheet', async ({ page }) => {
     expect(create.ok(), `create task status ${create.status()}`).toBeTruthy();
 
     const openTask = async () => {
-        await page.goto(listHref);
-        await page.waitForLoadState('networkidle');
+        await gotoPage(page, listHref);
+        await expectRenderedApp(page);
         await page.getByRole('button', { name: title }).first().click();
         await expect(page.getByTestId('reminder-field')).toBeVisible();
     };
@@ -378,8 +401,8 @@ test('reminder-sheet', async ({ page }) => {
 
 test('shopping-item-sheet', async ({ page }, info) => {
     const xsrfOf = async () => decodeURIComponent((await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value ?? '');
-    await page.goto('/m/shopping');
-    await page.waitForLoadState('networkidle');
+    await gotoPage(page, '/m/shopping');
+    await expectRenderedApp(page);
     const xsrf = await xsrfOf();
     expect(xsrf, 'XSRF-TOKEN cookie').toBeTruthy();
 
@@ -414,8 +437,8 @@ test('shopping-item-sheet', async ({ page }, info) => {
     expect(item.ok(), `create item status ${item.status()}`).toBeTruthy();
 
     const openAdd = async () => {
-        await page.goto(`/m/shopping/lists/${listId}`);
-        await page.waitForLoadState('networkidle');
+        await gotoPage(page, `/m/shopping/lists/${listId}`);
+        await expectRenderedApp(page);
         await page.getByRole('button', { name: 'Add item…' }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await expect(page.getByTestId('department-selected')).toBeVisible();
@@ -529,8 +552,8 @@ test('shopping-item-sheet', async ({ page }, info) => {
 });
 
 async function nthTaskListHref(page: Page, n: number) {
-    await page.goto('/m/tasks');
-    await page.waitForLoadState('networkidle');
+    await gotoPage(page, '/m/tasks');
+    await expectRenderedApp(page);
     const hrefs = await page.locator('a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
     const href = [...new Set(hrefs.filter((h) => /\/m\/tasks\/lists\/\d+$/.test(new URL(h).pathname)))][n];
     expect(href, `task list link #${n}`).toBeTruthy();

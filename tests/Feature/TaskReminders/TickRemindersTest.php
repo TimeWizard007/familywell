@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use App\Support\Tenancy\FamilyClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\Notification;
 use Modules\Notifications\Notify;
 use Modules\Notifications\PushAlert;
 use Modules\RecurringTodos\RecurringRule;
+use Modules\TaskReminders\ReminderDelivery;
+use Modules\TaskReminders\ReminderRecipientState;
 use Modules\TaskReminders\ReminderRule;
 use Modules\TaskReminders\ReminderSettings;
 
@@ -164,10 +167,10 @@ it('notifies only the assignee when set, and nobody after access is revoked', fu
     Notification::assertNotSentTo($users[0], PushAlert::class);
 
     // Re-arm the ledger slot (P2 gates on delivery status, not reminded_for alone).
-    \Modules\TaskReminders\ReminderDelivery::withoutGlobalScopes()
+    ReminderDelivery::withoutGlobalScopes()
         ->where('task_id', $task->id)
         ->update(['status' => 'pending', 'sent_at' => null]);
-    \Modules\TaskReminders\ReminderRecipientState::withoutGlobalScopes()->delete();
+    ReminderRecipientState::withoutGlobalScopes()->delete();
     ReminderRule::withoutGlobalScopes()->where('task_id', $task->id)->update(['reminded_for' => null, 'last_sent_at' => null]);
     $list->setVisibility('private');
 
@@ -335,7 +338,7 @@ it('keeps processing later rules when one rule throws, and restores CurrentFamil
         'remind_offset_minutes' => 0,
     ]);
     $brokenFamily->forceFill(['timezone' => 'Not/ARealZone'])->save();
-    \App\Support\Tenancy\FamilyClock::forget((int) $brokenFamily->id);
+    FamilyClock::forget((int) $brokenFamily->id);
 
     [$okFamily, $okUsers, $okList] = tickFamily(tz: 'UTC');
     $survivor = addRemindedTask($okUsers[0], $okList, [
