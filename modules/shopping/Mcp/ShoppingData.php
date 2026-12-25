@@ -47,7 +47,7 @@ class ShoppingData
             'alt_stores' => $data['alt_stores'] ?? null,
             'created_by' => $user->id,
         ]);
-        Quantity::saveItem($item, $data);
+        Quantity::saveNewItem($item, $data);
         ShoppingShop::ensure($data['store'] ?? null);
         foreach ($data['alt_stores'] ?? [] as $alt) {
             ShoppingShop::ensure($alt);

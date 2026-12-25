@@ -17,7 +17,7 @@ final class FuelRefuel
     {
         $entry = DB::transaction(function () use ($vehicle, $data, $actor) {
             self::lockCards([(int) ($data['fuel_card_id'] ?? 0)]);
-            $payload = self::normalize($vehicle, $data, null);
+            $payload = self::normalize($vehicle, $data, null, $actor);
             $entry = $vehicle->fuelEntries()->create($payload['row'] + [
                 'created_by' => $actor->id,
             ]);
@@ -38,6 +38,12 @@ final class FuelRefuel
 
     public static function update(Vehicle $vehicle, VehicleFuelEntry $entry, array $data, User $actor): VehicleFuelEntry
     {
+        if ($entry->fuel_card_id) {
+            $existingCard = FuelCard::query()->find($entry->fuel_card_id);
+            if ($existingCard && ! FuelCardAccess::canUse($actor, $existingCard)) {
+                $data['fuel_card_id'] = $entry->fuel_card_id;
+            }
+        }
         $legacy = empty($data['fuel_card_id']) && ! $entry->fuel_card_id;
         if ($legacy) {
             $entry->update([
@@ -60,7 +66,7 @@ final class FuelRefuel
                 : (int) $entry->fuel_card_id;
             self::lockCards([...$beforeCards, $afterCard]);
             $entry = VehicleFuelEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
-            $payload = self::normalize($vehicle, $data, $entry);
+            $payload = self::normalize($vehicle, $data, $entry, $actor);
             $entry->update($payload['row']);
             if (empty($data['skip_spend_sync'])) {
                 self::syncSpend($vehicle, $entry->fresh(), $actor, $payload['create_expense']);
@@ -112,7 +118,7 @@ final class FuelRefuel
     /**
      * @return array{row: array<string, mixed>, create_expense: bool}
      */
-    public static function normalize(Vehicle $vehicle, array $data, ?VehicleFuelEntry $existing): array
+    public static function normalize(Vehicle $vehicle, array $data, ?VehicleFuelEntry $existing, ?User $actor = null): array
     {
         $card = null;
         $cardId = array_key_exists('fuel_card_id', $data)
@@ -121,6 +127,10 @@ final class FuelRefuel
         if (! empty($cardId)) {
             $card = FuelCard::query()->find($cardId);
             if (! $card) {
+                throw ValidationException::withMessages(['fuel_card_id' => 'Fuel card not found.']);
+            }
+            $keepingExisting = $existing && (int) $existing->fuel_card_id === (int) $card->id;
+            if ($actor && ! FuelCardAccess::canUse($actor, $card) && ! $keepingExisting) {
                 throw ValidationException::withMessages(['fuel_card_id' => 'Fuel card not found.']);
             }
             if ($card->isArchived() && (! $existing || (int) $existing->fuel_card_id !== (int) $card->id)) {

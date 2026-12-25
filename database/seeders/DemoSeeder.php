@@ -606,7 +606,7 @@ class DemoSeeder extends Seeder
             'currency' => $currency, 'volume_unit' => $this->units() === 'imperial' ? 'us_gal' : 'l',
             'funding_source' => 'personal', 'billing_start_day' => 1,
             'money_limit_minor' => 25000, 'volume_limit_nl' => $this->units() === 'imperial' ? 151416471360 : 40000000000,
-            'rollover_money' => false, 'rollover_volume' => false, 'created_by' => $sarah->id,
+            'rollover_money' => false, 'rollover_volume' => false, 'created_by' => $sarah->id, 'visibility' => 'family',
         ]);
         $employer = FuelCard::create([
             'name' => $this->t('Employer fleet card with a very long display name for wrap checks'),
@@ -614,14 +614,14 @@ class DemoSeeder extends Seeder
             'currency' => $currency, 'volume_unit' => $this->units() === 'imperial' ? 'us_gal' : 'l',
             'funding_source' => 'employer', 'billing_start_day' => 10,
             'money_limit_minor' => 8000, 'volume_limit_nl' => $this->units() === 'imperial' ? 45424941312 : 12000000000,
-            'created_by' => $sarah->id,
+            'created_by' => $sarah->id, 'visibility' => 'family',
         ]);
         $unlimited = FuelCard::create([
             'name' => $this->t('Unlimited workshop card'),
             'icon' => 'fuel', 'color' => '#C99A3A', 'vehicle_id' => $crv->id,
             'currency' => $currency, 'volume_unit' => 'l',
             'funding_source' => 'personal', 'billing_start_day' => 1,
-            'money_limit_minor' => null, 'volume_limit_nl' => null, 'created_by' => $sarah->id,
+            'money_limit_minor' => null, 'volume_limit_nl' => null, 'created_by' => $sarah->id, 'visibility' => 'family',
         ]);
         FuelCardPeriods::ensureCurrent($personal);
         FuelCardPeriods::ensureCurrent($employer);

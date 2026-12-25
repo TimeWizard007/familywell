@@ -1,5 +1,33 @@
 [
     {
+        "version": "1.27",
+        "date": "2026-12-25",
+        "items": [
+            {
+                "module": "shopping",
+                "title": "Easier shopping quantities",
+                "text": "New items start at 1 piece, lists show short unit names in your language, and bulk selection uses one Cancel.",
+                "href": "/m/shopping"
+            },
+            {
+                "module": "vehicles",
+                "title": "Fuel cards for every adult",
+                "text": "Adult family members can add a fuel card. New cards stay private unless you share them with the family.",
+                "href": "/m/vehicles/fuel-cards"
+            },
+            {
+                "module": "vehicles",
+                "title": "Private cards stay private",
+                "text": "Only you can see a private fuel card. Shared cards stay available to adult family members.",
+                "href": "/m/vehicles/fuel-cards"
+            }
+        ],
+        "fixes": [
+            "Fuel-card notification settings now say when an allowance is exceeded, instead of showing an unfinished message.",
+            "A private fuel card now says that only you can receive its notifications."
+        ]
+    },
+    {
         "version": "1.26",
         "date": "2026-12-24",
         "items": [
@@ -10,18 +38,13 @@
                 "href": "/settings"
             }
         ],
-        "fixes": [
-            "Security updates for the libraries the app uses.",
-            "The running app is better isolated from the rest of the server."
-        ]
+        "fixes": ["Security updates for the libraries the app uses.", "The running app is better isolated from the rest of the server."]
     },
     {
         "version": "1.25",
         "date": "2026-12-23",
         "items": [],
-        "fixes": [
-            "Moving to another page no longer jumps back while the previous page is still finishing its load."
-        ]
+        "fixes": ["Moving to another page no longer jumps back while the previous page is still finishing its load."]
     },
     {
         "version": "1.24",

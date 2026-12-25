@@ -205,7 +205,7 @@ final class FuelCardPeriods
         }
 
         try {
-            return FuelCardPeriod::withoutGlobalScopes()->create([
+            return DB::transaction(fn () => FuelCardPeriod::withoutGlobalScopes()->create([
                 'family_id' => $card->family_id,
                 'fuel_card_id' => $card->id,
                 'starts_on' => $start,
@@ -213,7 +213,7 @@ final class FuelCardPeriods
                 ...$card->snapshotConfig(),
                 'rollover_in_money_minor' => $rolloverMoney,
                 'rollover_in_volume_nl' => $rolloverVolume,
-            ]);
+            ]));
         } catch (QueryException $e) {
             $existing = FuelCardPeriod::withoutGlobalScopes()
                 ->where('fuel_card_id', $card->id)

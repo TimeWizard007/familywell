@@ -511,5 +511,14 @@
     "operating_incomplete_other": "O custo de utilização está incompleto: :count abastecimentos ainda precisam de uma taxa verificada.",
     "fuel_conversion_status_converted": "Convertida",
     "fuel_conversion_status_reversed": "Revertida",
-    "fuel_card_previous_empty": "Ainda não há períodos anteriores."
+    "fuel_card_previous_empty": "Ainda não há períodos anteriores.",
+    "fuel_card_visibility": "Visibilidade do cartão",
+    "fuel_card_visibility_private": "Só para mim",
+    "fuel_card_visibility_private_hint": "Os outros membros da família não veem este cartão.",
+    "fuel_card_visibility_family": "Para a família",
+    "fuel_card_visibility_family_hint": "Os membros adultos da família podem usar este cartão.",
+    "fuel_card_private": "Privado",
+    "fuel_card_shared": "Partilhado com a família",
+    "fuel_card_notify_exceeded_label": "Plafond excedido.",
+    "fuel_card_private_notify": "Só você pode receber notificações deste cartão privado."
 }

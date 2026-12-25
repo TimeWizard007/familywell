@@ -14,6 +14,8 @@ class FuelCard extends Model
 
     public const FUNDING = ['personal', 'employer'];
 
+    public const VISIBILITIES = FuelCardAccess::VISIBILITIES;
+
     protected $table = 'vehicles_fuel_cards';
 
     protected $fillable = [
@@ -22,7 +24,7 @@ class FuelCard extends Model
         'money_limit_minor', 'volume_limit_nl', 'rollover_money', 'rollover_volume',
         'notify_enabled', 'notify_80', 'notify_90', 'notify_100', 'notify_exceeded',
         'notify_renewed', 'notify_pre_renewal',
-        'created_by', 'family_id',
+        'created_by', 'family_id', 'visibility',
     ];
 
     protected $casts = [
@@ -98,6 +100,7 @@ class FuelCard extends Model
             'assignedUserId' => $this->assigned_user_id,
             'vehicleId' => $this->vehicle_id,
             'archived' => $this->isArchived(),
+            'visibility' => $this->visibility ?: FuelCardAccess::PRIVATE,
             'currency' => $this->currency,
             'volumeUnit' => $this->volume_unit,
             'fundingSource' => $this->funding_source,

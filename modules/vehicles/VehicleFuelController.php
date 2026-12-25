@@ -39,16 +39,16 @@ class VehicleFuelController extends Controller
         return Inertia::render('vehicles/fuel/index', [
             'vehicle' => $this->vehiclePayload($vehicle),
             'unitSystem' => VehicleSetting::current()->unit_system,
-            'entries' => $entries->map(fn (VehicleFuelEntry $e) => $e->toPayload())->values(),
+            'entries' => $entries->map(fn (VehicleFuelEntry $e) => FuelCardAccess::redactEntryPayload($e->toPayload(), $request->user()))->values(),
             // Metrics are computed from every entry regardless of the display order above.
             'stats' => FuelStats::forEntries($entries),
             // Offer "also add to Spending" only when the family actually has Spending on.
             'canExpense' => app(ModuleRegistry::class)->isEnabled('spending', (int) CurrentFamily::id()),
-            'fuelCards' => FuelCard::query()->whereNull('archived_at')->orderBy('name')->get()
+            'fuelCards' => FuelCardAccess::visibleQuery($request->user())->whereNull('archived_at')->orderBy('name')->get()
                 ->map(fn (FuelCard $card) => $card->toPayload(FuelCardPeriods::ensureCurrent($card)))->values(),
             'currencies' => Currencies::ALL,
             'defaultCurrency' => SpendSetting::defaultCurrency() ?? VehicleExpenses::currency((int) CurrentFamily::id()),
-            'prefillCardId' => $request->integer('card') ?: null,
+            'prefillCardId' => $this->visiblePrefillCardId($request),
         ]);
     }
 
@@ -58,7 +58,7 @@ class VehicleFuelController extends Controller
         $this->authorizeVehicle($vehicle);
         $data = $this->validateEntry($request);
         try {
-            $normalized = FuelRefuel::normalize($vehicle, $data, null);
+            $normalized = FuelRefuel::normalize($vehicle, $data, null, $request->user());
         } catch (ValidationException $e) {
             return response()->json(['ok' => false, 'errors' => $e->errors()], 422);
         }
@@ -66,6 +66,9 @@ class VehicleFuelController extends Controller
         $card = ! empty($normalized['row']['fuel_card_id'])
             ? FuelCard::query()->find($normalized['row']['fuel_card_id'])
             : null;
+        if ($card && ! FuelCardAccess::canUse($request->user(), $card)) {
+            return response()->json(['ok' => false, 'errors' => ['fuel_card_id' => ['Fuel card not found.']]], 422);
+        }
         $period = $card ? FuelCardPeriods::ensureContaining($card, $data['filled_on'], (bool) ($data['confirm_historical'] ?? false)) : null;
         $usage = $period?->toPayload($card);
         $addMoney = (int) ($normalized['row']['settled_money_minor'] ?? 0);
@@ -183,5 +186,16 @@ class VehicleFuelController extends Controller
     {
         $this->authorizeVehicle($vehicle);
         abort_unless((int) $entry->vehicle_id === (int) $vehicle->id, 404);
+    }
+
+    private function visiblePrefillCardId(Request $request): ?int
+    {
+        $cardId = $request->integer('card') ?: null;
+        if (! $cardId) {
+            return null;
+        }
+        $card = FuelCard::query()->find($cardId);
+
+        return $card && FuelCardAccess::canView($request->user(), $card) ? $card->id : null;
     }
 }

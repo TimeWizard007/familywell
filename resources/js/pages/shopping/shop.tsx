@@ -6,10 +6,10 @@ import { BuyConfirm } from '@/components/shopping/buy-confirm';
 import { DepartmentChips, type DepartmentOption } from '@/components/shopping/department-chips';
 import { GroupSelect } from '@/components/shopping/group-select';
 import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
-import { SelectionBar } from '@/components/shopping/selection-bar';
-import { ViewBar } from '@/components/shopping/view-bar';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
+import { SelectionBar } from '@/components/shopping/selection-bar';
 import { ShopLogo } from '@/components/shopping/shop-logo';
+import { ViewBar } from '@/components/shopping/view-bar';
 import { createPortal } from 'react-dom';
 
 import { AisleEditor } from '@/components/aisle-editor';
@@ -23,12 +23,12 @@ import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { useAddAction } from '@/lib/add-action';
 import { useLocale, useT } from '@/lib/i18n';
-import { loadEcho } from '@/lib/realtime';
 import { backClick } from '@/lib/nav-origin';
+import { loadEcho } from '@/lib/realtime';
 import { save } from '@/lib/save';
-import { aisleIcon, composeQuantity, unitSuffix } from '@/lib/shopping';
-import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
+import { aisleIcon, composeQuantity, displayItemQuantity, unitSuffix } from '@/lib/shopping';
 import { postBulkState } from '@/lib/shopping-bulk';
+import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
 import { BULK_MAX, groupCheck, pruneSelection, setIds, toggleId, uniqueIds } from '@/lib/shopping-selection';
 import { arrangeActive, comparePurchased, defaultShoppingUi, type ShoppingUi } from '@/lib/shopping-view';
 import { type BreadcrumbItem } from '@/types';
@@ -54,7 +54,15 @@ type Item = {
 };
 type Shop = { id: number; name: string; icon: string; color: string; logo?: string | null };
 type ListRef = { id: number; name: string };
-type Draft = { name: string; department: string; note: string; due_date: string; shops: string[]; list_id: number | null; quantityChanged: boolean } & QuantityDraft;
+type Draft = {
+    name: string;
+    department: string;
+    note: string;
+    due_date: string;
+    shops: string[];
+    list_id: number | null;
+    quantityChanged: boolean;
+} & QuantityDraft;
 
 export default function ShopDetail({
     shop: serverShop,
@@ -197,8 +205,8 @@ export default function ShopDetail({
         name: '',
         quantityMode: 'structured',
         quantity: '',
-        amount: '',
-        unit: null,
+        amount: '1',
+        unit: 'pcs',
         department: aisles[0]?.slug ?? 'other',
         note: '',
         due_date: '',
@@ -353,7 +361,14 @@ export default function ShopDetail({
             })),
     );
     const metaLine = (item: Item) =>
-        [item.quantity, departmentLabel(item.department), [item.store, ...item.altStores].filter(Boolean).join(', '), memberName(item.assignedTo), item.note, item.listName]
+        [
+            displayItemQuantity(item, allUnits, t),
+            departmentLabel(item.department),
+            [item.store, ...item.altStores].filter(Boolean).join(', '),
+            memberName(item.assignedTo),
+            item.note,
+            item.listName,
+        ]
             .filter(Boolean)
             .join(' · ');
     const card = (item: Item, boughtValue: boolean) => (
@@ -372,6 +387,7 @@ export default function ShopDetail({
             selecting={selecting}
             selected={selected.has(item.id)}
             selectLabel={t('shopping.select_items')}
+            units={allUnits}
         />
     );
     const remaining = toBuy.length;
@@ -404,7 +420,12 @@ export default function ShopDetail({
         setBulkPending(false);
         setPendingBulk(null);
         if (!result.ok) {
-            setSelected((current) => pruneSelection(current, serverItems.map((item) => item.id)));
+            setSelected((current) =>
+                pruneSelection(
+                    current,
+                    serverItems.map((item) => item.id),
+                ),
+            );
             setBulkError(result.message ?? t('shopping.bulk_failed'));
             return;
         }
@@ -455,17 +476,22 @@ export default function ShopDetail({
                     )}
                 </div>
 
-                <div className="flex justify-end">
-                    <Button type="button" variant={selecting ? 'secondary' : 'outline'} className="min-h-11" onClick={() => (selecting ? exitSelection() : setSelecting(true))}>
-                        {selecting ? t('shopping.cancel') : t('shopping.select_items')}
-                    </Button>
-                </div>
+                {!selecting && (
+                    <div className="flex justify-end">
+                        <Button type="button" variant="outline" className="min-h-11" onClick={() => setSelecting(true)}>
+                            {t('shopping.select_items')}
+                        </Button>
+                    </div>
+                )}
 
                 {selecting && (
                     <SelectionBar
                         countLabel={t('shopping.selected_count', { count: selected.size })}
-                        primaryLabel={selectedActive.length ? t('shopping.buy_selected') : null}
-                        secondaryLabel={selectedBought.length ? t('shopping.restore_selected') : null}
+                        emptyHint={selected.size === 0 ? t('shopping.bulk_empty') : null}
+                        primaryLabel={t('shopping.buy_selected')}
+                        secondaryLabel={t('shopping.restore_selected')}
+                        primaryDisabled={selectedActive.length === 0}
+                        secondaryDisabled={selectedBought.length === 0}
                         clearLabel={t('shopping.clear_selection')}
                         exitLabel={t('shopping.cancel')}
                         selectAllLabel={t('shopping.select_all')}
@@ -513,7 +539,13 @@ export default function ShopDetail({
                                                 group.items.map((item) => item.id),
                                                 selected,
                                             )}
-                                            label={ui.grouping === 'shop' ? t('shopping.select_shop') : ui.grouping === 'department' ? t('shopping.select_department') : t('shopping.select_all')}
+                                            label={
+                                                ui.grouping === 'shop'
+                                                    ? t('shopping.select_shop')
+                                                    : ui.grouping === 'department'
+                                                      ? t('shopping.select_department')
+                                                      : t('shopping.select_all')
+                                            }
                                             onToggle={() => {
                                                 const ids = group.items.map((item) => item.id);
                                                 setSelected((current) => setIds(current, ids, groupCheck(ids, current) !== 'checked'));
@@ -612,7 +644,7 @@ export default function ShopDetail({
                                                 <div className="min-w-0 flex-1">
                                                     <div className="font-medium">{i.name}</div>
                                                     <div className="text-accent-strong-foreground/60 text-sm">
-                                                        {i.quantity ? `${i.quantity} · ` : ''}
+                                                        {displayItemQuantity(i, allUnits, t) ? `${displayItemQuantity(i, allUnits, t)} · ` : ''}
                                                         {t('shopping.from_list', { list: i.listName })}
                                                     </div>
                                                 </div>
@@ -649,7 +681,13 @@ export default function ShopDetail({
                     ) : (
                         <Button
                             className="w-full"
-                            disabled={!draft.name.trim() || adding || (draft.quantityMode === 'structured' && !!draft.amount.trim() && !composeQuantity(draft.amount, unitSuffix(draft.unit, allUnits)))}
+                            disabled={
+                                !draft.name.trim() ||
+                                adding ||
+                                (draft.quantityMode === 'structured' &&
+                                    !!draft.amount.trim() &&
+                                    !composeQuantity(draft.amount, unitSuffix(draft.unit, allUnits)))
+                            }
                             onClick={() => addItem()}
                         >
                             <Plus className="size-4" /> {t('shopping.add_item')}
@@ -801,7 +839,9 @@ export default function ShopDetail({
             <BuyConfirm
                 open={pendingBuy !== null}
                 title={pendingBuy?.bought ? t('shopping.confirm_buy_title') : t('shopping.confirm_restore_title')}
-                description={t(pendingBuy?.bought ? 'shopping.confirm_buy_body' : 'shopping.confirm_restore_body', { name: pendingBuy?.item.name ?? '' })}
+                description={t(pendingBuy?.bought ? 'shopping.confirm_buy_body' : 'shopping.confirm_restore_body', {
+                    name: pendingBuy?.item.name ?? '',
+                })}
                 confirmLabel={t('shopping.confirm')}
                 cancelLabel={t('shopping.cancel')}
                 pending={false}

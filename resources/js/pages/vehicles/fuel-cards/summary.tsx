@@ -1,11 +1,24 @@
 import { Link } from '@inertiajs/react';
+import { Lock, Users } from 'lucide-react';
 
-import { FuelCardMeters } from '@/components/vehicles/fuel-card-meter';
 import { Button } from '@/components/ui/button';
+import { FuelCardMeters } from '@/components/vehicles/fuel-card-meter';
 import { renewsOn, type FuelCard } from '@/lib/fuel-cards';
 import { dayText, useT } from '@/lib/i18n';
 
 import { FuelCardGlyph } from './glyph';
+
+export function FuelCardVisibility({ card }: { card: Pick<FuelCard, 'visibility'> }) {
+    const t = useT();
+    const privateCard = (card.visibility ?? 'private') === 'private';
+    const Icon = privateCard ? Lock : Users;
+    return (
+        <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+            <Icon className="size-3.5" aria-hidden />
+            {privateCard ? t('vehicles.fuel_card_private') : t('vehicles.fuel_card_shared')}
+        </span>
+    );
+}
 
 export function FuelCardSummary({ card }: { card: FuelCard }) {
     const t = useT();
@@ -22,10 +35,9 @@ export function FuelCardSummary({ card }: { card: FuelCard }) {
                         {card.fundingSource === 'employer' ? t('vehicles.fuel_card_employer') : t('vehicles.fuel_card_personal')}
                         {period ? ` · ${dayText(period.startsOn)} – ${dayText(period.endsOn)}` : ''}
                     </p>
+                    <FuelCardVisibility card={card} />
                     {period && (
-                        <p className="text-muted-foreground text-xs">
-                            {t('vehicles.fuel_card_renews', { date: dayText(renewsOn(period.endsOn)) })}
-                        </p>
+                        <p className="text-muted-foreground text-xs">{t('vehicles.fuel_card_renews', { date: dayText(renewsOn(period.endsOn)) })}</p>
                     )}
                 </div>
             </div>

@@ -9,6 +9,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Modules\Vehicles\FuelCard;
+use Modules\Vehicles\FuelCardAccess;
 use Modules\Vehicles\FuelCardPeriods;
 
 #[IsReadOnly]
@@ -33,7 +34,7 @@ class GetFuelCard extends Tool
     {
         $data = $request->validate(['fuel_card_id' => ['required', 'integer']]);
         $card = FuelCard::query()->find($data['fuel_card_id']);
-        if (! $card) {
+        if (! $card || ! FuelCardAccess::canView($this->user(), $card)) {
             return $this->notFound('Fuel card');
         }
         $period = $card->isArchived()

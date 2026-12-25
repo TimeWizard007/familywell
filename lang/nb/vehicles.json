@@ -511,5 +511,14 @@
     "operating_incomplete_other": "Driftskostnaden er ufullstendig: :count fyllinger trenger fortsatt en verifisert valutakurs.",
     "fuel_conversion_status_converted": "Konvertert",
     "fuel_conversion_status_reversed": "Angret",
-    "fuel_card_previous_empty": "Ingen tidligere perioder ennå."
+    "fuel_card_previous_empty": "Ingen tidligere perioder ennå.",
+    "fuel_card_visibility": "Kortets synlighet",
+    "fuel_card_visibility_private": "Bare for meg",
+    "fuel_card_visibility_private_hint": "Andre familiemedlemmer ser ikke dette kortet.",
+    "fuel_card_visibility_family": "For familien",
+    "fuel_card_visibility_family_hint": "Voksne familiemedlemmer kan bruke dette kortet.",
+    "fuel_card_private": "Privat",
+    "fuel_card_shared": "Delt med familien",
+    "fuel_card_notify_exceeded_label": "Kvoten er overskredet.",
+    "fuel_card_private_notify": "Bare du kan motta varsler for dette private kortet."
 }

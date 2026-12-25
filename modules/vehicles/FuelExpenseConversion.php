@@ -196,6 +196,10 @@ final class FuelExpenseConversion
 
             $spend = Spend::withoutGlobalScope('household')->whereKey($conversion->spend_id)->firstOrFail();
             self::assertSpendAccess($spend, $actor, write: true);
+            $card = FuelCard::query()->find($conversion->fuel_card_id);
+            if ($card && ! FuelCardAccess::canUse($actor, $card)) {
+                throw ValidationException::withMessages(['fuel_card_id' => 'Select an active fuel card.']);
+            }
             $spend->forceFill([
                 'household_excluded' => $conversion->spend_was_household_excluded,
                 'count_in_monthly' => $conversion->spend_count_in_monthly_was_null ? null : $conversion->spend_count_in_monthly_before,
@@ -230,7 +234,7 @@ final class FuelExpenseConversion
             throw ValidationException::withMessages(['vehicle_id' => 'Vehicle not found.']);
         }
         $card = FuelCard::query()->find($data['fuel_card_id']);
-        if (! $card || $card->isArchived()) {
+        if (! $card || $card->isArchived() || ! FuelCardAccess::canUse($actor, $card)) {
             throw ValidationException::withMessages(['fuel_card_id' => 'Select an active fuel card.']);
         }
 

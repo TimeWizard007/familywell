@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Shopping\Quantity;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingList;
+use Modules\Shopping\ShoppingShop;
 use Modules\Shopping\ShoppingUnit;
 
 use function Pest\Laravel\actingAs;
@@ -65,7 +66,13 @@ it('stores a quantity with no unit, zero, and rejects a negative or unreadable a
 
     $post(['quantity_mode' => 'structured', 'quantity_amount' => '2'])->assertRedirect();
     $plain = ShoppingItem::withoutGlobalScopes()->where('name', 'Eggs')->first();
-    expect($plain->quantity)->toBe('2')->and($plain->quantity_unit)->toBeNull();
+    expect($plain->quantity)->toBe('2 pcs')->and($plain->quantity_unit)->toBe('pcs');
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Bare', 'quantity_mode' => 'structured', 'quantity_amount' => '2', 'quantity_unit' => null,
+    ])->assertRedirect();
+    $bare = ShoppingItem::withoutGlobalScopes()->where('name', 'Bare')->first();
+    expect($bare->quantity)->toBe('2')->and($bare->quantity_unit)->toBeNull();
 
     actingAs($users[0])->patch("/m/shopping/items/{$plain->id}", [
         'quantity_mode' => 'structured', 'quantity_amount' => '0',
@@ -415,8 +422,14 @@ it('stores the widest safe decimal and rejects one that does not fit', function 
 it('reuses the unit that won a concurrent create', function () {
     [$family, $users] = shoppingFamily();
     $inserted = false;
-    ShoppingUnit::creating(function (ShoppingUnit $unit) use (&$inserted, $family) {
-        if ($inserted || $unit->name_key !== 'wiązki') {
+    // Insert the winner after the initial name lookup and before the unique insert,
+    // so the later savepoint rollback cannot undo the winning row.
+    DB::listen(function ($query) use (&$inserted, $family) {
+        if ($inserted) {
+            return;
+        }
+        $sql = strtolower($query->sql);
+        if (! str_contains($sql, 'shopping_units') || ! str_contains($sql, 'name_key')) {
             return;
         }
         $inserted = true;
@@ -432,9 +445,11 @@ it('reuses the unit that won a concurrent create', function () {
     expect(ShoppingUnit::withoutGlobalScopes()->where('family_id', $family->id)->count())->toBe(1);
 
     expect(function () use ($family) {
-        $dup = new ShoppingUnit(['slug' => 'other', 'name' => 'wiązki', 'name_key' => 'wiązki']);
-        $dup->family_id = $family->id;
-        $dup->save();
+        DB::transaction(function () use ($family) {
+            $dup = new ShoppingUnit(['slug' => 'other', 'name' => 'wiązki', 'name_key' => 'wiązki']);
+            $dup->family_id = $family->id;
+            $dup->save();
+        });
     })->toThrow(UniqueConstraintViolationException::class);
 });
 
@@ -588,4 +603,99 @@ it('lists custom units from shopping settings', function () {
         ->has('units', 1)
         ->where('units.0.name', 'Crate'));
     actingAs($users[0])->get('/m/shopping/settings')->assertOk()->assertInertia(fn ($page) => $page->where('unitCount', 1));
+});
+
+it('defaults a new item to 1 pcs when quantity is omitted', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week', 'store' => 'Lidl']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", ['name' => 'Milk'])->assertRedirect();
+    $milk = ShoppingItem::withoutGlobalScopes()->where('name', 'Milk')->first();
+    expect($milk->quantity)->toBe('1 pcs')
+        ->and($milk->quantity_amount)->toBe('1')
+        ->and($milk->quantity_unit)->toBe('pcs')
+        ->and($milk->quantity_mode)->toBe('structured');
+
+    $shop = ShoppingShop::withoutGlobalScopes()->where('name', 'Lidl')->first();
+    actingAs($users[0])->post("/m/shopping/shops/{$shop->id}/items", ['name' => 'Butter'])->assertRedirect();
+    $butter = ShoppingItem::withoutGlobalScopes()->where('name', 'Butter')->first();
+    expect($butter->quantity)->toBe('1 pcs')->and($butter->quantity_unit)->toBe('pcs');
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items/bulk", [
+        'items' => [
+            ['name' => 'Bread'],
+            ['name' => 'Apples', 'quantity' => '2 kg'],
+        ],
+    ])->assertRedirect();
+    expect(ShoppingItem::withoutGlobalScopes()->where('name', 'Bread')->first()->quantity)->toBe('1 pcs')
+        ->and(ShoppingItem::withoutGlobalScopes()->where('name', 'Apples')->first()->quantity)->toBe('2 kg');
+});
+
+it('keeps an explicit empty quantity and does not re-default on edit', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/items", [
+        'name' => 'Salt', 'quantity_mode' => 'text', 'quantity' => null,
+    ])->assertRedirect();
+    $salt = ShoppingItem::withoutGlobalScopes()->where('name', 'Salt')->first();
+    expect($salt->quantity)->toBeNull()->and($salt->quantity_mode)->toBeNull();
+
+    actingAs($users[0])->patch("/m/shopping/items/{$salt->id}", ['name' => 'Sea salt'])->assertRedirect();
+    expect($salt->fresh()->quantity)->toBeNull()->and($salt->fresh()->name)->toBe('Sea salt');
+});
+
+it('does not rewrite a historical empty quantity or a copied null quantity', function () {
+    [, $users] = shoppingFamily();
+    actingAs($users[0])->post('/m/shopping/lists', ['name' => 'Week']);
+    $list = ShoppingList::withoutGlobalScopes()->first();
+    $old = $list->items()->create(['name' => 'Legacy', 'created_by' => $users[0]->id]);
+    expect($old->quantity)->toBeNull();
+
+    actingAs($users[0])->patch("/m/shopping/items/{$old->id}", ['note' => 'keep'])->assertRedirect();
+    expect($old->fresh()->quantity)->toBeNull()->and($old->fresh()->quantity_mode)->toBeNull();
+
+    actingAs($users[0])->post("/m/shopping/lists/{$list->id}/duplicate")->assertRedirect();
+    $copy = ShoppingItem::withoutGlobalScopes()->where('name', 'Legacy')->where('shopping_list_id', '!=', $list->id)->first();
+    expect($copy->quantity)->toBeNull()->and($copy->quantity_unit)->toBeNull();
+});
+
+it('defaults an MCP add that omits quantity and keeps an explicit unit choice', function () {
+    [, , $token] = shoppingToken();
+    [, $list] = mcpTool($token, 'shopping_create_list', ['name' => 'Groceries']);
+
+    [$err, $eggs] = mcpTool($token, 'shopping_add_item', ['list_id' => $list['id'], 'name' => 'Eggs']);
+    expect($err)->toBeFalse()
+        ->and($eggs['quantity'])->toBe('1 pcs')
+        ->and($eggs['quantity_amount'])->toBe('1')
+        ->and($eggs['quantity_unit'])->toBe('pcs');
+
+    [$err, $plain] = mcpTool($token, 'shopping_add_item', [
+        'list_id' => $list['id'], 'name' => 'Rice', 'quantity_mode' => 'structured', 'quantity_amount' => '2', 'quantity_unit' => null,
+    ]);
+    expect($err)->toBeFalse()->and($plain['quantity'])->toBe('2')->and($plain['quantity_unit'])->toBeNull();
+
+    [$err, $kg] = mcpTool($token, 'shopping_add_item', [
+        'list_id' => $list['id'], 'name' => 'Flour', 'quantity_mode' => 'structured', 'quantity_amount' => '2',
+    ]);
+    expect($err)->toBeFalse()->and($kg['quantity'])->toBe('2 pcs')->and($kg['quantity_unit'])->toBe('pcs');
+
+    [$err, $upd] = mcpTool($token, 'shopping_update_item', ['item_id' => $eggs['id'], 'note' => 'dozen']);
+    expect($err)->toBeFalse()->and($upd['quantity'])->toBe('1 pcs')->and($upd['note'])->toBe('dozen');
+});
+
+it('ships short shopping unit labels for every locale', function () {
+    expect(Translations::get('shopping.unit_pcs_short', 'pl'))->toBe('szt.')
+        ->and(Translations::get('shopping.unit_pkg_short', 'pl'))->toBe('opak.')
+        ->and(Translations::get('shopping.unit_pcs_short', 'en'))->toBe('pcs')
+        ->and(Translations::get('shopping.unit_pkg_short', 'en'))->toBe('pkg');
+
+    foreach (array_keys(Translations::LOCALES) as $locale) {
+        foreach (array_keys(Quantity::BUILTIN) as $unit) {
+            $short = Translations::get('shopping.unit_'.$unit.'_short', $locale);
+            expect($short)->not->toBe('shopping.unit_'.$unit.'_short');
+        }
+    }
 });

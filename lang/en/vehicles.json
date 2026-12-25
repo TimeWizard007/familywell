@@ -511,5 +511,14 @@
     "operating_incomplete_other": "Operating cost is incomplete: :count fill-ups still need a verified exchange rate.",
     "fuel_conversion_status_converted": "Converted",
     "fuel_conversion_status_reversed": "Reversed",
-    "fuel_card_previous_empty": "No previous periods yet."
+    "fuel_card_previous_empty": "No previous periods yet.",
+    "fuel_card_visibility": "Card visibility",
+    "fuel_card_visibility_private": "Only for me",
+    "fuel_card_visibility_private_hint": "Other family members cannot see this card.",
+    "fuel_card_visibility_family": "For the family",
+    "fuel_card_visibility_family_hint": "Adult family members can use this card.",
+    "fuel_card_private": "Private",
+    "fuel_card_shared": "Shared with family",
+    "fuel_card_notify_exceeded_label": "Allowance exceeded.",
+    "fuel_card_private_notify": "Only you can receive notifications for this private card."
 }

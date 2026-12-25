@@ -511,5 +511,14 @@
     "operating_incomplete_other": "Die Betriebskosten sind unvollständig: :count Tankvorgänge brauchen noch einen geprüften Wechselkurs.",
     "fuel_conversion_status_converted": "Umgewandelt",
     "fuel_conversion_status_reversed": "Rückgängig gemacht",
-    "fuel_card_previous_empty": "Noch keine früheren Zeiträume."
+    "fuel_card_previous_empty": "Noch keine früheren Zeiträume.",
+    "fuel_card_visibility": "Kartensichtbarkeit",
+    "fuel_card_visibility_private": "Nur für mich",
+    "fuel_card_visibility_private_hint": "Andere Familienmitglieder sehen diese Karte nicht.",
+    "fuel_card_visibility_family": "Für die Familie",
+    "fuel_card_visibility_family_hint": "Erwachsene Familienmitglieder können diese Karte nutzen.",
+    "fuel_card_private": "Privat",
+    "fuel_card_shared": "Mit der Familie geteilt",
+    "fuel_card_notify_exceeded_label": "Kontingent überschritten.",
+    "fuel_card_private_notify": "Nur du kannst Benachrichtigungen für diese private Karte erhalten."
 }

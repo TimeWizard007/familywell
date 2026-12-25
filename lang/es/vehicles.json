@@ -511,5 +511,14 @@
     "operating_incomplete_other": "El coste de uso está incompleto: :count repostajes aún necesitan un tipo de cambio verificado.",
     "fuel_conversion_status_converted": "Convertida",
     "fuel_conversion_status_reversed": "Revertida",
-    "fuel_card_previous_empty": "Aún no hay periodos anteriores."
+    "fuel_card_previous_empty": "Aún no hay periodos anteriores.",
+    "fuel_card_visibility": "Visibilidad de la tarjeta",
+    "fuel_card_visibility_private": "Solo para mí",
+    "fuel_card_visibility_private_hint": "Los demás miembros de la familia no ven esta tarjeta.",
+    "fuel_card_visibility_family": "Para la familia",
+    "fuel_card_visibility_family_hint": "Los miembros adultos de la familia pueden usar esta tarjeta.",
+    "fuel_card_private": "Privada",
+    "fuel_card_shared": "Compartida con la familia",
+    "fuel_card_notify_exceeded_label": "Cupo superado.",
+    "fuel_card_private_notify": "Solo tú puedes recibir avisos de esta tarjeta privada."
 }

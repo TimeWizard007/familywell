@@ -225,7 +225,7 @@ class VehiclesServiceProvider extends ServiceProvider
                 Route::patch('/providers/{provider}', [ServiceProvidersController::class, 'update'])->name('providers.update');
                 Route::delete('/providers/{provider}', [ServiceProvidersController::class, 'destroy'])->name('providers.destroy');
 
-                // FW-007 P1: fuel cards. STATIC paths before `/{vehicle}`. Reads are family-wide; writes are admin-only.
+                // FW-007 / FW-012 P4: fuel cards. STATIC paths before `/{vehicle}`. Adult members may create; card visibility decides the rest.
                 Route::get('/fuel-cards', [FuelCardsController::class, 'index'])->name('fuel-cards.index');
                 Route::get('/fuel-cards/new', [FuelCardsController::class, 'create'])->name('fuel-cards.create');
                 Route::get('/fuel-cards/period-preview', [FuelCardsController::class, 'periodPreview'])->name('fuel-cards.period-preview');

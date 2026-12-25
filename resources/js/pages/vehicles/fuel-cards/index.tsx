@@ -9,9 +9,10 @@ import type { BreadcrumbItem } from '@/types';
 
 import { FuelCardSummary } from './summary';
 
-type Props = { cards: FuelCard[]; canManage: boolean };
+type Props = { cards: FuelCard[]; canManage?: boolean; canCreate?: boolean };
 
-export default function FuelCardsIndex({ cards, canManage }: Props) {
+export default function FuelCardsIndex({ cards, canManage = false, canCreate }: Props) {
+    const showAdd = canCreate ?? canManage;
     const t = useT();
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('vehicles.title'), href: '/m/vehicles' },
@@ -31,7 +32,7 @@ export default function FuelCardsIndex({ cards, canManage }: Props) {
                         <Button asChild variant="outline">
                             <Link href="/m/vehicles/fuel-conversions">{t('vehicles.fuel_conversions')}</Link>
                         </Button>
-                        {canManage && (
+                        {showAdd && (
                             <Button asChild>
                                 <Link href="/m/vehicles/fuel-cards/new">
                                     <Plus className="size-4" /> {t('vehicles.fuel_card_add')}

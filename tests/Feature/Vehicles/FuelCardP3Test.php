@@ -60,6 +60,7 @@ function fw007P3Card(array $over = []): array
         'billing_start_day' => 1,
         'money_limit' => '100.00',
         'volume_limit' => '50',
+        'visibility' => 'family',
     ], $over);
 }
 
@@ -146,7 +147,7 @@ it('flags incomplete operating costs when FX is unresolved', function () {
         ->and($analytics['costPerKm'])->toBeNull();
 });
 
-it('renders fuel card pages for members and forbids members from creating cards', function () {
+it('renders fuel card pages for members and lets adult members open the create form', function () {
     [, $users] = fw007P3Family();
     actingAs($users[0])->post('/m/vehicles/fuel-cards', fw007P3Card())->assertRedirect();
     $card = FuelCard::first();
@@ -154,9 +155,10 @@ it('renders fuel card pages for members and forbids members from creating cards'
     actingAs($users[1])->get('/m/vehicles')->assertOk();
     actingAs($users[1])->get('/m/vehicles/fuel-cards')->assertOk();
     actingAs($users[1])->get("/m/vehicles/fuel-cards/{$card->id}")->assertOk();
-    actingAs($users[1])->get('/m/vehicles/fuel-cards/new')->assertForbidden();
+    actingAs($users[1])->get('/m/vehicles/fuel-cards/new')->assertOk();
     actingAs($users[0])->get('/m/vehicles/fuel-cards/new')->assertOk();
     actingAs($users[0])->get("/m/vehicles/fuel-cards/{$card->id}/edit")->assertOk();
+    actingAs($users[1])->get("/m/vehicles/fuel-cards/{$card->id}/edit")->assertForbidden();
     actingAs($users[0])->get('/m/vehicles/fuel-conversions')->assertOk();
     actingAs($users[0])->get('/m/vehicles/fuel-conversions/new')->assertOk();
 });

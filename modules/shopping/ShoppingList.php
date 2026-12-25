@@ -89,14 +89,15 @@ class ShoppingList extends Model
     public function addItems(User $by, array $items): void
     {
         foreach (array_values($items) as $i => $item) {
-            $this->items()->create([
+            $created = $this->items()->make([
                 'name' => $item['name'],
-                'quantity' => $item['quantity'] ?? null,
                 'department' => $item['department'] ?? 'other',
                 'note' => $item['note'] ?? null,
                 'position' => $i,
                 'created_by' => $by->id,
             ]);
+            $quantity = isset($item['quantity']) ? trim((string) $item['quantity']) : '';
+            Quantity::saveNewItem($created, $quantity === '' ? [] : ['quantity' => $quantity]);
         }
 
         $n = count($items);

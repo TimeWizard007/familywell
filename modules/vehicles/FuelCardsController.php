@@ -20,15 +20,16 @@ use Modules\Spending\SpendCategory;
 use Modules\Spending\SpendSetting;
 
 /**
- * FW-007: fuel-card CRUD, archive/restore, period reads, current-period allowance
- * adjustments, and the Inertia dashboard. Members may view; admins configure.
+ * FW-007 / FW-012 P4: fuel-card CRUD, archive/restore, period reads, current-period
+ * allowance adjustments, and the Inertia dashboard. Adult members may create cards.
+ * Visibility and ownership decide view and manage; family admin is not a private-card bypass.
  */
 class FuelCardsController extends Controller
 {
     public function index(Request $request): JsonResponse|Response
     {
         $includeArchived = $request->boolean('archived');
-        $cards = FuelCard::query()
+        $cards = FuelCardAccess::visibleQuery($request->user())
             ->when(! $includeArchived, fn ($q) => $q->whereNull('archived_at'))
             ->orderBy('name')
             ->get()
@@ -41,7 +42,8 @@ class FuelCardsController extends Controller
 
         $payload = [
             'cards' => $cards,
-            'canManage' => $this->canManage($request),
+            'canCreate' => FuelCardAccess::canCreate($request->user()),
+            'canManage' => FuelCardAccess::canCreate($request->user()),
         ];
 
         if ($request->wantsJson()) {
@@ -53,22 +55,24 @@ class FuelCardsController extends Controller
 
     public function create(Request $request): Response
     {
-        $this->authorizeManage($request);
+        $this->authorizeCreate($request);
 
         return Inertia::render('vehicles/fuel-cards/form', [
             'card' => null,
             'canManage' => true,
+            'canChangeVisibility' => true,
             ...$this->formMeta(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $this->authorizeManage($request);
+        $this->authorizeCreate($request);
         $data = $this->validated($request);
         $card = FuelCard::create([
             ...$data,
             'created_by' => $request->user()->id,
+            'visibility' => $data['visibility'] ?? FuelCardAccess::PRIVATE,
         ]);
         FuelCardPeriods::ensureCurrent($card);
 
@@ -77,7 +81,7 @@ class FuelCardsController extends Controller
 
     public function show(Request $request, FuelCard $card): JsonResponse|Response
     {
-        $this->authorizeCard($card);
+        $this->authorizeView($request, $card);
         $period = $card->isArchived()
             ? $card->periods()->orderByDesc('starts_on')->first()
             : FuelCardPeriods::ensureCurrent($card);
@@ -90,7 +94,8 @@ class FuelCardsController extends Controller
                 ->map(fn (VehicleFuelEntry $e) => $e->toPayload() + [
                     'vehicleName' => trim(($e->vehicle?->make ?? '').' '.($e->vehicle?->model ?? '')),
                 ])->values(),
-            'canManage' => $this->canManage($request),
+            'canManage' => FuelCardAccess::canManage($request->user(), $card),
+            'canChangeVisibility' => FuelCardAccess::canChangeVisibility($request->user(), $card),
             'configEffectiveOn' => $period ? $period->ends_on->copy()->addDay()->toDateString() : null,
         ];
 
@@ -103,14 +108,14 @@ class FuelCardsController extends Controller
 
     public function edit(Request $request, FuelCard $card): Response
     {
-        $this->authorizeManage($request);
-        $this->authorizeCard($card);
+        $this->authorizeManageCard($request, $card);
         abort_if($card->isArchived(), 422, 'Archived cards cannot be edited.');
         $period = FuelCardPeriods::ensureCurrent($card);
 
         return Inertia::render('vehicles/fuel-cards/form', [
             'card' => $card->toPayload($period),
             'canManage' => true,
+            'canChangeVisibility' => FuelCardAccess::canChangeVisibility($request->user(), $card),
             'configEffectiveOn' => $period->ends_on->copy()->addDay()->toDateString(),
             ...$this->formMeta(),
         ]);
@@ -118,11 +123,15 @@ class FuelCardsController extends Controller
 
     public function update(Request $request, FuelCard $card): RedirectResponse
     {
-        $this->authorizeManage($request);
-        $this->authorizeCard($card);
+        $this->authorizeManageCard($request, $card);
         abort_if($card->isArchived(), 422, 'Archived cards cannot be edited.');
 
-        $card->update($this->validated($request, $card));
+        $data = $this->validated($request, $card);
+        if (array_key_exists('visibility', $data) && $data['visibility'] !== $card->visibility) {
+            abort_unless(FuelCardAccess::canChangeVisibility($request->user(), $card), 403);
+            abort_if($data['visibility'] === FuelCardAccess::PRIVATE && ! $card->created_by, 422, 'A private card needs an owner.');
+        }
+        $card->update($data);
         FuelCardPeriods::ensureCurrent($card->fresh());
 
         return back();
@@ -130,8 +139,7 @@ class FuelCardsController extends Controller
 
     public function archive(Request $request, FuelCard $card): RedirectResponse
     {
-        $this->authorizeManage($request);
-        $this->authorizeCard($card);
+        $this->authorizeManageCard($request, $card);
         if (! $card->isArchived()) {
             $card->update(['archived_at' => now()]);
         }
@@ -141,8 +149,7 @@ class FuelCardsController extends Controller
 
     public function restore(Request $request, FuelCard $card): RedirectResponse
     {
-        $this->authorizeManage($request);
-        $this->authorizeCard($card);
+        $this->authorizeManageCard($request, $card);
         if ($card->isArchived()) {
             $card->update(['archived_at' => null]);
             FuelCardPeriods::ensureCurrent($card->fresh());
@@ -153,7 +160,7 @@ class FuelCardsController extends Controller
 
     public function periods(Request $request, FuelCard $card): JsonResponse
     {
-        $this->authorizeCard($card);
+        $this->authorizeView($request, $card);
         if (! $card->isArchived()) {
             FuelCardPeriods::ensureCurrent($card);
         }
@@ -165,8 +172,7 @@ class FuelCardsController extends Controller
 
     public function adjust(Request $request, FuelCard $card): RedirectResponse
     {
-        $this->authorizeManage($request);
-        $this->authorizeCard($card);
+        $this->authorizeManageCard($request, $card);
 
         $data = $request->validate([
             'confirm' => ['accepted'],
@@ -218,6 +224,7 @@ class FuelCardsController extends Controller
                 ->map(fn (Vehicle $v) => ['id' => $v->id, 'name' => trim("{$v->make} {$v->model}")])->values(),
             'currencies' => Currencies::ALL,
             'defaultCurrency' => SpendSetting::defaultCurrency() ?? Currencies::FALLBACK,
+            'currentUserId' => (int) request()->user()->id,
             'today' => FamilyClock::today(),
         ];
     }
@@ -250,6 +257,10 @@ class FuelCardsController extends Controller
             'notify_exceeded' => ['sometimes', 'boolean'],
             'notify_renewed' => ['sometimes', 'boolean'],
             'notify_pre_renewal' => ['sometimes', 'boolean'],
+            'visibility' => [$card ? 'sometimes' : 'nullable', 'string', Rule::in(FuelCardAccess::VISIBILITIES)],
+            'family_id' => ['prohibited'],
+            'created_by' => ['prohibited'],
+            'owner_id' => ['prohibited'],
         ]);
 
         if (array_key_exists('icon', $data) && $data['icon'] && ! IconLibrary::has($data['icon'])) {
@@ -257,6 +268,11 @@ class FuelCardsController extends Controller
         }
         if (! empty($data['assigned_user_id']) && ! $family->members()->where('users.id', $data['assigned_user_id'])->exists()) {
             throw ValidationException::withMessages(['assigned_user_id' => 'Assignee must belong to this family.']);
+        }
+        $visibility = $data['visibility'] ?? $card?->visibility ?? FuelCardAccess::PRIVATE;
+        $ownerId = (int) ($card?->created_by ?? $request->user()->id);
+        if ($visibility === FuelCardAccess::PRIVATE && ! empty($data['assigned_user_id']) && (int) $data['assigned_user_id'] !== $ownerId) {
+            throw ValidationException::withMessages(['assigned_user_id' => 'Only the owner can receive notifications for a private card.']);
         }
         if (! empty($data['vehicle_id'])) {
             $vehicle = Vehicle::query()->find($data['vehicle_id']);
@@ -304,22 +320,36 @@ class FuelCardsController extends Controller
                 ? null
                 : FuelVolume::toNanolitres((string) $data['volume_limit'], $unit);
         }
+        if (array_key_exists('visibility', $data) && $data['visibility'] !== null && $data['visibility'] !== '') {
+            $out['visibility'] = $data['visibility'];
+        } elseif (! $card) {
+            $out['visibility'] = FuelCardAccess::PRIVATE;
+        }
+        $visibility = $out['visibility'] ?? $card?->visibility ?? FuelCardAccess::PRIVATE;
+        if ($visibility === FuelCardAccess::PRIVATE) {
+            $out['assigned_user_id'] = (int) ($card?->created_by ?? $request->user()->id);
+        }
 
         return $out;
     }
 
-    private function authorizeCard(FuelCard $card): void
+    private function authorizeView(Request $request, FuelCard $card): void
     {
         abort_unless((int) $card->family_id === (int) CurrentFamily::id(), 404);
+        abort_unless(FuelCardAccess::canView($request->user(), $card), 404);
     }
 
-    private function authorizeManage(Request $request): void
+    private function authorizeCreate(Request $request): void
     {
-        $this->authorize('manageMembers', Family::findOrFail(CurrentFamily::id()));
+        abort_unless(FuelCardAccess::canCreate($request->user()), 403);
     }
 
-    private function canManage(Request $request): bool
+    private function authorizeManageCard(Request $request, FuelCard $card): void
     {
-        return $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id()));
+        abort_unless((int) $card->family_id === (int) CurrentFamily::id(), 404);
+        abort_unless(FuelCardAccess::canView($request->user(), $card) || (
+            FuelCardAccess::isAdmin($request->user(), (int) $card->family_id) && $card->visibility === FuelCardAccess::FAMILY
+        ), 404);
+        abort_unless(FuelCardAccess::canManage($request->user(), $card), 403);
     }
 }
