@@ -12,15 +12,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { compressImage, makeThumbnail } from '@/lib/compress-image';
-import { qtyLabel, trimQty } from '@/lib/exact-qty';
+import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
+import { invDate, qtyWithUnit, signedQtyWithUnit, unitName } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { backClick } from '@/lib/nav-origin';
 import { clearScanDraft, readScanDraft } from '@/lib/scan-draft';
 import type { BreadcrumbItem } from '@/types';
 
 type Unit = { id: number; key: string; name: string; kind: string; scale: number };
-type Loc = { key: string; name: string; publicId?: string | null; id?: number; breadcrumb?: { warehouse?: { name?: string } | null; locations?: { name: string }[] } };
+type Loc = {
+    key: string;
+    name: string;
+    publicId?: string | null;
+    id?: number;
+    breadcrumb?: { warehouse?: { name?: string } | null; locations?: { name: string }[] };
+};
 type Product = {
     id: string;
     name: string;
@@ -103,7 +110,20 @@ type Props = {
     canManage?: boolean;
 };
 
-export default function InventoryProductPage({ product, stock, assets = [], assetPage, assetCounts, movements, movementPage, familyId, units, categories, locations, canManage = false }: Props) {
+export default function InventoryProductPage({
+    product,
+    stock,
+    assets = [],
+    assetPage,
+    assetCounts,
+    movements,
+    movementPage,
+    familyId,
+    units,
+    categories,
+    locations,
+    canManage = false,
+}: Props) {
     const t = useT();
     useInventoryRealtime(familyId);
     const file = useRef<HTMLInputElement>(null);
@@ -175,8 +195,8 @@ export default function InventoryProductPage({ product, stock, assets = [], asse
                     <div className="min-w-0">
                         <h1 className="font-heading text-primary truncate text-2xl">{product.name}</h1>
                         <p className="text-muted-foreground text-sm">
-                            {t('inventory.current')}: {qtyLabel(stock.onHand, t('inventory.qty_unknown'))}
-                            {product.stockUnit ? ` ${product.stockUnit.key}` : ''}
+                            {t('inventory.current')}:{' '}
+                            {stock.onHand == null ? t('inventory.qty_unknown') : qtyWithUnit(t, stock.onHand, product.stockUnit?.key)}
                         </p>
                     </div>
                 </header>
@@ -222,11 +242,15 @@ export default function InventoryProductPage({ product, stock, assets = [], asse
                         </div>
                         <p className="text-muted-foreground text-xs">{t('inventory.asset_stock_restricted')}</p>
                         <p className="text-muted-foreground text-xs">
-                            {t('inventory.possessed_assets')}: {assetCounts?.possessed ?? assets.filter((a) => a.possessed !== false && !['sold', 'disposed', 'lost'].includes(a.status)).length}
+                            {t('inventory.possessed_assets')}:{' '}
+                            {assetCounts?.possessed ??
+                                assets.filter((a) => a.possessed !== false && !['sold', 'disposed', 'lost'].includes(a.status)).length}
                             {' · '}
-                            {t('inventory.warranty_status_expiring')}: {assetCounts?.expiring ?? assets.filter((a) => a.warrantyStatus === 'expiring').length}
+                            {t('inventory.warranty_status_expiring')}:{' '}
+                            {assetCounts?.expiring ?? assets.filter((a) => a.warrantyStatus === 'expiring').length}
                             {' · '}
-                            {t('inventory.upcoming_maintenance')}: {assetCounts?.upcoming ?? assets.filter((a) => (a.plans ?? []).some((p) => !p.completed)).length}
+                            {t('inventory.upcoming_maintenance')}:{' '}
+                            {assetCounts?.upcoming ?? assets.filter((a) => (a.plans ?? []).some((p) => !p.completed)).length}
                         </p>
                         {assets.length === 0 ? <p className="text-muted-foreground text-sm">{t('inventory.no_assets')}</p> : null}
                         {assets.map((asset) => (
@@ -237,7 +261,12 @@ export default function InventoryProductPage({ product, stock, assets = [], asse
                                 </span>
                             </Link>
                         ))}
-                        <InventoryLoadMore page={assetPage} href={`/m/inventory/products/${product.id}`} query={{ page: movementPage?.page }} pageParam="asset_page" />
+                        <InventoryLoadMore
+                            page={assetPage}
+                            href={`/m/inventory/products/${product.id}`}
+                            query={{ page: movementPage?.page }}
+                            pageParam="asset_page"
+                        />
                     </section>
                 ) : (
                     <StockPanel product={product} stock={stock} locations={locations} />
@@ -287,7 +316,7 @@ export default function InventoryProductPage({ product, stock, assets = [], asse
                             <Picker
                                 searchable={false}
                                 fallbackIcon={Package}
-                                options={units.map((u) => ({ value: u.key, label: u.key }))}
+                                options={units.map((u) => ({ value: u.key, label: unitName(t, u.key) }))}
                                 selected={[form.data.stock_unit]}
                                 onChange={(v) => form.setData('stock_unit', v[0] ?? 'pieces')}
                             />
@@ -296,7 +325,7 @@ export default function InventoryProductPage({ product, stock, assets = [], asse
                             <Picker
                                 searchable={false}
                                 fallbackIcon={Package}
-                                options={units.map((u) => ({ value: u.key, label: u.key }))}
+                                options={units.map((u) => ({ value: u.key, label: unitName(t, u.key) }))}
                                 selected={[form.data.purchase_unit]}
                                 onChange={(v) => form.setData('purchase_unit', v[0] ?? 'pieces')}
                             />
@@ -317,7 +346,10 @@ export default function InventoryProductPage({ product, stock, assets = [], asse
                                 { value: '', label: t('inventory.no_location') },
                                 ...locations.map((l) => ({
                                     value: String((l as { id?: number }).id ?? ''),
-                                    label: [l.breadcrumb?.warehouse?.name, ...(l.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || l.name,
+                                    label:
+                                        [l.breadcrumb?.warehouse?.name, ...(l.breadcrumb?.locations ?? []).map((p) => p.name)]
+                                            .filter(Boolean)
+                                            .join(' / ') || l.name,
                                 })),
                             ]}
                             selected={[form.data.default_location_id]}
@@ -362,7 +394,7 @@ export default function InventoryProductPage({ product, stock, assets = [], asse
                     {product.packages.map((p) => (
                         <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
                             <span className="min-w-0 truncate">
-                                {p.name} · {trimQty(p.stockQuantity)} {product.stockUnit?.key}
+                                {p.name} · {qtyWithUnit(t, p.stockQuantity, product.stockUnit?.key)}
                                 {product.defaultPackageId === p.id ? ` · ${t('inventory.default_package')}` : ''}
                             </span>
                             {!p.locked ? (
@@ -487,7 +519,9 @@ export default function InventoryProductPage({ product, stock, assets = [], asse
                     {movements.map((m) => (
                         <div key={m.id} className="flex items-start justify-between gap-2 text-sm">
                             <span className="min-w-0 truncate">
-                                {t(`inventory.movement_${m.type}`)} · {m.lines.map((l) => trimQty(l.delta)).join(', ') || '0'}
+                                {t(`inventory.movement_${m.type}`)} ·{' '}
+                                {m.lines.map((l) => signedQtyWithUnit(t, l.delta, product.stockUnit?.key)).join(', ') ||
+                                    signedQtyWithUnit(t, '0', product.stockUnit?.key)}
                             </span>
                             {m.canReverse ? (
                                 <button
@@ -643,21 +677,25 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
             <div className="grid grid-cols-3 gap-2 text-sm">
                 <div>
                     <p className="text-muted-foreground text-xs">{t('inventory.on_hand')}</p>
-                    <p className="tabular-nums">{qtyLabel(stock.onHand, t('inventory.qty_unknown'))}</p>
+                    <p className="tabular-nums">
+                        {stock.onHand == null ? t('inventory.qty_unknown') : qtyWithUnit(t, stock.onHand, product.stockUnit?.key)}
+                    </p>
                 </div>
                 <div>
                     <p className="text-muted-foreground text-xs">{t('inventory.usable')}</p>
-                    <p className="tabular-nums">{qtyLabel(stock.usable, t('inventory.qty_unknown'))}</p>
+                    <p className="tabular-nums">
+                        {stock.usable == null ? t('inventory.qty_unknown') : qtyWithUnit(t, stock.usable, product.stockUnit?.key)}
+                    </p>
                 </div>
                 <div>
                     <p className="text-muted-foreground text-xs">{t('inventory.expired_qty')}</p>
-                    <p className="tabular-nums">{trimQty(stock.expired) || '0'}</p>
+                    <p className="tabular-nums">{qtyWithUnit(t, stock.expired || '0', product.stockUnit?.key)}</p>
                 </div>
             </div>
             {stock.balances.map((b) => (
                 <p key={b.id} className="text-muted-foreground truncate text-xs">
-                    {b.location ?? '—'} · {trimQty(b.quantity)}
-                    {b.expiresOn ? ` · ${b.expiresOn}` : ` · ${t('inventory.undated')}`}
+                    {b.location ?? '—'} · {qtyWithUnit(t, b.quantity, product.stockUnit?.key)}
+                    {b.expiresOn ? ` · ${invDate(b.expiresOn)}` : ` · ${t('inventory.undated')}`}
                     {b.expired ? ` · ${t('inventory.state_expired')}` : ''}
                 </p>
             ))}
@@ -716,7 +754,7 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
                                 fallbackIcon={Package}
                                 options={stock.balances.map((b) => ({
                                     value: String(b.batchId),
-                                    label: `${b.location ?? ''} ${b.expiresOn ?? t('inventory.undated')}`,
+                                    label: `${b.location ?? ''} ${b.expiresOn ? invDate(b.expiresOn) : t('inventory.undated')}`,
                                 }))}
                                 selected={[form.data.batch_id]}
                                 onChange={(v) => form.setData('batch_id', v[0] ?? '')}
@@ -793,8 +831,8 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
                                 ? stock.balances.map((b) => (
                                       <div key={b.id} className="flex items-center gap-2">
                                           <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
-                                              {b.location ?? '—'} · {trimQty(b.quantity)}
-                                              {b.expiresOn ? ` · ${b.expiresOn}` : ` · ${t('inventory.undated')}`}
+                                              {b.location ?? '—'} · {qtyWithUnit(t, b.quantity, product.stockUnit?.key)}
+                                              {b.expiresOn ? ` · ${invDate(b.expiresOn)}` : ` · ${t('inventory.undated')}`}
                                           </span>
                                           <Input
                                               value={picked[String(b.id)] ?? ''}
@@ -813,7 +851,8 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
                                     <p>{t('inventory.allocation_title')}</p>
                                     {preview.allocation.map((row) => (
                                         <p key={`${row.locationId}-${row.batchId}`} className="truncate">
-                                            {trimQty(row.quantity)} · {row.expiresOn ?? t('inventory.undated')}
+                                            {qtyWithUnit(t, row.quantity, product.stockUnit?.key)} ·{' '}
+                                            {row.expiresOn ? invDate(row.expiresOn) : t('inventory.undated')}
                                             {row.expired ? ` · ${t('inventory.state_expired')}` : ''}
                                         </p>
                                     ))}

@@ -88,7 +88,7 @@ it('rejects an invalid tracking mode and unsafe conversion', function () {
         'tracking_mode' => 'asset',
     ])->assertSessionHasErrors('tracking_mode');
     expect($product->fresh()->tracking_mode)->toBe('consumable');
-    expect(fn () => DB::table('inventory_products')->where('id', $product->id)->update(['tracking_mode' => 'widget']))
+    expect(fn () => DB::transaction(fn () => DB::table('inventory_products')->where('id', $product->id)->update(['tracking_mode' => 'widget'])))
         ->toThrow(QueryException::class);
     expect($product->fresh()->tracking_mode)->toBe('consumable');
 });

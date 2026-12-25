@@ -322,6 +322,8 @@ it('upgrades a populated legacy inventory from the live item quantities', functi
     $trashed->delete();
     $logs = DB::table('inventory_log')->count();
 
+    $integration = require base_path('modules/inventory/database/migrations/2026_12_20_250000_inventory_p5_integration.php');
+    $care = require base_path('modules/inventory/database/migrations/2026_12_20_240000_inventory_asset_care.php');
     $sqliteChecks = require base_path('modules/inventory/database/migrations/2026_12_20_231000_inventory_sqlite_tracking_checks.php');
     $assets = require base_path('modules/inventory/database/migrations/2026_12_20_230000_inventory_tracking_and_assets.php');
     $warehouses = require base_path('modules/inventory/database/migrations/2026_12_20_220000_create_inventory_warehouses.php');
@@ -330,8 +332,14 @@ it('upgrades a populated legacy inventory from the live item quantities', functi
     $notify = require base_path('modules/inventory/database/migrations/2026_12_20_180000_inventory_p5_off_and_notifications.php');
     $receipts = require base_path('modules/inventory/database/migrations/2026_12_20_160000_create_inventory_receipts.php');
     $stock = require base_path('modules/inventory/database/migrations/2026_12_20_140000_create_inventory_stock_engine.php');
+    $integration->down();
+    $care->down();
     $sqliteChecks->down();
     $assets->down();
+    if (DB::connection()->getDriverName() === 'pgsql') {
+        // rollbackFamily restores invite.11 warehouse_id null; the current trigger must be off first.
+        DB::statement('DROP TRIGGER IF EXISTS inventory_locations_warehouse_trg ON inventory_locations');
+    }
     $warehouses->down();
     $taxonomy->down();
     $guards->down();
@@ -347,6 +355,8 @@ it('upgrades a populated legacy inventory from the live item quantities', functi
     $warehouses->up();
     $assets->up();
     $sqliteChecks->up();
+    $care->up();
+    $integration->up();
 
     $product = InventoryProduct::where('legacy_item_id', $item->id)->firstOrFail();
     expect(InventoryStock::onHand($product))->toBe('7')

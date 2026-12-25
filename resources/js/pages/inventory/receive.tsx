@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
+import { invDate, unitLabel } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -123,15 +124,20 @@ export default function InventoryReceive({ queue, locations, familyId }: { queue
                                             </span>
                                             <span className="text-muted-foreground block text-xs">
                                                 {row.purchasedQuantity
-                                                    ? `${trimQty(row.purchasedQuantity)} ${row.purchasedUnit ?? ''}`.trim()
+                                                    ? `${trimQty(row.purchasedQuantity)} ${row.purchasedUnit ? unitLabel(t, row.purchasedUnit) : ''}`.trim()
                                                     : t('inventory.quantity_unresolved')}
-                                                {row.boughtAt ? ` · ${row.boughtAt.slice(0, 10)}` : ''}
+                                                {row.boughtAt ? ` · ${invDate(row.boughtAt)}` : ''}
                                             </span>
                                         </button>
                                     </div>
                                     {openId === row.id ? (
                                         row.trackingMode === 'asset' ? (
-                                            <AssetReceiveForm row={row} locations={locations} scannedLocationId={scannedLocationId} onError={setError} />
+                                            <AssetReceiveForm
+                                                row={row}
+                                                locations={locations}
+                                                scannedLocationId={scannedLocationId}
+                                                onError={setError}
+                                            />
                                         ) : (
                                             <ReceiveForm row={row} locations={locations} scannedLocationId={scannedLocationId} onError={setError} />
                                         )
@@ -221,7 +227,10 @@ function AssetReceiveForm({
                     fallbackIcon={MapPin}
                     options={locations.map((location) => ({
                         value: String(location.id),
-                        label: [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || location.name,
+                        label:
+                            [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)]
+                                .filter(Boolean)
+                                .join(' / ') || location.name,
                     }))}
                     selected={[locationId]}
                     onChange={(next) => setLocationId(next[0] ?? locationId)}
@@ -231,19 +240,33 @@ function AssetReceiveForm({
                 <div key={index} className="grid grid-cols-1 gap-2 rounded-xl border p-3 sm:grid-cols-2">
                     <div className="flex flex-col gap-1">
                         <Label>{t('inventory.asset_name')}</Label>
-                        <Input value={instance.name} onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, name: e.target.value } : row)))} />
+                        <Input
+                            value={instance.name}
+                            onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, name: e.target.value } : row)))}
+                        />
                     </div>
                     <div className="flex flex-col gap-1">
                         <Label>{t('inventory.asset_tag')}</Label>
-                        <Input value={instance.asset_tag} onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, asset_tag: e.target.value } : row)))} />
+                        <Input
+                            value={instance.asset_tag}
+                            onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, asset_tag: e.target.value } : row)))}
+                        />
                     </div>
                     <div className="flex flex-col gap-1">
                         <Label>{t('inventory.serial_number')}</Label>
-                        <Input value={instance.serial_number} onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, serial_number: e.target.value } : row)))} />
+                        <Input
+                            value={instance.serial_number}
+                            onChange={(e) =>
+                                setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, serial_number: e.target.value } : row)))
+                            }
+                        />
                     </div>
                     <div className="flex flex-col gap-1">
                         <Label>{t('inventory.asset_condition_optional')}</Label>
-                        <Input value={instance.condition} onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, condition: e.target.value } : row)))} />
+                        <Input
+                            value={instance.condition}
+                            onChange={(e) => setInstances((cur) => cur.map((row, i) => (i === index ? { ...row, condition: e.target.value } : row)))}
+                        />
                     </div>
                 </div>
             ))}
@@ -321,7 +344,10 @@ function ReceiveForm({
                             fallbackIcon={MapPin}
                             options={locations.map((location) => ({
                                 value: String(location.id),
-                                label: [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || location.name,
+                                label:
+                                    [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)]
+                                        .filter(Boolean)
+                                        .join(' / ') || location.name,
                             }))}
                             selected={[line.location_id]}
                             onChange={(next) =>

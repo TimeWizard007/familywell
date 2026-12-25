@@ -1,11 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Search } from 'lucide-react';
 
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { Picker } from '@/components/picker';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
+import { invDate } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -66,17 +67,28 @@ export default function InventoryWarranties({
                 <h1 className="font-heading text-primary text-2xl">{t('inventory.warranties_title')}</h1>
                 <div className="relative">
                     <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
-                    <Input defaultValue={query} className="pl-9 text-base md:text-sm" onBlur={(e) => apply({ q: e.target.value })} />
+                    <Input
+                        defaultValue={query}
+                        placeholder={t('inventory.search_assets')}
+                        className="pl-9 text-base md:text-sm"
+                        onBlur={(e) => apply({ q: e.target.value })}
+                    />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                     <Picker
                         searchable={false}
-                        options={['all', 'active', 'expiring', 'expired', 'upcoming', 'none'].map((s) => ({ value: s, label: t(`inventory.warranty_filter_${s}`) }))}
+                        options={['all', 'active', 'expiring', 'expired', 'upcoming', 'none'].map((s) => ({
+                            value: s,
+                            label: t(`inventory.warranty_filter_${s}`),
+                        }))}
                         selected={[filters.status || 'all']}
                         onChange={(v) => apply({ status: v[0] ?? 'all' })}
                     />
                     <Picker
-                        options={[{ value: '', label: t('inventory.all_warehouses') }, ...warehouses.map((w) => ({ value: String(w.id), label: w.name }))]}
+                        options={[
+                            { value: '', label: t('inventory.all_warehouses') },
+                            ...warehouses.map((w) => ({ value: String(w.id), label: w.name })),
+                        ]}
                         selected={[filters.warehouse ? String(filters.warehouse) : '']}
                         onChange={(v) => apply({ warehouse: v[0] ?? '' })}
                     />
@@ -91,12 +103,16 @@ export default function InventoryWarranties({
                         <p className="truncate text-sm font-medium">{asset.name || asset.product}</p>
                         <p className="text-muted-foreground truncate text-xs">
                             {t(`inventory.warranty_status_${asset.warrantyStatus ?? 'unknown'}`)}
-                            {asset.warrantyExpiresOn ? ` · ${asset.warrantyExpiresOn}` : ''}
+                            {asset.warrantyExpiresOn ? ` · ${invDate(asset.warrantyExpiresOn)}` : ''}
                             {asset.warrantyProvider ? ` · ${asset.warrantyProvider}` : ''}
                         </p>
                     </Link>
                 ))}
-                <InventoryLoadMore page={page} href="/m/inventory/assets/warranties" query={{ q: query, status: filters.status, warehouse: filters.warehouse, category: filters.category }} />
+                <InventoryLoadMore
+                    page={page}
+                    href="/m/inventory/assets/warranties"
+                    query={{ q: query, status: filters.status, warehouse: filters.warehouse, category: filters.category }}
+                />
             </div>
         </AppLayout>
     );

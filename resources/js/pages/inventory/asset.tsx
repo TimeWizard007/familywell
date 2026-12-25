@@ -2,14 +2,15 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, MapPin, Package, Warehouse } from 'lucide-react';
 import { FormEventHandler, useMemo, useState } from 'react';
 
-import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import InputError from '@/components/input-error';
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { Picker } from '@/components/picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
+import { invDate } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { currencyOptions, money } from '@/lib/money';
 import type { BreadcrumbItem } from '@/types';
@@ -128,7 +129,15 @@ export default function InventoryAssetPage({
     warehouses: { id: number; name: string }[];
     familyId?: number;
     canManage?: boolean;
-    spendPicker?: { id: number; amount: number; currency: string; note: string | null; store: string | null; spentAt: string | null; listName: string | null }[];
+    spendPicker?: {
+        id: number;
+        amount: number;
+        currency: string;
+        note: string | null;
+        store: string | null;
+        spentAt: string | null;
+        listName: string | null;
+    }[];
     spendLists?: { id: number; name: string; currency: string; categories: string[] }[];
     spendingAvailable?: boolean;
 }) {
@@ -153,7 +162,15 @@ export default function InventoryAssetPage({
         warranty_notes: asset.warrantyNotes ?? '',
     });
     const transfer = useForm({ asset_ids: [asset.internalId], to_location_id: String(locations[0]?.id ?? '') });
-    const close = useForm({ status: 'sold', reason: '', closed_on: '', close_notes: '', sale_amount: '', sale_currency: asset.defaultCurrency ?? 'EUR', sale_recipient: '' });
+    const close = useForm({
+        status: 'sold',
+        reason: '',
+        closed_on: '',
+        close_notes: '',
+        sale_amount: '',
+        sale_currency: asset.defaultCurrency ?? 'EUR',
+        sale_recipient: '',
+    });
     const restore = useForm({ location_id: String(locations[0]?.id ?? '') });
     const documentForm = useForm({ category: 'invoice', title: '', document_on: '', notes: '', file: null as File | null });
     const photoForm = useForm({ title: '', file: null as File | null });
@@ -193,8 +210,14 @@ export default function InventoryAssetPage({
         { title: t('inventory.assets_title'), href: '/m/inventory/assets' },
         { title: asset.name || asset.product || t('inventory.asset_details'), href: `/m/inventory/assets/${asset.id}` },
     ];
-    const destLocations = useMemo(() => locations.filter((l) => !warehouseId || String(l.warehouseId ?? '') === warehouseId), [locations, warehouseId]);
-    const restoreLocations = useMemo(() => locations.filter((l) => !restoreWarehouse || String(l.warehouseId ?? '') === restoreWarehouse), [locations, restoreWarehouse]);
+    const destLocations = useMemo(
+        () => locations.filter((l) => !warehouseId || String(l.warehouseId ?? '') === warehouseId),
+        [locations, warehouseId],
+    );
+    const restoreLocations = useMemo(
+        () => locations.filter((l) => !restoreWarehouse || String(l.warehouseId ?? '') === restoreWarehouse),
+        [locations, restoreWarehouse],
+    );
     const currencies = currencyOptions(asset.currencies ?? ['EUR']);
     const selectedList = spendLists.find((list) => String(list.id) === convert.data.list_id) ?? spendLists[0];
     const save: FormEventHandler = (e) => {
@@ -236,7 +259,13 @@ export default function InventoryAssetPage({
 
                 <div className="flex gap-2 overflow-x-auto pb-1" data-scroll-x>
                     {SECTIONS.filter((id) => id !== 'spends' || spendingAvailable).map((id) => (
-                        <Button key={id} type="button" variant={section === id ? 'default' : 'outline'} className="shrink-0" onClick={() => setSection(id)}>
+                        <Button
+                            key={id}
+                            type="button"
+                            variant={section === id ? 'default' : 'outline'}
+                            className="shrink-0"
+                            onClick={() => setSection(id)}
+                        >
                             {t(`inventory.asset_section_${id}`)}
                         </Button>
                     ))}
@@ -265,19 +294,32 @@ export default function InventoryAssetPage({
                         <form onSubmit={save} className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
                             <h2 className="text-primary text-sm font-medium">{t('inventory.edit')}</h2>
                             <Label htmlFor="asset-name">{t('inventory.asset_name')}</Label>
-                            <Input id="asset-name" value={meta.data.name} onChange={(e) => meta.setData('name', e.target.value)} className="text-base md:text-sm" />
+                            <Input
+                                id="asset-name"
+                                value={meta.data.name}
+                                onChange={(e) => meta.setData('name', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
                             <Picker
                                 id="asset-condition-edit"
                                 searchable={false}
                                 fallbackIcon={Package}
                                 options={[
                                     { value: '', label: t('inventory.asset_condition_optional') },
-                                    ...['new', 'good', 'fair', 'poor', 'broken'].map((c) => ({ value: c, label: t(`inventory.asset_condition_${c}`) })),
+                                    ...['new', 'good', 'fair', 'poor', 'broken'].map((c) => ({
+                                        value: c,
+                                        label: t(`inventory.asset_condition_${c}`),
+                                    })),
                                 ]}
                                 selected={[meta.data.condition]}
                                 onChange={(v) => meta.setData('condition', v[0] ?? '')}
                             />
-                            <Input id="asset-notes" value={meta.data.notes} onChange={(e) => meta.setData('notes', e.target.value)} className="text-base md:text-sm" />
+                            <Input
+                                id="asset-notes"
+                                value={meta.data.notes}
+                                onChange={(e) => meta.setData('notes', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
                             <Button type="submit" disabled={meta.processing}>
                                 {t('inventory.save')}
                             </Button>
@@ -294,8 +336,10 @@ export default function InventoryAssetPage({
                     <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
                         <h2 className="text-primary text-sm font-medium">{t('inventory.purchase_info')}</h2>
                         <p className="text-sm">
-                            {asset.purchasedOn || t('inventory.purchase_unknown')}
-                            {asset.purchaseAmount != null && asset.purchaseCurrency ? ` · ${money(asset.purchaseAmount, asset.purchaseCurrency)}` : ` · ${t('inventory.price_unknown')}`}
+                            {asset.purchasedOn ? invDate(asset.purchasedOn) : t('inventory.purchase_unknown')}
+                            {asset.purchaseAmount != null && asset.purchaseCurrency
+                                ? ` · ${money(asset.purchaseAmount, asset.purchaseCurrency)}`
+                                : ` · ${t('inventory.price_unknown')}`}
                         </p>
                         <form
                             className="flex flex-col gap-3"
@@ -305,16 +349,52 @@ export default function InventoryAssetPage({
                             }}
                         >
                             <Label htmlFor="purchased-on">{t('inventory.purchase_date')}</Label>
-                            <Input id="purchased-on" type="date" value={purchase.data.purchased_on} onChange={(e) => purchase.setData('purchased_on', e.target.value)} />
+                            <Input
+                                id="purchased-on"
+                                type="date"
+                                value={purchase.data.purchased_on}
+                                onChange={(e) => purchase.setData('purchased_on', e.target.value)}
+                            />
                             <Label htmlFor="purchase-amount">{t('inventory.purchase_price')}</Label>
-                            <Input id="purchase-amount" inputMode="decimal" value={purchase.data.purchase_amount} onChange={(e) => purchase.setData('purchase_amount', e.target.value)} className="text-base md:text-sm" />
-                            <Picker fallbackIcon={Package} options={currencies} selected={[purchase.data.purchase_currency]} onChange={(v) => purchase.setData('purchase_currency', v[0] ?? purchase.data.purchase_currency)} />
+                            <Input
+                                id="purchase-amount"
+                                inputMode="decimal"
+                                value={purchase.data.purchase_amount}
+                                onChange={(e) => purchase.setData('purchase_amount', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
+                            <Picker
+                                fallbackIcon={Package}
+                                options={currencies}
+                                selected={[purchase.data.purchase_currency]}
+                                onChange={(v) => purchase.setData('purchase_currency', v[0] ?? purchase.data.purchase_currency)}
+                            />
                             <Label htmlFor="seller">{t('inventory.seller')}</Label>
-                            <Input id="seller" value={purchase.data.seller} onChange={(e) => purchase.setData('seller', e.target.value)} className="text-base md:text-sm" />
+                            <Input
+                                id="seller"
+                                value={purchase.data.seller}
+                                onChange={(e) => purchase.setData('seller', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
                             <Label htmlFor="invoice">{t('inventory.invoice_number')}</Label>
-                            <Input id="invoice" value={purchase.data.invoice_number} onChange={(e) => purchase.setData('invoice_number', e.target.value)} className="text-base md:text-sm" />
-                            <Input value={purchase.data.purchase_reference} onChange={(e) => purchase.setData('purchase_reference', e.target.value)} placeholder={t('inventory.purchase_reference')} className="text-base md:text-sm" />
-                            <Input value={purchase.data.purchase_notes} onChange={(e) => purchase.setData('purchase_notes', e.target.value)} placeholder={t('inventory.notes_label')} className="text-base md:text-sm" />
+                            <Input
+                                id="invoice"
+                                value={purchase.data.invoice_number}
+                                onChange={(e) => purchase.setData('invoice_number', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
+                            <Input
+                                value={purchase.data.purchase_reference}
+                                onChange={(e) => purchase.setData('purchase_reference', e.target.value)}
+                                placeholder={t('inventory.purchase_reference')}
+                                className="text-base md:text-sm"
+                            />
+                            <Input
+                                value={purchase.data.purchase_notes}
+                                onChange={(e) => purchase.setData('purchase_notes', e.target.value)}
+                                placeholder={t('inventory.notes_label')}
+                                className="text-base md:text-sm"
+                            />
                             <InputError message={purchase.errors.purchase_amount || purchase.errors.purchased_on} />
                             <Button type="submit" disabled={purchase.processing}>
                                 {t('inventory.save_purchase')}
@@ -348,12 +428,32 @@ export default function InventoryAssetPage({
                                 warranty.patch(route('inventory.assets.warranty', asset.id));
                             }}
                         >
-                            <Input value={warranty.data.warranty_provider} onChange={(e) => warranty.setData('warranty_provider', e.target.value)} placeholder={t('inventory.warranty_provider')} className="text-base md:text-sm" />
+                            <Input
+                                value={warranty.data.warranty_provider}
+                                onChange={(e) => warranty.setData('warranty_provider', e.target.value)}
+                                placeholder={t('inventory.warranty_provider')}
+                                className="text-base md:text-sm"
+                            />
                             <Label htmlFor="warranty-start">{t('inventory.warranty_start')}</Label>
-                            <Input id="warranty-start" type="date" value={warranty.data.warranty_starts_on} onChange={(e) => warranty.setData('warranty_starts_on', e.target.value)} />
+                            <Input
+                                id="warranty-start"
+                                type="date"
+                                value={warranty.data.warranty_starts_on}
+                                onChange={(e) => warranty.setData('warranty_starts_on', e.target.value)}
+                            />
                             <Label htmlFor="warranty-end">{t('inventory.warranty_until')}</Label>
-                            <Input id="warranty-end" type="date" value={warranty.data.warranty_expires_on} onChange={(e) => warranty.setData('warranty_expires_on', e.target.value)} />
-                            <Input value={warranty.data.warranty_months} onChange={(e) => warranty.setData('warranty_months', e.target.value)} placeholder={t('inventory.warranty_months')} className="text-base md:text-sm" />
+                            <Input
+                                id="warranty-end"
+                                type="date"
+                                value={warranty.data.warranty_expires_on}
+                                onChange={(e) => warranty.setData('warranty_expires_on', e.target.value)}
+                            />
+                            <Input
+                                value={warranty.data.warranty_months}
+                                onChange={(e) => warranty.setData('warranty_months', e.target.value)}
+                                placeholder={t('inventory.warranty_months')}
+                                className="text-base md:text-sm"
+                            />
                             <Button
                                 type="button"
                                 variant="outline"
@@ -366,8 +466,18 @@ export default function InventoryAssetPage({
                             >
                                 {t('inventory.calculate_warranty_expiry')}
                             </Button>
-                            <Input value={warranty.data.warranty_reference} onChange={(e) => warranty.setData('warranty_reference', e.target.value)} placeholder={t('inventory.warranty_reference')} className="text-base md:text-sm" />
-                            <Input value={warranty.data.warranty_notes} onChange={(e) => warranty.setData('warranty_notes', e.target.value)} placeholder={t('inventory.notes_label')} className="text-base md:text-sm" />
+                            <Input
+                                value={warranty.data.warranty_reference}
+                                onChange={(e) => warranty.setData('warranty_reference', e.target.value)}
+                                placeholder={t('inventory.warranty_reference')}
+                                className="text-base md:text-sm"
+                            />
+                            <Input
+                                value={warranty.data.warranty_notes}
+                                onChange={(e) => warranty.setData('warranty_notes', e.target.value)}
+                                placeholder={t('inventory.notes_label')}
+                                className="text-base md:text-sm"
+                            />
                             <InputError message={warranty.errors.warranty_expires_on || warranty.errors.warranty_months} />
                             <Button type="submit">{t('inventory.save_warranty')}</Button>
                         </form>
@@ -398,7 +508,10 @@ export default function InventoryAssetPage({
                                         onBlur={(e) => {
                                             const title = e.target.value.trim();
                                             if (title && title !== doc.title) {
-                                                router.patch(route('inventory.assets.documents.update', [asset.id, doc.id]), { title, category: doc.category });
+                                                router.patch(route('inventory.assets.documents.update', [asset.id, doc.id]), {
+                                                    title,
+                                                    category: doc.category,
+                                                });
                                             }
                                         }}
                                     />
@@ -406,7 +519,8 @@ export default function InventoryAssetPage({
                                         type="button"
                                         variant="outline"
                                         onClick={() => {
-                                            if (confirm(t('inventory.delete_document_confirm'))) documentForm.delete(route('inventory.assets.documents.destroy', [asset.id, doc.id]));
+                                            if (confirm(t('inventory.delete_document_confirm')))
+                                                documentForm.delete(route('inventory.assets.documents.destroy', [asset.id, doc.id]));
                                         }}
                                     >
                                         {t('inventory.delete')}
@@ -420,9 +534,24 @@ export default function InventoryAssetPage({
                                     documentForm.post(route('inventory.assets.documents.store', asset.id), { forceFormData: true });
                                 }}
                             >
-                                <Picker searchable={false} fallbackIcon={Package} options={DOCS.map((c) => ({ value: c, label: t(`inventory.document_${c}`) }))} selected={[documentForm.data.category]} onChange={(v) => documentForm.setData('category', v[0] ?? 'other')} />
-                                <Input value={documentForm.data.title} onChange={(e) => documentForm.setData('title', e.target.value)} placeholder={t('inventory.document_title')} className="text-base md:text-sm" />
-                                <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => documentForm.setData('file', e.target.files?.[0] ?? null)} />
+                                <Picker
+                                    searchable={false}
+                                    fallbackIcon={Package}
+                                    options={DOCS.map((c) => ({ value: c, label: t(`inventory.document_${c}`) }))}
+                                    selected={[documentForm.data.category]}
+                                    onChange={(v) => documentForm.setData('category', v[0] ?? 'other')}
+                                />
+                                <Input
+                                    value={documentForm.data.title}
+                                    onChange={(e) => documentForm.setData('title', e.target.value)}
+                                    placeholder={t('inventory.document_title')}
+                                    className="text-base md:text-sm"
+                                />
+                                <Input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                                    onChange={(e) => documentForm.setData('file', e.target.files?.[0] ?? null)}
+                                />
                                 <InputError message={documentForm.errors.file} />
                                 <Button type="submit">{t('inventory.add_document')}</Button>
                             </form>
@@ -443,7 +572,8 @@ export default function InventoryAssetPage({
                                             type="button"
                                             variant="outline"
                                             onClick={() => {
-                                                if (confirm(t('inventory.delete_photo_confirm'))) photoForm.delete(route('inventory.assets.photos.destroy', [asset.id, photo.id]));
+                                                if (confirm(t('inventory.delete_photo_confirm')))
+                                                    photoForm.delete(route('inventory.assets.photos.destroy', [asset.id, photo.id]));
                                             }}
                                         >
                                             {t('inventory.delete')}
@@ -458,7 +588,11 @@ export default function InventoryAssetPage({
                                     photoForm.post(route('inventory.assets.photos.store', asset.id), { forceFormData: true });
                                 }}
                             >
-                                <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => photoForm.setData('file', e.target.files?.[0] ?? null)} />
+                                <Input
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    onChange={(e) => photoForm.setData('file', e.target.files?.[0] ?? null)}
+                                />
                                 <Button type="submit">{t('inventory.add_photo')}</Button>
                             </form>
                             <InventoryLoadMore
@@ -477,7 +611,7 @@ export default function InventoryAssetPage({
                         {(asset.maintenance ?? []).map((row) => (
                             <div key={row.id} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
                                 <p className="text-sm">
-                                    {row.servicedOn} · {t(`inventory.maintenance_${row.type}`)} · {row.title}
+                                    {row.servicedOn ? invDate(row.servicedOn) : ''} · {t(`inventory.maintenance_${row.type}`)} · {row.title}
                                     {row.costAmount != null && row.costCurrency ? ` · ${money(row.costAmount, row.costCurrency)}` : ''}
                                 </p>
                                 <Input
@@ -494,14 +628,20 @@ export default function InventoryAssetPage({
                                     type="button"
                                     variant="outline"
                                     onClick={() => {
-                                        if (confirm(t('inventory.delete_maintenance_confirm'))) maintenance.delete(route('inventory.assets.maintenance.destroy', [asset.id, row.id]));
+                                        if (confirm(t('inventory.delete_maintenance_confirm')))
+                                            maintenance.delete(route('inventory.assets.maintenance.destroy', [asset.id, row.id]));
                                     }}
                                 >
                                     {t('inventory.delete')}
                                 </Button>
                             </div>
                         ))}
-                        <InventoryLoadMore page={maintenancePage} href={`/m/inventory/assets/${asset.id}`} query={{ history_page: historyPage?.page, doc_page: documentPage?.page, photo_page: photoPage?.page }} pageParam="maint_page" />
+                        <InventoryLoadMore
+                            page={maintenancePage}
+                            href={`/m/inventory/assets/${asset.id}`}
+                            query={{ history_page: historyPage?.page, doc_page: documentPage?.page, photo_page: photoPage?.page }}
+                            pageParam="maint_page"
+                        />
                         {(asset.plans ?? [])
                             .filter((row) => !row.completed)
                             .map((row) => (
@@ -515,9 +655,13 @@ export default function InventoryAssetPage({
                                     }}
                                 >
                                     <p className="text-sm">
-                                        {t('inventory.next_service')}: {row.dueOn} · {row.title}
+                                        {t('inventory.next_service')}: {row.dueOn ? invDate(row.dueOn) : ''} · {row.title}
                                     </p>
-                                    <Input type="date" value={complete.data.serviced_on} onChange={(e) => complete.setData('serviced_on', e.target.value)} />
+                                    <Input
+                                        type="date"
+                                        value={complete.data.serviced_on}
+                                        onChange={(e) => complete.setData('serviced_on', e.target.value)}
+                                    />
                                     <Button type="submit">{t('inventory.complete_service')}</Button>
                                 </form>
                             ))}
@@ -528,11 +672,35 @@ export default function InventoryAssetPage({
                                 maintenance.post(route('inventory.assets.maintenance.store', asset.id));
                             }}
                         >
-                            <Input type="date" value={maintenance.data.serviced_on} onChange={(e) => maintenance.setData('serviced_on', e.target.value)} />
-                            <Picker searchable={false} fallbackIcon={Package} options={TYPES.map((type) => ({ value: type, label: t(`inventory.maintenance_${type}`) }))} selected={[maintenance.data.type]} onChange={(v) => maintenance.setData('type', v[0] ?? 'other')} />
-                            <Input value={maintenance.data.title} onChange={(e) => maintenance.setData('title', e.target.value)} placeholder={t('inventory.maintenance_title')} className="text-base md:text-sm" />
-                            <Input value={maintenance.data.cost_amount} onChange={(e) => maintenance.setData('cost_amount', e.target.value)} placeholder={t('inventory.maintenance_cost')} className="text-base md:text-sm" />
-                            <Input type="date" value={maintenance.data.next_service_on} onChange={(e) => maintenance.setData('next_service_on', e.target.value)} />
+                            <Input
+                                type="date"
+                                value={maintenance.data.serviced_on}
+                                onChange={(e) => maintenance.setData('serviced_on', e.target.value)}
+                            />
+                            <Picker
+                                searchable={false}
+                                fallbackIcon={Package}
+                                options={TYPES.map((type) => ({ value: type, label: t(`inventory.maintenance_${type}`) }))}
+                                selected={[maintenance.data.type]}
+                                onChange={(v) => maintenance.setData('type', v[0] ?? 'other')}
+                            />
+                            <Input
+                                value={maintenance.data.title}
+                                onChange={(e) => maintenance.setData('title', e.target.value)}
+                                placeholder={t('inventory.maintenance_title')}
+                                className="text-base md:text-sm"
+                            />
+                            <Input
+                                value={maintenance.data.cost_amount}
+                                onChange={(e) => maintenance.setData('cost_amount', e.target.value)}
+                                placeholder={t('inventory.maintenance_cost')}
+                                className="text-base md:text-sm"
+                            />
+                            <Input
+                                type="date"
+                                value={maintenance.data.next_service_on}
+                                onChange={(e) => maintenance.setData('next_service_on', e.target.value)}
+                            />
                             <Button type="submit">{t('inventory.add_maintenance')}</Button>
                         </form>
                         <form
@@ -543,7 +711,12 @@ export default function InventoryAssetPage({
                             }}
                         >
                             <Input type="date" value={plan.data.due_on} onChange={(e) => plan.setData('due_on', e.target.value)} />
-                            <Input value={plan.data.title} onChange={(e) => plan.setData('title', e.target.value)} placeholder={t('inventory.next_service')} className="text-base md:text-sm" />
+                            <Input
+                                value={plan.data.title}
+                                onChange={(e) => plan.setData('title', e.target.value)}
+                                placeholder={t('inventory.next_service')}
+                                className="text-base md:text-sm"
+                            />
                             <Button type="submit" variant="outline">
                                 {t('inventory.schedule_service')}
                             </Button>
@@ -560,7 +733,12 @@ export default function InventoryAssetPage({
                                     ? `${money(row.amount, row.currency)}${row.note ? ` · ${row.note}` : ''}${row.shared ? ` · ${t('inventory.shared_expense')}` : ''}`
                                     : t('inventory.spend_hidden')}
                                 {row.visible && row.id ? (
-                                    <Button type="button" variant="outline" className="ml-2" onClick={() => linkSpend.delete(route('inventory.assets.spends.unlink', [asset.id, row.id]))}>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="ml-2"
+                                        onClick={() => linkSpend.delete(route('inventory.assets.spends.unlink', [asset.id, row.id]))}
+                                    >
                                         {t('inventory.unlink_spend')}
                                     </Button>
                                 ) : null}
@@ -576,7 +754,10 @@ export default function InventoryAssetPage({
                         >
                             <Picker
                                 fallbackIcon={Package}
-                                options={spendPicker.map((s) => ({ value: String(s.id), label: `${s.spentAt ?? ''} ${s.note || s.store || s.listName || s.id}` }))}
+                                options={spendPicker.map((s) => ({
+                                    value: String(s.id),
+                                    label: `${s.spentAt ?? ''} ${s.note || s.store || s.listName || s.id}`,
+                                }))}
                                 selected={[linkSpend.data.spend_id]}
                                 onChange={(v) => linkSpend.setData('spend_id', v[0] ?? '')}
                             />
@@ -587,13 +768,26 @@ export default function InventoryAssetPage({
                                 className="flex flex-col gap-3"
                                 onSubmit={(e) => {
                                     e.preventDefault();
-                                    convert.transform((data) => ({ ...data, list_id: data.list_id ? Number(data.list_id) : null, confirm: data.confirm ? 1 : 0 }));
+                                    convert.transform((data) => ({
+                                        ...data,
+                                        list_id: data.list_id ? Number(data.list_id) : null,
+                                        confirm: data.confirm ? 1 : 0,
+                                    }));
                                     convert.post(route('inventory.assets.spends.convert', asset.id));
                                 }}
                             >
                                 <p className="text-muted-foreground text-sm">{t('inventory.create_spend_help')}</p>
-                                <Input value={convert.data.amount} onChange={(e) => convert.setData('amount', e.target.value)} className="text-base md:text-sm" />
-                                <Picker fallbackIcon={Package} options={currencies} selected={[convert.data.currency]} onChange={(v) => convert.setData('currency', v[0] ?? convert.data.currency)} />
+                                <Input
+                                    value={convert.data.amount}
+                                    onChange={(e) => convert.setData('amount', e.target.value)}
+                                    className="text-base md:text-sm"
+                                />
+                                <Picker
+                                    fallbackIcon={Package}
+                                    options={currencies}
+                                    selected={[convert.data.currency]}
+                                    onChange={(v) => convert.setData('currency', v[0] ?? convert.data.currency)}
+                                />
                                 <Input type="date" value={convert.data.spent_at} onChange={(e) => convert.setData('spent_at', e.target.value)} />
                                 <Picker
                                     fallbackIcon={Package}
@@ -608,9 +802,17 @@ export default function InventoryAssetPage({
                                     selected={[convert.data.category]}
                                     onChange={(v) => convert.setData('category', v[0] ?? 'other')}
                                 />
-                                <Input value={convert.data.description} onChange={(e) => convert.setData('description', e.target.value)} className="text-base md:text-sm" />
+                                <Input
+                                    value={convert.data.description}
+                                    onChange={(e) => convert.setData('description', e.target.value)}
+                                    className="text-base md:text-sm"
+                                />
                                 <label className="flex items-center gap-2 text-sm">
-                                    <input type="checkbox" checked={convert.data.confirm} onChange={(e) => convert.setData('confirm', e.target.checked)} />
+                                    <input
+                                        type="checkbox"
+                                        checked={convert.data.confirm}
+                                        onChange={(e) => convert.setData('confirm', e.target.checked)}
+                                    />
                                     {t('inventory.create_spend_confirm')}
                                 </label>
                                 <Button type="submit">{t('inventory.create_spend')}</Button>
@@ -633,7 +835,12 @@ export default function InventoryAssetPage({
                                         ['repair', 'mark_repair'],
                                         ['retired', 'retire_asset'],
                                     ].map(([value, key]) => (
-                                        <Button key={value} type="button" variant={status === value ? 'default' : 'outline'} onClick={() => setStatus(value)}>
+                                        <Button
+                                            key={value}
+                                            type="button"
+                                            variant={status === value ? 'default' : 'outline'}
+                                            onClick={() => setStatus(value)}
+                                        >
                                             {t(`inventory.${key}`)}
                                         </Button>
                                     ))}
@@ -667,12 +874,19 @@ export default function InventoryAssetPage({
                                     selected={[warehouseId]}
                                     onChange={(v) => {
                                         const next = v[0] ?? '';
-                                        const first = locations.find((l) => String(l.warehouseId ?? '') === next && l.id !== asset.locationId) ?? locations.find((l) => String(l.warehouseId ?? '') === next);
+                                        const first =
+                                            locations.find((l) => String(l.warehouseId ?? '') === next && l.id !== asset.locationId) ??
+                                            locations.find((l) => String(l.warehouseId ?? '') === next);
                                         setWarehouseId(next);
                                         setTo(first ? String(first.id) : to);
                                     }}
                                 />
-                                <Picker fallbackIcon={MapPin} options={destLocations.map((l) => ({ value: String(l.id), label: l.name }))} selected={[to]} onChange={(v) => setTo(v[0] ?? to)} />
+                                <Picker
+                                    fallbackIcon={MapPin}
+                                    options={destLocations.map((l) => ({ value: String(l.id), label: l.name }))}
+                                    selected={[to]}
+                                    onChange={(v) => setTo(v[0] ?? to)}
+                                />
                                 <Button type="submit">{t('inventory.transfer_assets')}</Button>
                             </form>
                         ) : (
@@ -685,8 +899,18 @@ export default function InventoryAssetPage({
                                 }}
                             >
                                 <Label>{t('inventory.restore_asset')}</Label>
-                                <Picker fallbackIcon={Warehouse} options={warehouses.map((w) => ({ value: String(w.id), label: w.name }))} selected={[restoreWarehouse]} onChange={(v) => setRestoreWarehouse(v[0] ?? '')} />
-                                <Picker fallbackIcon={MapPin} options={restoreLocations.map((l) => ({ value: String(l.id), label: l.name }))} selected={[restore.data.location_id]} onChange={(v) => restore.setData('location_id', v[0] ?? '')} />
+                                <Picker
+                                    fallbackIcon={Warehouse}
+                                    options={warehouses.map((w) => ({ value: String(w.id), label: w.name }))}
+                                    selected={[restoreWarehouse]}
+                                    onChange={(v) => setRestoreWarehouse(v[0] ?? '')}
+                                />
+                                <Picker
+                                    fallbackIcon={MapPin}
+                                    options={restoreLocations.map((l) => ({ value: String(l.id), label: l.name }))}
+                                    selected={[restore.data.location_id]}
+                                    onChange={(v) => restore.setData('location_id', v[0] ?? '')}
+                                />
                                 <Button type="submit">{t('inventory.restore_ownership')}</Button>
                             </form>
                         )}
@@ -702,17 +926,47 @@ export default function InventoryAssetPage({
                                 <Label>{t('inventory.close_asset')}</Label>
                                 <div className="flex flex-wrap gap-2">
                                     {['sold', 'disposed', 'lost'].map((value) => (
-                                        <Button key={value} type="button" variant={close.data.status === value ? 'default' : 'outline'} onClick={() => close.setData('status', value)}>
+                                        <Button
+                                            key={value}
+                                            type="button"
+                                            variant={close.data.status === value ? 'default' : 'outline'}
+                                            onClick={() => close.setData('status', value)}
+                                        >
                                             {t(`inventory.asset_status_${value}`)}
                                         </Button>
                                     ))}
                                 </div>
                                 <Input type="date" value={close.data.closed_on} onChange={(e) => close.setData('closed_on', e.target.value)} />
-                                <Input value={close.data.reason} onChange={(e) => close.setData('reason', e.target.value)} placeholder={t('inventory.close_reason')} className="text-base md:text-sm" />
-                                <Input value={close.data.close_notes} onChange={(e) => close.setData('close_notes', e.target.value)} placeholder={t('inventory.notes_label')} className="text-base md:text-sm" />
-                                <Input value={close.data.sale_amount} onChange={(e) => close.setData('sale_amount', e.target.value)} placeholder={t('inventory.sale_amount')} className="text-base md:text-sm" />
-                                <Picker fallbackIcon={Package} options={currencies} selected={[close.data.sale_currency]} onChange={(v) => close.setData('sale_currency', v[0] ?? close.data.sale_currency)} />
-                                <Input value={close.data.sale_recipient} onChange={(e) => close.setData('sale_recipient', e.target.value)} placeholder={t('inventory.sale_recipient')} className="text-base md:text-sm" />
+                                <Input
+                                    value={close.data.reason}
+                                    onChange={(e) => close.setData('reason', e.target.value)}
+                                    placeholder={t('inventory.close_reason')}
+                                    className="text-base md:text-sm"
+                                />
+                                <Input
+                                    value={close.data.close_notes}
+                                    onChange={(e) => close.setData('close_notes', e.target.value)}
+                                    placeholder={t('inventory.notes_label')}
+                                    className="text-base md:text-sm"
+                                />
+                                <Input
+                                    value={close.data.sale_amount}
+                                    onChange={(e) => close.setData('sale_amount', e.target.value)}
+                                    placeholder={t('inventory.sale_amount')}
+                                    className="text-base md:text-sm"
+                                />
+                                <Picker
+                                    fallbackIcon={Package}
+                                    options={currencies}
+                                    selected={[close.data.sale_currency]}
+                                    onChange={(v) => close.setData('sale_currency', v[0] ?? close.data.sale_currency)}
+                                />
+                                <Input
+                                    value={close.data.sale_recipient}
+                                    onChange={(e) => close.setData('sale_recipient', e.target.value)}
+                                    placeholder={t('inventory.sale_recipient')}
+                                    className="text-base md:text-sm"
+                                />
                                 <InputError message={close.errors.reason} />
                                 <Button type="submit" variant="outline">
                                     {t('inventory.close_asset')}
@@ -730,16 +984,25 @@ export default function InventoryAssetPage({
                 {section === 'history' ? (
                     <section className="flex flex-col gap-2">
                         <h2 className="text-primary text-sm font-medium">{t('inventory.asset_history')}</h2>
-                        {(asset.timeline ?? history).length === 0 ? <p className="text-muted-foreground text-sm">{t('inventory.no_movements')}</p> : null}
+                        {(asset.timeline ?? history).length === 0 ? (
+                            <p className="text-muted-foreground text-sm">{t('inventory.no_movements')}</p>
+                        ) : null}
                         {(asset.timeline ?? []).map((row, i) => (
                             <p key={`${row.kind}-${i}`} className="bg-surface-card rounded-xl border px-3 py-2 text-sm">
-                                {t(`inventory.asset_action_${row.action}`) !== `inventory.asset_action_${row.action}` ? t(`inventory.asset_action_${row.action}`) : row.title || row.action}
+                                {t(`inventory.asset_action_${row.action}`) !== `inventory.asset_action_${row.action}`
+                                    ? t(`inventory.asset_action_${row.action}`)
+                                    : row.title || row.action}
                                 {row.toStatus ? ` · ${t(`inventory.asset_status_${row.toStatus}`)}` : ''}
-                                {row.eventOn ? ` · ${row.eventOn}` : ''}
-                                {row.recordedAt ? ` · ${t('inventory.recorded_at')} ${row.recordedAt.slice(0, 10)}` : ''}
+                                {row.eventOn ? ` · ${invDate(row.eventOn)}` : ''}
+                                {row.recordedAt ? ` · ${t('inventory.recorded_at')} ${invDate(row.recordedAt)}` : ''}
                             </p>
                         ))}
-                        <InventoryLoadMore page={historyPage} href={`/m/inventory/assets/${asset.id}`} query={{ maint_page: maintenancePage?.page, doc_page: documentPage?.page, photo_page: photoPage?.page }} pageParam="history_page" />
+                        <InventoryLoadMore
+                            page={historyPage}
+                            href={`/m/inventory/assets/${asset.id}`}
+                            query={{ maint_page: maintenancePage?.page, doc_page: documentPage?.page, photo_page: photoPage?.page }}
+                            pageParam="history_page"
+                        />
                     </section>
                 ) : null}
             </div>

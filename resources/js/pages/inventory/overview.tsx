@@ -1,11 +1,12 @@
 import { Head, Link } from '@inertiajs/react';
-import { AlertTriangle, ChevronRight, Laptop, LayoutGrid, MapPin, Package, Plus, Printer, Settings, ShoppingCart, Warehouse } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { AlertTriangle, ChevronRight, Package, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 
 import { CategoryTile, QtyBar, QtyText, StateBadge } from '@/components/inventory';
-import { ItemFormModal } from '@/components/inventory-modals';
+import { InventoryAddMenu } from '@/components/inventory-add-menu';
+import { InventoryNav } from '@/components/inventory-nav';
 import { ScanLink } from '@/components/scan-link';
+import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { useAddAction } from '@/lib/add-action';
 import { openNewOnArrival } from '@/lib/create-intent';
@@ -40,6 +41,7 @@ type Props = {
     familyId?: number;
     pendingReceipts?: number;
     household?: Record<string, number>;
+    canManage?: boolean;
 };
 
 export default function InventoryOverview({
@@ -47,20 +49,18 @@ export default function InventoryOverview({
     attention,
     recent,
     categories,
-    locations,
     categoryCounts,
-    itemNames,
-    shops,
     familyId,
     pendingReceipts = 0,
     household,
-}: Props & { household?: Record<string, number> }) {
+    canManage = false,
+}: Props) {
     useInventoryRealtime(familyId);
     const t = useT();
     const catMap = byKey(categories);
     const breadcrumbs: BreadcrumbItem[] = [{ title: t('inventory.title'), href: '/m/inventory' }];
-    const [adding, setAdding] = useState(openNewOnArrival);
-    useAddAction(() => setAdding(true), { label: 'create.inventory', icon: Package }); // the mobile nav "+" adds an item here
+    const [addOpen, setAddOpen] = useState(openNewOnArrival);
+    useAddAction(() => setAddOpen(true), { label: 'create.inventory', icon: Package });
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -72,52 +72,15 @@ export default function InventoryOverview({
                         <p className="text-muted-foreground text-sm">{t('inventory.subtitle')}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        {/* Browse/manage the family's categories + locations, and open module settings. */}
                         <ScanLink prominent intent="lookup" returnTo="/m/inventory" label={t('inventory.scan_action')} />
-                        <IconLink href="/m/inventory/labels" label={t('inventory.labels_title')} icon={Printer} />
-                        <IconLink href="/m/inventory/products" label={t('inventory.view_products')} icon={Package} />
-                        <IconLink href="/m/inventory/assets" label={t('inventory.assets_title')} icon={Laptop} />
-                        <IconLink href="/m/inventory/assets/warranties" label={t('inventory.warranties_title')} icon={Laptop} />
-                        <IconLink href="/m/inventory/assets/maintenance" label={t('inventory.maintenance_title')} icon={Laptop} />
-                        <IconLink href="/m/inventory/movements" label={t('inventory.view_movements')} icon={Package} />
-                        <IconLink href="/m/inventory/categories" label={t('inventory.view_categories')} icon={LayoutGrid} />
-                        <IconLink href="/m/inventory/warehouses" label={t('inventory.view_warehouses')} icon={Warehouse} />
-                        <IconLink href="/m/inventory/locations" label={t('inventory.view_locations')} icon={MapPin} />
-                        <IconLink href="/m/inventory/settings" label={t('inventory.settings')} icon={Settings} />
-                        <DropdownMenu>
-                            <DropdownMenuTrigger className="border-border text-primary hover:bg-surface inline-flex h-9 items-center rounded-lg border px-3 text-sm">
-                                {t('inventory.quick_add')}
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem asChild>
-                                    <Link href="/m/inventory/products">{t('inventory.add_product')}</Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem asChild>
-                                    <Link href="/m/inventory/assets/register">{t('inventory.register_asset')}</Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem asChild>
-                                    <Link href="/m/inventory/receive">{t('inventory.receive_stock')}</Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem asChild>
-                                    <Link href="/m/inventory/warehouses">{t('inventory.add_warehouse')}</Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem asChild>
-                                    <Link href="/m/inventory/locations">{t('inventory.add_location')}</Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem asChild>
-                                    <Link href="/m/inventory/scan">{t('inventory.scan_action')}</Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem asChild>
-                                    <Link href="/m/inventory/scan?intent=transfer">{t('inventory.transfer_stock')}</Link>
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                        <AddItemButton t={t} onClick={() => setAdding(true)} />
+                        <InventoryAddMenu canManage={canManage} open={addOpen} onOpenChange={setAddOpen} />
                     </div>
                 </header>
 
+                <InventoryNav />
+
                 {summary.total === 0 ? (
-                    <EmptyState t={t} onAdd={() => setAdding(true)} />
+                    <EmptyState t={t} onAdd={() => setAddOpen(true)} />
                 ) : (
                     <>
                         <SummaryCards summary={summary} t={t} />
@@ -138,7 +101,9 @@ export default function InventoryOverview({
                                     ['overdueMaintenance', household.overdueMaintenance, '/m/inventory/assets/maintenance?bucket=overdue'],
                                 ].map(([key, value, href]) => (
                                     <Link key={String(key)} href={String(href)} className="bg-surface-card rounded-xl border px-3 py-2">
-                                        <span className="text-muted-foreground block truncate text-xs">{t(`inventory.overview_${key}`)}</span>
+                                        <span className="text-muted-foreground block text-xs leading-snug break-words">
+                                            {t(`inventory.overview_${key}`)}
+                                        </span>
                                         <span className="text-primary text-lg font-medium tabular-nums">{value ?? 0}</span>
                                     </Link>
                                 ))}
@@ -163,7 +128,6 @@ export default function InventoryOverview({
                             </Link>
                         )}
 
-                        {/* Replenishment shortcut: the core loop, one tap from the overview when stock is short. */}
                         {summary.low + summary.empty > 0 && (
                             <Link
                                 href="/m/inventory/replenishment"
@@ -182,7 +146,6 @@ export default function InventoryOverview({
                             </Link>
                         )}
 
-                        {/* Needs attention: the whole point — what to act on, most-urgent first. */}
                         <section className="flex flex-col gap-2">
                             <div className="flex items-center gap-2">
                                 <AlertTriangle className="size-4 text-[var(--warning)]" />
@@ -228,7 +191,6 @@ export default function InventoryOverview({
                             )}
                         </section>
 
-                        {/* Recently updated: the household's activity feed, read from the log. */}
                         <section className="flex flex-col gap-2">
                             <h2 className="font-heading text-primary text-lg">{t('inventory.recently_updated')}</h2>
                             {recent.length === 0 ? (
@@ -259,7 +221,6 @@ export default function InventoryOverview({
                             )}
                         </section>
 
-                        {/* Browse by category: each card shows its item count + how many need attention. */}
                         <section className="flex flex-col gap-2">
                             <h2 className="font-heading text-primary text-lg">{t('inventory.browse_categories')}</h2>
                             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -296,14 +257,10 @@ export default function InventoryOverview({
                     </>
                 )}
             </div>
-
-            <ItemFormModal open={adding} onOpenChange={setAdding} categories={categories} locations={locations} shops={shops} names={itemNames} />
         </AppLayout>
     );
 }
 
-// The four compact summary cards. A count of 0 stays muted; a non-zero attention count picks up its
-// state colour so "3 empty" reads as a problem at a glance.
 function SummaryCards({ summary, t }: { summary: Summary; t: TFn }) {
     const cards: { label: string; value: number; color?: string }[] = [
         { label: t('inventory.summary_items'), value: summary.total },
@@ -325,32 +282,6 @@ function SummaryCards({ summary, t }: { summary: Summary; t: TFn }) {
     );
 }
 
-// A small square outline link (Categories / Locations) that sits beside the Add button in the header.
-function IconLink({ href, label, icon: Icon }: { href: string; label: string; icon: typeof Package }) {
-    return (
-        <Link
-            href={href}
-            title={label}
-            aria-label={label}
-            className="border-border text-primary hover:bg-surface flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors"
-        >
-            <Icon className="size-4" />
-        </Link>
-    );
-}
-
-function AddItemButton({ t, onClick }: { t: TFn; onClick: () => void }) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="bg-accent-strong text-accent-strong-foreground hover:bg-accent-strong/90 flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
-        >
-            <Plus className="size-4" /> {t('inventory.add_item')}
-        </button>
-    );
-}
-
 function EmptyState({ t, onAdd }: { t: TFn; onAdd: () => void }) {
     return (
         <div className="bg-surface-card flex flex-col items-center gap-3 rounded-2xl border px-6 py-14 text-center">
@@ -359,13 +290,12 @@ function EmptyState({ t, onAdd }: { t: TFn; onAdd: () => void }) {
             </span>
             <h2 className="font-heading text-primary text-xl">{t('inventory.empty_title')}</h2>
             <p className="text-muted-foreground max-w-sm text-sm">{t('inventory.empty_body')}</p>
-            <button
-                type="button"
-                onClick={onAdd}
-                className="bg-accent-strong text-accent-strong-foreground hover:bg-accent-strong/90 mt-1 flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-            >
-                <Plus className="size-4" /> {t('inventory.add_item')}
-            </button>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                <Button type="button" className="min-h-11" onClick={onAdd}>
+                    {t('inventory.quick_add')}
+                </Button>
+                <ScanLink prominent intent="lookup" returnTo="/m/inventory" label={t('inventory.scan_action')} />
+            </div>
         </div>
     );
 }

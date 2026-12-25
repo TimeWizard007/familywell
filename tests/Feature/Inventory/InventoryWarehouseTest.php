@@ -63,6 +63,31 @@ function warehouseProduct(array $attrs = []): InventoryProduct
     return InventoryProduct::query()->where('legacy_item_id', $item->id)->firstOrFail();
 }
 
+function restoreInventoryLocationWarehouseTrigger(): void
+{
+    if (DB::connection()->getDriverName() !== 'pgsql') {
+        return;
+    }
+
+    DB::statement('DROP TRIGGER IF EXISTS inventory_locations_warehouse_trg ON inventory_locations');
+    DB::statement('CREATE TRIGGER inventory_locations_warehouse_trg BEFORE INSERT OR UPDATE OF parent_id, family_id, warehouse_id ON inventory_locations FOR EACH ROW EXECUTE FUNCTION inventory_locations_warehouse()');
+}
+
+function withInvite11LocationWrites(callable $write): mixed
+{
+    $pgsql = DB::connection()->getDriverName() === 'pgsql';
+    if ($pgsql) {
+        // invite.11 rows predate warehouse_id. Recreate that historical shape, then restore the current trigger.
+        DB::statement('DROP TRIGGER IF EXISTS inventory_locations_warehouse_trg ON inventory_locations');
+    }
+
+    try {
+        return $write();
+    } finally {
+        restoreInventoryLocationWarehouseTrigger();
+    }
+}
+
 function seedInvite11Locations(int $familyId): array
 {
     $now = now();
@@ -121,21 +146,26 @@ it('attaches invite.11 locations, keeps ids, and nests fridge only when unambigu
     test()->artisan('modules:migrate')->assertExitCode(0);
     app(ModuleRegistry::class)->enable('inventory', $family->id);
 
-    $ids = seedInvite11Locations($family->id);
-    $customId = DB::table('inventory_locations')->insertGetId([
-        'family_id' => $family->id,
-        'key' => 'shed',
-        'name' => 'Shed',
-        'icon' => 'map-pin',
-        'is_default' => false,
-        'position' => 20,
-        'parent_id' => null,
-        'depth' => 1,
-        'public_id' => $customPublic = InventoryPublicId::make(),
-        'warehouse_id' => null,
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
+    [$ids, $customId, $customPublic] = withInvite11LocationWrites(function () use ($family) {
+        $ids = seedInvite11Locations($family->id);
+        $customPublic = InventoryPublicId::make();
+        $customId = DB::table('inventory_locations')->insertGetId([
+            'family_id' => $family->id,
+            'key' => 'shed',
+            'name' => 'Shed',
+            'icon' => 'map-pin',
+            'is_default' => false,
+            'position' => 20,
+            'parent_id' => null,
+            'depth' => 1,
+            'public_id' => $customPublic,
+            'warehouse_id' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return [$ids, $customId, $customPublic];
+    });
     $item = InventoryItem::create(['name' => 'Butter', 'quantity' => 2, 'unit' => 'pieces', 'location' => 'fridge']);
     $product = InventoryProduct::where('legacy_item_id', $item->id)->firstOrFail();
     InventoryStock::operate($product, 'correct', ['quantity' => '2', 'idempotency_key' => 'open-butter'], $user->id);
@@ -162,8 +192,12 @@ it('leaves customized fridge structure in place and reports the exception', func
     CurrentFamily::set($family->id);
     test()->artisan('modules:migrate')->assertExitCode(0);
     app(ModuleRegistry::class)->enable('inventory', $family->id);
-    $ids = seedInvite11Locations($family->id);
-    DB::table('inventory_locations')->where('id', $ids['fridge'])->update(['parent_id' => $ids['garage'], 'depth' => 2]);
+    $ids = withInvite11LocationWrites(function () use ($family) {
+        $ids = seedInvite11Locations($family->id);
+        DB::table('inventory_locations')->where('id', $ids['fridge'])->update(['parent_id' => $ids['garage'], 'depth' => 2]);
+
+        return $ids;
+    });
 
     $exceptions = InventoryWarehouseCatalog::migrateFamily($family->id);
     expect(collect($exceptions)->pluck('key'))->toContain('fridge')
@@ -196,7 +230,7 @@ it('retries an interrupted warehouse migration', function () {
     $family->members()->attach($user, ['role' => 'admin']);
     CurrentFamily::set($family->id);
     test()->artisan('modules:migrate')->assertExitCode(0);
-    seedInvite11Locations($family->id);
+    withInvite11LocationWrites(fn () => seedInvite11Locations($family->id));
     InventoryWarehouseCatalog::$testInterrupt = function () {
         throw new RuntimeException('interrupted');
     };

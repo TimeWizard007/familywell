@@ -12,19 +12,21 @@
             {
                 "module": "vehicles",
                 "title": "Fuel cards for every adult",
-                "text": "Adult family members can add a fuel card. New cards stay private unless you share them with the family.",
+                "text": "Adult family members can add a fuel card. New cards stay private unless you share them. Only you can see a private card.",
                 "href": "/m/vehicles/fuel-cards"
             },
             {
-                "module": "vehicles",
-                "title": "Private cards stay private",
-                "text": "Only you can see a private fuel card. Shared cards stay available to adult family members.",
-                "href": "/m/vehicles/fuel-cards"
+                "module": "inventory",
+                "title": "Clearer Inventory pages",
+                "text": "Inventory now has named shortcuts. Add starts a product, belonging, warehouse or location. Quantities and dates use your language.",
+                "href": "/m/inventory"
             }
         ],
         "fixes": [
             "Fuel-card notification settings now say when an allowance is exceeded, instead of showing an unfinished message.",
-            "A private fuel card now says that only you can receive its notifications."
+            "A private fuel card now says that only you can receive its notifications.",
+            "Inventory quantities now use short unit names in your language instead of stored unit codes.",
+            "Stock balances and history now show the product's unit next to the quantity."
         ]
     },
     {

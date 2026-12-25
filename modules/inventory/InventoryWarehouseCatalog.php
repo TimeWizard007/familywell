@@ -325,7 +325,8 @@ final class InventoryWarehouseCatalog
     private static function attachExisting(int $familyId, InventoryWarehouse $warehouse): array
     {
         $exceptions = [];
-        $locations = DB::table('inventory_locations')->where('family_id', $familyId)->orderBy('id')->get();
+        // Parents first: PostgreSQL rejects a child warehouse_id while its parent still has none.
+        $locations = DB::table('inventory_locations')->where('family_id', $familyId)->orderBy('depth')->orderBy('id')->get();
         foreach ($locations as $location) {
             if ($location->warehouse_id && (int) $location->warehouse_id !== (int) $warehouse->id) {
                 $exceptions[] = ['key' => (string) $location->key, 'note' => 'location already had a warehouse; left unchanged'];
