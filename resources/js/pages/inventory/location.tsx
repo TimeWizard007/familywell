@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
+import { invDate, unitLabel } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -30,7 +31,16 @@ export default function InventoryLocationPage({
     descendantPage,
     familyId,
 }: {
-    location: { id: number; name: string; parentName?: string | null; archived: boolean; publicId: string; depth: number; warehouse?: { name?: string } | null; breadcrumb?: { locations?: { name: string }[] } };
+    location: {
+        id: number;
+        name: string;
+        parentName?: string | null;
+        archived: boolean;
+        publicId: string;
+        depth: number;
+        warehouse?: { name?: string } | null;
+        breadcrumb?: { locations?: { name: string }[] };
+    };
     stock: StockRow[];
     descendantStock?: (StockRow & { locationId?: number })[];
     assets?: { id: string; name: string | null; product: string | null; serialNumber: string | null; status: string }[];
@@ -80,35 +90,48 @@ export default function InventoryLocationPage({
                                 <span className="block truncate text-sm">{row.product}</span>
                             )}
                             <p className="text-muted-foreground truncate text-xs">
-                                {trimQty(row.quantity)} {row.unit}
-                                {row.expiresOn ? ` · ${row.expiresOn}` : ` · ${t('inventory.undated')}`}
+                                {trimQty(row.quantity)} {row.unit ? unitLabel(t, row.unit) : ''}
+                                {row.expiresOn ? ` · ${invDate(row.expiresOn)}` : ` · ${t('inventory.undated')}`}
                                 {row.lotCode ? ` · ${row.lotCode}` : ''}
                             </p>
                         </li>
                     ))}
                 </ul>
-                <InventoryLoadMore page={stockPage} href={`/m/inventory/l/${location.publicId}`} query={{ asset_page: assetPage?.page, descendant_page: descendantPage?.page }} pageParam="stock_page" />
+                <InventoryLoadMore
+                    page={stockPage}
+                    href={`/m/inventory/l/${location.publicId}`}
+                    query={{ asset_page: assetPage?.page, descendant_page: descendantPage?.page }}
+                    pageParam="stock_page"
+                />
                 {descendantStock.length > 0 ? (
                     <>
                         <h2 className="text-primary text-sm font-medium">{t('inventory.location_descendant_stock')}</h2>
                         <ul className="flex flex-col gap-2">
                             {descendantStock.map((row, i) => (
-                                    <li key={`d-${row.publicId}-${i}`} className="bg-surface-card rounded-xl border px-3 py-2">
-                                        {row.publicId ? (
-                                            <Link href={`/m/inventory/products/${row.publicId}`} className="text-primary block truncate text-sm font-medium">
-                                                {row.product}
-                                            </Link>
-                                        ) : (
-                                            <span className="block truncate text-sm">{row.product}</span>
-                                        )}
-                                        <p className="text-muted-foreground truncate text-xs">
-                                            {trimQty(row.quantity)} {row.unit}
-                                            {row.expiresOn ? ` · ${row.expiresOn}` : ` · ${t('inventory.undated')}`}
-                                        </p>
-                                    </li>
-                                ))}
+                                <li key={`d-${row.publicId}-${i}`} className="bg-surface-card rounded-xl border px-3 py-2">
+                                    {row.publicId ? (
+                                        <Link
+                                            href={`/m/inventory/products/${row.publicId}`}
+                                            className="text-primary block truncate text-sm font-medium"
+                                        >
+                                            {row.product}
+                                        </Link>
+                                    ) : (
+                                        <span className="block truncate text-sm">{row.product}</span>
+                                    )}
+                                    <p className="text-muted-foreground truncate text-xs">
+                                        {trimQty(row.quantity)} {row.unit ? unitLabel(t, row.unit) : ''}
+                                        {row.expiresOn ? ` · ${invDate(row.expiresOn)}` : ` · ${t('inventory.undated')}`}
+                                    </p>
+                                </li>
+                            ))}
                         </ul>
-                        <InventoryLoadMore page={descendantPage} href={`/m/inventory/l/${location.publicId}`} query={{ stock_page: stockPage?.page, asset_page: assetPage?.page }} pageParam="descendant_page" />
+                        <InventoryLoadMore
+                            page={descendantPage}
+                            href={`/m/inventory/l/${location.publicId}`}
+                            query={{ stock_page: stockPage?.page, asset_page: assetPage?.page }}
+                            pageParam="descendant_page"
+                        />
                     </>
                 ) : null}
                 <h2 className="text-primary text-sm font-medium">{t('inventory.assets_title')}</h2>
@@ -125,7 +148,12 @@ export default function InventoryLocationPage({
                         </li>
                     ))}
                 </ul>
-                <InventoryLoadMore page={assetPage} href={`/m/inventory/l/${location.publicId}`} query={{ stock_page: stockPage?.page, descendant_page: descendantPage?.page }} pageParam="asset_page" />
+                <InventoryLoadMore
+                    page={assetPage}
+                    href={`/m/inventory/l/${location.publicId}`}
+                    query={{ stock_page: stockPage?.page, descendant_page: descendantPage?.page }}
+                    pageParam="asset_page"
+                />
                 {!location.archived ? (
                     <div className="flex flex-wrap gap-2">
                         <Button type="button" variant="outline" asChild>

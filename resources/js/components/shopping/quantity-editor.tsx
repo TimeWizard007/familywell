@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { appLocale, useT } from '@/lib/i18n';
 import { xsrf } from '@/lib/save';
-import { BUILTIN_UNIT_KEYS, byLocaleLabel, composeQuantity, parseAmount, stepAmount, unitSuffix } from '@/lib/shopping';
+import { BUILTIN_UNIT_KEYS, byLocaleLabel, composeQuantity, parseAmount, stepAmount, unitShortSuffix, unitSuffix } from '@/lib/shopping';
 
 export type CustomUnit = { slug: string; name: string; archived?: boolean; id?: number };
 
@@ -43,7 +43,8 @@ export function QuantityEditor({
     const parsed = parseAmount(value.amount);
     const steppable = value.amount.trim() === '' || parsed !== null;
     const suffix = unitSuffix(value.unit, units);
-    const preview = structured ? composeQuantity(value.amount, suffix) : '';
+    const storedPreview = structured ? composeQuantity(value.amount, suffix) : '';
+    const preview = structured ? composeQuantity(value.amount, unitShortSuffix(value.unit, units, t)) : '';
     const locale = appLocale();
     const builtins = byLocaleLabel(
         BUILTIN_UNIT_KEYS.map((key) => ({ key, label: t(`shopping.unit_${key}`) })),
@@ -170,7 +171,7 @@ export function QuantityEditor({
                 variant="ghost"
                 className="min-h-11 justify-start px-2"
                 data-testid="quantity-mode-text"
-                onClick={() => onChange({ ...value, quantityMode: 'text', quantity: preview || value.quantity })}
+                onClick={() => onChange({ ...value, quantityMode: 'text', quantity: storedPreview || value.quantity })}
             >
                 {t('shopping.quantity_words')}
             </Button>

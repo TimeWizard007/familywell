@@ -25,10 +25,10 @@ class AddItem extends Tool
         return [
             'list_id' => $schema->integer()->description('Shopping list id, from shopping_list_shopping_lists.')->required(),
             'name' => $schema->string()->description('What to buy, e.g. "Milk".')->required(),
-            'quantity' => $schema->string()->description('Free text, e.g. "2", "1 kg", "a bunch". Omit quantity_mode to store it as text and leave structured fields empty.'),
+            'quantity' => $schema->string()->description('Free text, e.g. "2", "1 kg", "a bunch". Omit every quantity field to store 1 pcs. An empty quantity is stored as empty.'),
             'quantity_mode' => $schema->string()->description('structured stores quantity_amount and quantity_unit and rewrites quantity. text stores quantity and clears structured fields. Omit for the free-text quantity.'),
             'quantity_amount' => $schema->string()->description('Decimal amount when quantity_mode is structured. Comma or dot, e.g. "1,5".'),
-            'quantity_unit' => $schema->string()->description('Stable unit key when quantity_mode is structured: pcs, pkg, multipack, kg, g, l, ml, bottle, can, jar, carton, bunch, roll, pair, bag, sachet, tray, tube, set, portion, or a family custom unit slug. Omit for no unit.')->nullable(),
+            'quantity_unit' => $schema->string()->description('Stable unit key when quantity_mode is structured: pcs, pkg, multipack, kg, g, l, ml, bottle, can, jar, carton, bunch, roll, pair, bag, sachet, tray, tube, set, portion, or a family custom unit slug. Omit on create to default to pcs. Send null for no unit.')->nullable(),
             'note' => $schema->string()->description('Short note, e.g. "lactose-free".'),
             'store' => $schema->string()->description('Primary shop to buy it at, e.g. "Lidl". Omit to inherit the list\'s shop.'),
             'alt_stores' => $schema->array()->items($schema->string())->description('Other shops that also sell it, e.g. ["Kaufland", "Mega Image"].'),
@@ -54,6 +54,12 @@ class AddItem extends Tool
         $list = ShoppingData::list($user, $data['list_id']);
         if (! $list) {
             return $this->notFound('List');
+        }
+
+        foreach (['quantity', 'quantity_mode', 'quantity_amount', 'quantity_unit'] as $key) {
+            if (! array_key_exists($key, $request->all())) {
+                unset($data[$key]);
+            }
         }
 
         [$item, $dup] = ShoppingData::addItem($user, $list, $data);

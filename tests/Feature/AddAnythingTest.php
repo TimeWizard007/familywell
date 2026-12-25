@@ -152,7 +152,7 @@ it('saves the confirmed cards through each module and charges one point for the 
     expect($event->start_time)->toStartWith('08:15')->and($event->end_date->toDateString())->toBe('2026-10-30')
         ->and(Task::withoutGlobalScopes()->value('title'))->toBe('Sign the permission slip')
         ->and(Spend::withoutGlobalScopes()->first())->amount->toEqual(1200)->note->toBe('Field trip fee')
-        ->and(ShoppingItem::withoutGlobalScopes()->pluck('quantity', 'name')->all())->toBe(['Bananas' => null, 'Schweppes Lămâie și Zmeură' => 'six pack'])
+        ->and(ShoppingItem::withoutGlobalScopes()->pluck('quantity', 'name')->all())->toBe(['Bananas' => '1 pcs', 'Schweppes Lămâie și Zmeură' => 'six pack'])
         ->and((int) DB::table('ai_usage')->where('family_id', $family->id)->sum('points'))->toBe(1);
 
     // Bananas again: merged into the open one, not added twice.

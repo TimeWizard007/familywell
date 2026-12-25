@@ -6,6 +6,7 @@ use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Modules\Vehicles\FuelCard;
 use Modules\Vehicles\FuelCardAdjustment;
@@ -48,6 +49,7 @@ function fw007CardPayload(array $over = []): array
         'volume_limit' => '150',
         'rollover_money' => false,
         'rollover_volume' => false,
+        'visibility' => 'family',
     ], $over);
 }
 
@@ -85,16 +87,16 @@ it('lets an admin create a card with independent limits and opens the current pe
         ->and($period->volume_unit)->toBe('l');
 });
 
-it('lets members view cards and forbids members from creating them', function () {
+it('lets members view shared cards and create their own cards', function () {
     [, $users] = fw007Family();
     actingAs($users[0])->post('/m/vehicles/fuel-cards', fw007CardPayload())->assertRedirect();
 
     actingAs($users[1])->getJson('/m/vehicles/fuel-cards')
         ->assertOk()
-        ->assertJsonPath('canManage', false)
+        ->assertJsonPath('canCreate', true)
         ->assertJsonPath('cards.0.name', 'BP Fleet');
 
-    actingAs($users[1])->post('/m/vehicles/fuel-cards', fw007CardPayload(['name' => 'Other']))->assertForbidden();
+    actingAs($users[1])->post('/m/vehicles/fuel-cards', fw007CardPayload(['name' => 'Other', 'visibility' => 'private']))->assertRedirect();
 });
 
 it('archives and restores a card without dropping period history', function () {
@@ -254,13 +256,13 @@ it('keeps a single period row when a duplicate start date is inserted', function
     $card = FuelCard::first();
     $period = FuelCardPeriod::first();
 
-    expect(fn () => FuelCardPeriod::withoutGlobalScopes()->create([
+    expect(fn () => DB::transaction(fn () => FuelCardPeriod::withoutGlobalScopes()->create([
         ...$period->only([
             'family_id', 'fuel_card_id', 'starts_on', 'ends_on', 'billing_start_day',
             'money_limit_minor', 'volume_limit_nl', 'rollover_money', 'rollover_volume',
             'currency', 'volume_unit', 'funding_source',
         ]),
-    ]))->toThrow(QueryException::class);
+    ])))->toThrow(QueryException::class);
 
     $again = FuelCardPeriods::ensureCurrent($card);
     expect($again->id)->toBe($period->id)->and(FuelCardPeriod::count())->toBe(1);

@@ -56,6 +56,7 @@ function fw007P2Card(array $over = []): array
         'volume_limit' => '150',
         'rollover_money' => false,
         'rollover_volume' => false,
+        'visibility' => 'family',
     ], $over);
 }
 

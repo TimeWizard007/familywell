@@ -531,5 +531,14 @@
     "operating_incomplete_other": "Koszt eksploatacji jest niekompletny: :count tankowania nadal wymagają zweryfikowanego kursu.",
     "fuel_conversion_status_converted": "Skonwertowany",
     "fuel_conversion_status_reversed": "Cofnięty",
-    "fuel_card_previous_empty": "Brak poprzednich okresów."
+    "fuel_card_previous_empty": "Brak poprzednich okresów.",
+    "fuel_card_visibility": "Widoczność karty",
+    "fuel_card_visibility_private": "Tylko dla mnie",
+    "fuel_card_visibility_private_hint": "Inni członkowie rodziny nie widzą tej karty.",
+    "fuel_card_visibility_family": "Dla rodziny",
+    "fuel_card_visibility_family_hint": "Dorośli członkowie rodziny mogą korzystać z tej karty.",
+    "fuel_card_private": "Prywatna",
+    "fuel_card_shared": "Udostępniona rodzinie",
+    "fuel_card_notify_exceeded_label": "Przekroczono limit.",
+    "fuel_card_private_notify": "Tylko Ty możesz otrzymywać powiadomienia o tej prywatnej karcie."
 }

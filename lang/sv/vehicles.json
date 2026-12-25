@@ -511,5 +511,14 @@
     "operating_incomplete_other": "Driftskostnaden är ofullständig: :count tankningar behöver fortfarande en verifierad växelkurs.",
     "fuel_conversion_status_converted": "Konverterad",
     "fuel_conversion_status_reversed": "Ångrad",
-    "fuel_card_previous_empty": "Inga tidigare perioder ännu."
+    "fuel_card_previous_empty": "Inga tidigare perioder ännu.",
+    "fuel_card_visibility": "Kortets synlighet",
+    "fuel_card_visibility_private": "Bara för mig",
+    "fuel_card_visibility_private_hint": "Andra familjemedlemmar ser inte det här kortet.",
+    "fuel_card_visibility_family": "För familjen",
+    "fuel_card_visibility_family_hint": "Vuxna familjemedlemmar kan använda det här kortet.",
+    "fuel_card_private": "Privat",
+    "fuel_card_shared": "Delat med familjen",
+    "fuel_card_notify_exceeded_label": "Tilldelningen överskriden.",
+    "fuel_card_private_notify": "Bara du kan få aviseringar för det här privata kortet."
 }

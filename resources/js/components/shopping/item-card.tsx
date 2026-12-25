@@ -1,7 +1,8 @@
 import { Check, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 
-import { composeQuantity, quantitySteppable, stepAmount, stepQuantity, unitSuffix } from '@/lib/shopping';
 import type { CustomUnit } from '@/components/shopping/quantity-editor';
+import { useT } from '@/lib/i18n';
+import { composeQuantity, displayItemQuantity, quantitySteppable, stepAmount, stepQuantity, unitSuffix } from '@/lib/shopping';
 
 export type ShoppingCardItem = {
     id: number;
@@ -47,7 +48,7 @@ export const steppedQuantity = (item: ShoppingCardItem, delta: 1 | -1, units: Cu
     return { quantityMode: 'text', quantity: stepQuantity(item.quantity, delta), quantityAmount: null, quantityUnit: null };
 };
 
-const control = 'focus-visible:ring-ring flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none';
+const control = 'focus-visible:ring-ring flex size-11 shrink-0 items-center justify-center focus-visible:ring-2 focus-visible:outline-none';
 
 export function ItemCard({
     item,
@@ -65,6 +66,7 @@ export function ItemCard({
     selecting = false,
     selected = false,
     selectLabel,
+    units = [],
 }: {
     item: ShoppingCardItem;
     display: 'list' | 'tile';
@@ -81,8 +83,11 @@ export function ItemCard({
     selecting?: boolean;
     selected?: boolean;
     selectLabel?: string;
+    units?: CustomUnit[];
 }) {
+    const t = useT();
     const done = item.bought;
+    const shownQuantity = displayItemQuantity(item, units, t);
     const checkbox = selecting ? (
         <button
             type="button"
@@ -95,23 +100,41 @@ export function ItemCard({
             {selected && <Check className="size-4" strokeWidth={3} />}
         </button>
     ) : (
-        <button type="button" onClick={onToggle} aria-label={boughtLabel} aria-pressed={done} className={`${control} border-2 ${done ? 'border-primary bg-primary text-accent-strong' : 'border-primary/70'}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            aria-label={boughtLabel}
+            aria-pressed={done}
+            className={`${control} rounded-full border-2 ${done ? 'border-primary bg-primary text-accent-strong' : 'border-primary/70'}`}
+        >
             {done && <Check className="size-4" strokeWidth={3} />}
         </button>
     );
     const steppers = !done && !selecting && (
         <div className="flex shrink-0 items-center">
-            <button type="button" onClick={() => onStep(-1)} disabled={!canStep(item, -1)} aria-label={decreaseLabel} className={`${control} text-primary disabled:opacity-40`}>
+            <button
+                type="button"
+                onClick={() => onStep(-1)}
+                disabled={!canStep(item, -1)}
+                aria-label={decreaseLabel}
+                className={`${control} text-primary rounded-full disabled:opacity-40`}
+            >
                 <Minus className="size-4" />
             </button>
-            <span className="text-muted-foreground max-w-16 truncate text-center text-xs tabular-nums">{item.quantity || '—'}</span>
-            <button type="button" onClick={() => onStep(1)} disabled={!canStep(item, 1)} aria-label={increaseLabel} className={`${control} text-primary disabled:opacity-40`}>
+            <span className="text-muted-foreground max-w-16 truncate text-center text-xs tabular-nums">{shownQuantity || '—'}</span>
+            <button
+                type="button"
+                onClick={() => onStep(1)}
+                disabled={!canStep(item, 1)}
+                aria-label={increaseLabel}
+                className={`${control} text-primary rounded-full disabled:opacity-40`}
+            >
                 <Plus className="size-4" />
             </button>
         </div>
     );
     const edit = (
-        <button type="button" onClick={onEdit} aria-label={editLabel} className={`${control} text-primary`}>
+        <button type="button" onClick={onEdit} aria-label={editLabel} className={`${control} text-primary rounded-full`}>
             <Pencil className="size-4" />
         </button>
     );
@@ -122,7 +145,9 @@ export function ItemCard({
                 <div className="flex items-start gap-2">
                     {checkbox}
                     <button type="button" onClick={selecting ? (event) => onToggle(event) : onEdit} className="min-w-0 flex-1 text-left">
-                        <span className={`block truncate text-base font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>{item.name}</span>
+                        <span className={`block truncate text-base font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>
+                            {item.name}
+                        </span>
                     </button>
                     {!selecting && edit}
                 </div>
@@ -133,16 +158,23 @@ export function ItemCard({
     }
 
     return (
-        <div className="flex min-w-0 items-center gap-1 py-0.5 pr-1 pl-1">
+        <div className="flex min-w-0 items-center gap-1 py-0.5 pr-2 pl-2">
             {checkbox}
             <button type="button" onClick={selecting ? (event) => onToggle(event) : onEdit} className="min-w-0 flex-1 text-left">
-                <span className={`block truncate text-[15px] font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>{item.name}</span>
+                <span className={`block truncate text-[15px] font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>
+                    {item.name}
+                </span>
                 {meta && <span className="text-muted-foreground block truncate text-xs">{meta}</span>}
             </button>
             {steppers}
             {!selecting && edit}
             {!selecting && onRemove && (
-                <button type="button" onClick={onRemove} aria-label={removeLabel} className={`${control} text-muted-foreground hover:text-destructive hidden md:flex`}>
+                <button
+                    type="button"
+                    onClick={onRemove}
+                    aria-label={removeLabel}
+                    className={`${control} text-muted-foreground hover:text-destructive hidden rounded-full md:flex`}
+                >
                     <Trash2 className="size-4" />
                 </button>
             )}

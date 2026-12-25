@@ -2,7 +2,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bumpItem, bumpQuantity, composeQuantity, parseAmount, quantitySteppable, stepAmount, stepQuantity, stepVoiceQuantity } from './shopping.ts';
+import {
+    bumpItem,
+    bumpQuantity,
+    composeQuantity,
+    displayItemQuantity,
+    parseAmount,
+    quantitySteppable,
+    stepAmount,
+    stepQuantity,
+    stepVoiceQuantity,
+    unitShortSuffix,
+} from './shopping.ts';
 
 test('integer quantities keep their trailing unit', () => {
     assert.equal(stepQuantity('3 zgrzewki', 1), '4 zgrzewki');
@@ -66,7 +77,9 @@ test('structured amounts keep scale and accept a comma or a dot', () => {
 });
 
 test('structured bump steps the amount and free-text bump stays on the string', () => {
-    const structured = bumpItem({ quantity: '3 zgrzewki', quantityMode: 'structured', quantityAmount: '3', quantityUnit: 'zgrzewki' }, [{ slug: 'zgrzewki', name: 'zgrzewki' }]);
+    const structured = bumpItem({ quantity: '3 zgrzewki', quantityMode: 'structured', quantityAmount: '3', quantityUnit: 'zgrzewki' }, [
+        { slug: 'zgrzewki', name: 'zgrzewki' },
+    ]);
     assert.deepEqual(structured, {
         quantity: '4 zgrzewki',
         payload: { quantity_mode: 'structured', quantity_amount: '4', quantity_unit: 'zgrzewki' },
@@ -74,6 +87,26 @@ test('structured bump steps the amount and free-text bump stays on the string', 
     const legacy = bumpItem({ quantity: '3 zgrzewki', quantityMode: null });
     assert.equal(legacy?.quantity, '4 zgrzewki');
     assert.equal(bumpItem({ quantity: 'kilka', quantityMode: null }), null);
+});
+
+test('compact quantity display uses the short locale label and leaves free text alone', () => {
+    const t = (key) =>
+        ({
+            'shopping.unit_pcs_short': 'szt.',
+            'shopping.unit_pkg_short': 'opak.',
+            'shopping.unit_kg_short': 'kg',
+        })[key] ?? key;
+    assert.equal(unitShortSuffix('pcs', [], t), 'szt.');
+    assert.equal(unitShortSuffix('pkg', [], t), 'opak.');
+    assert.equal(unitShortSuffix('crate', [{ slug: 'crate', name: 'skrzynka' }], t), 'skrzynka');
+    assert.equal(displayItemQuantity({ quantity: '2 pcs', quantityMode: 'structured', quantityAmount: '2', quantityUnit: 'pcs' }, [], t), '2 szt.');
+    assert.equal(displayItemQuantity({ quantity: '1 pkg', quantityMode: 'structured', quantityAmount: '1', quantityUnit: 'pkg' }, [], t), '1 opak.');
+    assert.equal(
+        displayItemQuantity({ quantity: '10 pcs', quantityMode: 'structured', quantityAmount: '10', quantityUnit: 'pcs' }, [], t),
+        '10 szt.',
+    );
+    assert.equal(displayItemQuantity({ quantity: '3 zgrzewki', quantityMode: null, quantityAmount: null, quantityUnit: null }, [], t), '3 zgrzewki');
+    assert.equal(displayItemQuantity({ quantity: '2', quantityMode: 'structured', quantityAmount: '2', quantityUnit: null }, [], t), '2');
 });
 
 test('voice review still treats a blank quantity as one', () => {

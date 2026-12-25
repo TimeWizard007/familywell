@@ -10,6 +10,7 @@ use App\Support\Tenancy\FamilyClock;
 use App\Support\Translations;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Modules\Notifications\Notify;
 
 /**
@@ -105,13 +106,17 @@ final class FuelCardAlerts
         if (! $family) {
             return [];
         }
+        $adults = $family->members()->wherePivot('role', '!=', 'teen')->get()
+            ->filter(fn (User $user) => FuelCardAccess::canView($user, $card))
+            ->values();
         if ($card->assigned_user_id) {
-            $user = $family->members()->where('users.id', $card->assigned_user_id)->wherePivot('role', '!=', 'teen')->first();
-
-            return $user ? [$user] : [];
+            $assigned = $adults->first(fn (User $user) => (int) $user->id === (int) $card->assigned_user_id);
+            if ($assigned) {
+                return [$assigned];
+            }
         }
 
-        return $family->members()->wherePivot('role', '!=', 'teen')->get()->all();
+        return $adults->all();
     }
 
     /**
@@ -185,7 +190,7 @@ final class FuelCardAlerts
     private static function claim(FuelCard $card, FuelCardPeriod $period, User $user, string $identity): ?FuelCardAlert
     {
         try {
-            return FuelCardAlert::withoutGlobalScopes()->create([
+            return DB::transaction(fn () => FuelCardAlert::withoutGlobalScopes()->create([
                 'family_id' => $card->family_id,
                 'fuel_card_id' => $card->id,
                 'period_id' => $period->id,
@@ -194,7 +199,7 @@ final class FuelCardAlerts
                 'status' => FuelCardAlert::STATUS_CLAIMED,
                 'attempts' => 1,
                 'claimed_at' => now(),
-            ]);
+            ]));
         } catch (QueryException) {
             return FuelCardAlert::withoutGlobalScopes()
                 ->where('fuel_card_id', $card->id)
@@ -278,6 +283,18 @@ final class FuelCardAlerts
     /** @param  list<FuelCardAlert>  $rows */
     private static function sendRows(array $rows, User $user, string $title, string $body, string $url): bool
     {
+        $fresh = FuelCard::withoutGlobalScopes()->find($rows[0]->fuel_card_id ?? 0);
+        if (! $fresh || ! FuelCardAccess::canView($user, $fresh)) {
+            foreach ($rows as $row) {
+                $row->update([
+                    'status' => FuelCardAlert::STATUS_SENT,
+                    'sent_at' => now(),
+                    'last_error' => 'unauthorized_suppressed',
+                ]);
+            }
+
+            return false;
+        }
         $ok = Notify::tryPush([$user], 'fuel_cards', null, $title, $body, $url);
         foreach ($rows as $row) {
             $row->update([

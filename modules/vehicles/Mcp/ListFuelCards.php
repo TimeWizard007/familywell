@@ -8,6 +8,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Modules\Vehicles\FuelCard;
+use Modules\Vehicles\FuelCardAccess;
 use Modules\Vehicles\FuelCardPeriods;
 
 #[IsReadOnly]
@@ -23,7 +24,7 @@ class ListFuelCards extends Tool
 
     public function handle(Request $request): Response|ResponseFactory
     {
-        $cards = FuelCard::query()->whereNull('archived_at')->orderBy('name')->get()
+        $cards = FuelCardAccess::visibleQuery($this->user())->whereNull('archived_at')->orderBy('name')->get()
             ->map(fn (FuelCard $card) => $card->toPayload(FuelCardPeriods::ensureCurrent($card)))
             ->values();
 

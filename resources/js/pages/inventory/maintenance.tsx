@@ -1,15 +1,22 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Search } from 'lucide-react';
 
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { Picker } from '@/components/picker';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
+import { invDate } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
-type Plan = { id: string; dueOn: string | null; title: string; state: string; asset: { id: string; name: string | null; product: string | null } | null };
+type Plan = {
+    id: string;
+    dueOn: string | null;
+    title: string;
+    state: string;
+    asset: { id: string; name: string | null; product: string | null } | null;
+};
 type Recent = { id: string; servicedOn: string | null; title: string; asset: { id: string; name: string | null; product: string | null } | null };
 type Repair = { id: string; name: string | null; product: string | null };
 
@@ -50,8 +57,11 @@ export default function InventoryMaintenance({
                     <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
                     <Input
                         defaultValue={query}
+                        placeholder={t('inventory.search_assets')}
                         className="pl-9 text-base md:text-sm"
-                        onBlur={(e) => router.get('/m/inventory/assets/maintenance', { q: e.target.value, bucket: bucket ?? '' }, { preserveState: true })}
+                        onBlur={(e) =>
+                            router.get('/m/inventory/assets/maintenance', { q: e.target.value, bucket: bucket ?? '' }, { preserveState: true })
+                        }
                     />
                 </div>
                 <Picker
@@ -63,10 +73,15 @@ export default function InventoryMaintenance({
                 <section className="flex flex-col gap-2">
                     <h2 className="text-primary text-sm font-medium">{t('inventory.upcoming_maintenance')}</h2>
                     {overview.plans.map((row) => (
-                        <Link key={row.id} href={`/m/inventory/assets/${row.asset?.id ?? ''}`} className="bg-surface-card block min-w-0 rounded-xl border p-3">
+                        <Link
+                            key={row.id}
+                            href={`/m/inventory/assets/${row.asset?.id ?? ''}`}
+                            className="bg-surface-card block min-w-0 rounded-xl border p-3"
+                        >
                             <p className="truncate text-sm font-medium">{row.title}</p>
                             <p className="text-muted-foreground truncate text-xs">
-                                {row.dueOn} · {t(`inventory.maintenance_bucket_${row.state}`)} · {row.asset?.name || row.asset?.product}
+                                {row.dueOn ? invDate(row.dueOn) : ''} · {t(`inventory.maintenance_bucket_${row.state}`)} ·{' '}
+                                {row.asset?.name || row.asset?.product}
                             </p>
                         </Link>
                     ))}
@@ -74,8 +89,14 @@ export default function InventoryMaintenance({
                 <section className="flex flex-col gap-2">
                     <h2 className="text-primary text-sm font-medium">{t('inventory.recent_maintenance')}</h2>
                     {overview.recent.map((row) => (
-                        <Link key={row.id} href={`/m/inventory/assets/${row.asset?.id ?? ''}`} className="bg-surface-card block min-w-0 rounded-xl border p-3">
-                            <p className="truncate text-sm">{row.servicedOn} · {row.title}</p>
+                        <Link
+                            key={row.id}
+                            href={`/m/inventory/assets/${row.asset?.id ?? ''}`}
+                            className="bg-surface-card block min-w-0 rounded-xl border p-3"
+                        >
+                            <p className="truncate text-sm">
+                                {row.servicedOn ? invDate(row.servicedOn) : ''} · {row.title}
+                            </p>
                         </Link>
                     ))}
                 </section>
@@ -87,9 +108,23 @@ export default function InventoryMaintenance({
                         </Link>
                     ))}
                 </section>
-                <InventoryLoadMore page={page} href="/m/inventory/assets/maintenance" query={{ q: query, bucket, recent_page: recentPage?.page, repair_page: repairPage?.page }} />
-                <InventoryLoadMore page={recentPage} href="/m/inventory/assets/maintenance" query={{ q: query, bucket, page: page?.page, repair_page: repairPage?.page }} pageParam="recent_page" />
-                <InventoryLoadMore page={repairPage} href="/m/inventory/assets/maintenance" query={{ q: query, bucket, page: page?.page, recent_page: recentPage?.page }} pageParam="repair_page" />
+                <InventoryLoadMore
+                    page={page}
+                    href="/m/inventory/assets/maintenance"
+                    query={{ q: query, bucket, recent_page: recentPage?.page, repair_page: repairPage?.page }}
+                />
+                <InventoryLoadMore
+                    page={recentPage}
+                    href="/m/inventory/assets/maintenance"
+                    query={{ q: query, bucket, page: page?.page, repair_page: repairPage?.page }}
+                    pageParam="recent_page"
+                />
+                <InventoryLoadMore
+                    page={repairPage}
+                    href="/m/inventory/assets/maintenance"
+                    query={{ q: query, bucket, page: page?.page, recent_page: recentPage?.page }}
+                    pageParam="repair_page"
+                />
             </div>
         </AppLayout>
     );

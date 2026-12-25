@@ -1,6 +1,7 @@
+import { openNewOnArrival } from '@/lib/create-intent';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { FormEventHandler, useState } from 'react';
+import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
 import { IconPicker } from '@/components/icon-picker';
 import InputError from '@/components/input-error';
@@ -12,8 +13,8 @@ import { Label } from '@/components/ui/label';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { byKey, locLabel, locationCrumb, warehouseLabel, type InvLocation } from '@/lib/inventory';
+import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
 import type { BreadcrumbItem } from '@/types';
@@ -48,18 +49,23 @@ export default function InventoryLocations({ locations, warehouses = [], warehou
                 </header>
                 {warehouses.length > 0 ? (
                     <div className="flex flex-wrap gap-2" data-scroll-x>
-                        <Link href="/m/inventory/locations" className={`rounded-full border px-3 py-1 text-xs ${warehouseId ? '' : 'bg-primary text-primary-foreground'}`}>
+                        <Link
+                            href="/m/inventory/locations"
+                            className={`rounded-full border px-3 py-1 text-xs ${warehouseId ? '' : 'bg-primary text-primary-foreground'}`}
+                        >
                             {t('inventory.all_warehouses')}
                         </Link>
-                        {warehouses.filter((w) => !('archived' in w) || !(w as { archived?: boolean }).archived).map((w) => (
-                            <Link
-                                key={w.id}
-                                href={`/m/inventory/locations?warehouse=${w.id}`}
-                                className={`rounded-full border px-3 py-1 text-xs ${warehouseId === w.id ? 'bg-primary text-primary-foreground' : ''}`}
-                            >
-                                {warehouseLabel(t, { key: w.key, name: w.name })}
-                            </Link>
-                        ))}
+                        {warehouses
+                            .filter((w) => !('archived' in w) || !(w as { archived?: boolean }).archived)
+                            .map((w) => (
+                                <Link
+                                    key={w.id}
+                                    href={`/m/inventory/locations?warehouse=${w.id}`}
+                                    className={`rounded-full border px-3 py-1 text-xs ${warehouseId === w.id ? 'bg-primary text-primary-foreground' : ''}`}
+                                >
+                                    {warehouseLabel(t, { key: w.key, name: w.name })}
+                                </Link>
+                            ))}
                     </div>
                 ) : null}
 
@@ -70,7 +76,12 @@ export default function InventoryLocations({ locations, warehouses = [], warehou
                         router.get('/m/inventory/locations', { warehouse: warehouseId ?? undefined, q }, { preserveState: true });
                     }}
                 >
-                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('inventory.search_locations')} className="text-base md:text-sm" />
+                    <Input
+                        value={q}
+                        onChange={(e) => setQ(e.target.value)}
+                        placeholder={t('inventory.search_locations')}
+                        className="text-base md:text-sm"
+                    />
                     <Button type="submit" variant="outline">
                         {t('inventory.search_action')}
                     </Button>
@@ -88,7 +99,11 @@ export default function InventoryLocations({ locations, warehouses = [], warehou
                     </div>
                 )}
 
-                {canManage ? <AddForm locations={locations} warehouseId={warehouseId} /> : <p className="text-muted-foreground text-xs">{t('inventory.manage_hint_admins')}</p>}
+                {canManage ? (
+                    <AddForm locations={locations} warehouseId={warehouseId} />
+                ) : (
+                    <p className="text-muted-foreground text-xs">{t('inventory.manage_hint_admins')}</p>
+                )}
             </div>
         </AppLayout>
     );
@@ -259,7 +274,12 @@ function LocationRow({
                         options={[
                             { value: '', label: t('inventory.location_root') },
                             ...locations
-                                .filter((o) => !o.archived && !isSelfOrDescendant(l.id, o.id, locations) && (o.warehouseId ?? null) === (l.warehouseId ?? null))
+                                .filter(
+                                    (o) =>
+                                        !o.archived &&
+                                        !isSelfOrDescendant(l.id, o.id, locations) &&
+                                        (o.warehouseId ?? null) === (l.warehouseId ?? null),
+                                )
                                 .map((o) => ({ value: String(o.id), label: locationCrumb(t, o, locMap) })),
                         ]}
                         selected={[l.parentId ? String(l.parentId) : '']}
@@ -325,6 +345,10 @@ function AddForm({ locations, warehouseId }: { locations: LocRow[]; warehouseId?
         parent_id: '',
         warehouse_id: warehouseId ?? '',
     });
+    const nameRef = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (openNewOnArrival()) nameRef.current?.focus();
+    }, []);
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         form.transform((data) => ({
@@ -342,6 +366,7 @@ function AddForm({ locations, warehouseId }: { locations: LocRow[]; warehouseId?
                 <div className="flex-1">
                     <Input
                         id="inv-loc-name"
+                        ref={nameRef}
                         value={form.data.name}
                         onChange={(e) => form.setData('name', e.target.value)}
                         placeholder={t('inventory.location_name_placeholder')}

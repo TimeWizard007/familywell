@@ -511,5 +511,14 @@
     "operating_incomplete_other": "De gebruikskosten zijn onvolledig: :count tankbeurten hebben nog een geverifieerde wisselkoers nodig.",
     "fuel_conversion_status_converted": "Geconverteerd",
     "fuel_conversion_status_reversed": "Teruggedraaid",
-    "fuel_card_previous_empty": "Nog geen eerdere periodes."
+    "fuel_card_previous_empty": "Nog geen eerdere periodes.",
+    "fuel_card_visibility": "Zichtbaarheid van de kaart",
+    "fuel_card_visibility_private": "Alleen voor mij",
+    "fuel_card_visibility_private_hint": "Andere gezinsleden zien deze kaart niet.",
+    "fuel_card_visibility_family": "Voor het gezin",
+    "fuel_card_visibility_family_hint": "Volwassen gezinsleden kunnen deze kaart gebruiken.",
+    "fuel_card_private": "Privé",
+    "fuel_card_shared": "Gedeeld met het gezin",
+    "fuel_card_notify_exceeded_label": "Tegoed overschreden.",
+    "fuel_card_private_notify": "Alleen jij kunt meldingen voor deze privékaart ontvangen."
 }

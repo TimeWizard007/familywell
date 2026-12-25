@@ -1,6 +1,7 @@
+import { openNewOnArrival } from '@/lib/create-intent';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, ChevronDown, ChevronUp, Plus, Warehouse } from 'lucide-react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useEffect, useRef } from 'react';
 
 import InputError from '@/components/input-error';
 import { LucideIcon } from '@/components/lucide-icon';
@@ -9,8 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { warehouseLabel } from '@/lib/inventory';
+import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { backClick } from '@/lib/nav-origin';
 import type { BreadcrumbItem } from '@/types';
 
@@ -80,22 +81,33 @@ export default function InventoryWarehouses({
                 </header>
                 {canManage && !archived ? <AddWarehouse /> : null}
                 {warehouses.length === 0 ? (
-                    <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-10 text-center text-sm">{t('inventory.no_warehouses')}</p>
+                    <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-10 text-center text-sm">
+                        {t('inventory.no_warehouses')}
+                    </p>
                 ) : (
                     <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                         {warehouses.map((w, index) => (
                             <div key={w.id} className="bg-surface-card flex items-start gap-3 rounded-xl border p-4">
                                 <Link href={w.href} className="flex min-w-0 flex-1 items-start gap-3">
-                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg" style={{ background: `${w.color}22`, color: w.color }}>
+                                    <span
+                                        className="flex size-10 shrink-0 items-center justify-center rounded-lg"
+                                        style={{ background: `${w.color}22`, color: w.color }}
+                                    >
                                         <LucideIcon name={w.icon} className="size-5" fallback={<Warehouse className="size-5" />} />
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className="flex items-center gap-2">
                                             <span className="truncate font-medium">{warehouseLabel(t, w)}</span>
-                                            {w.isDefault ? <span className="text-muted-foreground text-xs">{t('inventory.warehouse_default')}</span> : null}
+                                            {w.isDefault ? (
+                                                <span className="text-muted-foreground text-xs">{t('inventory.warehouse_default')}</span>
+                                            ) : null}
                                         </span>
                                         <span className="text-muted-foreground block text-xs leading-snug">
-                                            {t('inventory.warehouse_summary', { products: w.productCount, locations: w.locationCount, attention: w.attention })}
+                                            {t('inventory.warehouse_summary', {
+                                                products: w.productCount,
+                                                locations: w.locationCount,
+                                                attention: w.attention,
+                                            })}
                                         </span>
                                     </span>
                                 </Link>
@@ -134,6 +146,10 @@ export default function InventoryWarehouses({
 function AddWarehouse() {
     const t = useT();
     const form = useForm({ name: '', description: '' });
+    const nameRef = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (openNewOnArrival()) nameRef.current?.focus();
+    }, []);
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         form.post(route('inventory.warehouses.store'), { onSuccess: () => form.reset() });
@@ -144,6 +160,7 @@ function AddWarehouse() {
             <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
                     id="inv-wh-name"
+                    ref={nameRef}
                     value={form.data.name}
                     onChange={(e) => form.setData('name', e.target.value)}
                     placeholder={t('inventory.warehouse_name_placeholder')}

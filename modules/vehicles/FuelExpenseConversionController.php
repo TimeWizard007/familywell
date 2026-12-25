@@ -34,7 +34,7 @@ class FuelExpenseConversionController extends Controller
                 'status' => $row->status,
                 'spendId' => $row->spend_id,
                 'fuelEntryId' => $row->fuel_entry_id,
-                'fuelCardId' => $row->fuel_card_id,
+                'fuelCardId' => self::visibleCardId($request, $row->fuel_card_id),
                 'vehicleId' => $row->vehicle_id,
                 'createdFill' => $row->created_fill,
                 'reversedAt' => optional($row->reversed_at)?->toIso8601String(),
@@ -74,7 +74,7 @@ class FuelExpenseConversionController extends Controller
                 'category' => $s->category,
             ])->values();
 
-        $cards = FuelCard::query()->whereNull('archived_at')->orderBy('name')->get()
+        $cards = FuelCardAccess::visibleQuery($request->user())->whereNull('archived_at')->orderBy('name')->get()
             ->map(fn (FuelCard $c) => $c->toPayload(FuelCardPeriods::ensureCurrent($c)))->values();
         $vehicles = Vehicle::query()->orderBy('make')->orderBy('model')->get()
             ->map(fn (Vehicle $v) => [
@@ -149,5 +149,15 @@ class FuelExpenseConversionController extends Controller
             'settled_amount' => ['nullable', 'numeric', 'min:0'],
             'confirm_historical' => ['sometimes', 'boolean'],
         ]);
+    }
+
+    private static function visibleCardId(Request $request, ?int $cardId): ?int
+    {
+        if (! $cardId) {
+            return null;
+        }
+        $card = FuelCard::query()->find($cardId);
+
+        return $card && FuelCardAccess::canView($request->user(), $card) ? $card->id : null;
     }
 }

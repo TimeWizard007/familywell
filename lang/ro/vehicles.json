@@ -520,5 +520,14 @@
     "operating_incomplete_other": "Costul de exploatare este incomplet: :count de alimentări încă au nevoie de un curs verificat.",
     "fuel_conversion_status_converted": "Convertită",
     "fuel_conversion_status_reversed": "Anulată",
-    "fuel_card_previous_empty": "Nicio perioadă anterioară încă."
+    "fuel_card_previous_empty": "Nicio perioadă anterioară încă.",
+    "fuel_card_visibility": "Vizibilitatea cardului",
+    "fuel_card_visibility_private": "Doar pentru mine",
+    "fuel_card_visibility_private_hint": "Ceilalți membri ai familiei nu văd acest card.",
+    "fuel_card_visibility_family": "Pentru familie",
+    "fuel_card_visibility_family_hint": "Membrii adulți ai familiei pot folosi acest card.",
+    "fuel_card_private": "Privat",
+    "fuel_card_shared": "Partajat cu familia",
+    "fuel_card_notify_exceeded_label": "Alocație depășită.",
+    "fuel_card_private_notify": "Doar tu poți primi notificări pentru acest card privat."
 }

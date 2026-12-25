@@ -16,6 +16,10 @@ class Quantity
 
     public const TEXT = 'text';
 
+    public const DEFAULT_AMOUNT = '1';
+
+    public const DEFAULT_UNIT = 'pcs';
+
     /** Stable key => symbol written into the legacy quantity string. Not a translated label. */
     public const BUILTIN = [
         'pcs' => 'pcs',
@@ -175,6 +179,44 @@ class Quantity
         return $suffix === null || $suffix === '' ? $amount : $amount.' '.$suffix;
     }
 
+    /** True when the caller mentioned any quantity field, including an explicit empty value. */
+    public static function mentionsQuantity(array $input): bool
+    {
+        return array_key_exists('quantity', $input)
+            || array_key_exists('quantity_mode', $input)
+            || array_key_exists('quantity_amount', $input)
+            || array_key_exists('quantity_unit', $input);
+    }
+
+    /**
+     * Create-only defaults. Omitting every quantity field stores 1 pcs. A structured amount with no
+     * unit key stores pcs. An explicit empty quantity, an explicit null unit, and any supplied unit
+     * stay as given. Updates must not call this.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public static function applyCreateDefaults(array $input): array
+    {
+        if (! self::mentionsQuantity($input)) {
+            $input['quantity_mode'] = self::STRUCTURED;
+            $input['quantity_amount'] = self::DEFAULT_AMOUNT;
+            $input['quantity_unit'] = self::DEFAULT_UNIT;
+
+            return $input;
+        }
+
+        $mode = $input['quantity_mode'] ?? null;
+        if ($mode === self::STRUCTURED) {
+            $amount = trim((string) ($input['quantity_amount'] ?? ''));
+            if ($amount !== '' && ! array_key_exists('quantity_unit', $input)) {
+                $input['quantity_unit'] = self::DEFAULT_UNIT;
+            }
+        }
+
+        return $input;
+    }
+
     /**
      * Quantity columns for a create or update, or null when this input does not mention quantity.
      * Structured mode rewrites the legacy string. A legacy quantity clears the structured columns.
@@ -230,6 +272,11 @@ class Quantity
      *
      * @param  array<string, mixed>  $input
      */
+    public static function saveNewItem(ShoppingItem $item, array $input): void
+    {
+        self::saveItem($item, self::applyCreateDefaults($input));
+    }
+
     public static function saveItem(ShoppingItem $item, array $input): void
     {
         $familyId = (int) ($item->family_id ?: CurrentFamily::id());
@@ -323,6 +370,7 @@ class Quantity
         $labels = array_merge(
             ['unit_none'],
             array_map(fn (string $symbol) => 'unit_'.$symbol, array_keys(self::BUILTIN)),
+            array_map(fn (string $symbol) => 'unit_'.$symbol.'_short', array_keys(self::BUILTIN)),
         );
         foreach (array_keys(Translations::LOCALES) as $locale) {
             foreach ($labels as $label) {

@@ -355,7 +355,7 @@ class ShoppingController extends Controller
             'alt_stores' => $data['alt_stores'] ?? null,
             'created_by' => $user->id,
         ]);
-        Quantity::saveItem($item, $data);
+        Quantity::saveNewItem($item, $this->quantityInput($request, $data));
         ShoppingShop::ensure($shop->name);
         foreach ($data['alt_stores'] ?? [] as $alt) {
             ShoppingShop::ensure($alt);
@@ -864,7 +864,7 @@ class ShoppingController extends Controller
             'created_by' => $request->user()->id,
             'inventory_product_id' => $productId,
         ]);
-        Quantity::saveItem($item, $data);
+        Quantity::saveNewItem($item, $this->quantityInput($request, $data));
 
         // Promote any newly-typed store name to a shop so it shows in the Shops list.
         ShoppingShop::ensure($data['store'] ?? null);
@@ -1415,6 +1415,24 @@ class ShoppingController extends Controller
             'archived' => $d->archived_at !== null,
             'position' => (int) $d->position,
         ];
+    }
+
+    /**
+     * Quantity fields the create request actually sent. Validation may include omitted nullable keys
+     * as null; those must stay omitted so create defaults can apply.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function quantityInput(Request $request, array $data): array
+    {
+        foreach (['quantity', 'quantity_mode', 'quantity_amount', 'quantity_unit'] as $key) {
+            if (! $request->exists($key)) {
+                unset($data[$key]);
+            }
+        }
+
+        return $data;
     }
 
     /** @return list<array{slug: string, name: string, icon: string}> */

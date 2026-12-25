@@ -95,11 +95,63 @@ export const locationCrumb = (t: TFn, location: InvLocation, map: Record<string,
     return path || locLabel(t, location.key, map);
 };
 
-/** Localised unit abbreviation (pcs / g / kg / …); unknown units render as-is. */
+/** Canonical inventory keys and shopping aliases that share a meaning. Custom units stay as stored. */
+const UNIT_ALIASES: Record<string, string> = {
+    pcs: 'pieces',
+    pkg: 'packs',
+    bottle: 'bottles',
+    box: 'boxes',
+    l: 'L',
+};
+
+const SHOPPING_UNIT: Record<string, string> = {
+    pieces: 'pcs',
+    packs: 'pkg',
+    bottles: 'bottle',
+    g: 'g',
+    kg: 'kg',
+    ml: 'ml',
+    L: 'l',
+};
+
+const canonicalUnit = (unit: string): string => UNIT_ALIASES[unit] ?? unit;
+
+/** Localised unit abbreviation (pcs / g / kg / …); unknown and custom units render as-is. */
 export const unitLabel = (t: TFn, unit: string): string => {
-    const key = `inventory.unit_${unit}`;
+    if (!unit) return unit;
+    const key = `inventory.unit_${canonicalUnit(unit)}`;
     const label = t(key);
-    return label === key ? unit : label; // t() returns the key on a miss — fall back to the raw unit
+    if (label !== key) return label;
+    const shoppingKey = SHOPPING_UNIT[canonicalUnit(unit)];
+    if (shoppingKey) {
+        const shortKey = `shopping.unit_${shoppingKey}_short`;
+        const short = t(shortKey);
+        if (short !== shortKey) return short;
+    }
+    return unit;
+};
+
+/** Full localised unit name for pickers. Falls back to the short label, then the stored key. */
+export const unitName = (t: TFn, unit: string): string => {
+    if (!unit) return unit;
+    const canonical = canonicalUnit(unit);
+    const fullKey = `inventory.unit_${canonical}_full`;
+    const full = t(fullKey);
+    if (full !== fullKey) return full;
+    const shoppingKey = SHOPPING_UNIT[canonical];
+    if (shoppingKey) {
+        const nameKey = `shopping.unit_${shoppingKey}`;
+        const name = t(nameKey);
+        if (name !== nameKey) return name;
+    }
+    return unitLabel(t, unit);
+};
+
+/** Locale-aware calendar date for rendered ISO values. Native date inputs stay browser-controlled. */
+export const invDate = (iso: string | null | undefined): string => {
+    if (!iso) return '';
+    const locale = typeof document !== 'undefined' ? document.documentElement.lang || 'en' : 'en';
+    return new Date(iso.slice(0, 10) + 'T00:00:00').toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
 /** "4 pcs" / "Unknown" — the quantity as shown next to an item. */
@@ -114,6 +166,27 @@ export const fmtNumber = (n: number | string): string => {
     const raw = String(n);
     if (!raw.includes('.')) return raw.replace(/^0+(?=\d)/, '') || '0';
     return raw.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') || '0';
+};
+
+/** Unsigned catalog quantity with a localised unit when the unit is already known. */
+export const qtyWithUnit = (t: TFn, quantity: string | null | undefined, unit?: string | null, unknownLabel?: string): string => {
+    if (quantity == null) return unknownLabel ?? '';
+    const qty = fmtNumber(quantity) || '0';
+    return unit ? `${qty} ${unitLabel(t, unit)}` : qty;
+};
+
+/** Signed movement delta: +2 / −1. Zero stays unsigned. */
+export const signedQty = (delta: string): string => {
+    const trimmed = fmtNumber(delta) || '0';
+    if (trimmed === '0' || trimmed === '-0') return '0';
+    if (trimmed.startsWith('-')) return `−${trimmed.slice(1)}`;
+    return `+${trimmed}`;
+};
+
+/** Signed movement delta with a localised unit when the unit is already known. */
+export const signedQtyWithUnit = (t: TFn, delta: string, unit?: string | null): string => {
+    const qty = signedQty(delta);
+    return unit ? `${qty} ${unitLabel(t, unit)}` : qty;
 };
 
 /** Index category/location payload rows by their `key`, for O(1) label/icon lookups in a render. */

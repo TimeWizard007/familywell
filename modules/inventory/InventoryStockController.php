@@ -15,7 +15,7 @@ class InventoryStockController extends Controller
     public function movements(Request $request): Response
     {
         $query = InventoryMovement::query()
-            ->with(['product:id,name,public_id', 'user:id,name', 'lines'])
+            ->with(['product:id,name,public_id,stock_unit_id', 'product.stockUnit:id,key', 'user:id,name', 'lines'])
             ->latest('created_at')
             ->orderByDesc('id');
         $paged = InventoryPage::take($query, $request);
@@ -102,6 +102,7 @@ class InventoryStockController extends Controller
             'type' => $movement->type,
             'product' => $movement->product?->name,
             'productId' => $movement->product?->public_id,
+            'unit' => $movement->product?->stockUnit?->key,
             'note' => $movement->note,
             'user' => $movement->user?->name,
             'at' => optional($movement->created_at)->toIso8601String(),

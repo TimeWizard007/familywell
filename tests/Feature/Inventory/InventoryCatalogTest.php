@@ -199,6 +199,8 @@ it('re-runs the catalog migration on a populated legacy inventory without changi
         'logs' => DB::table('inventory_log')->count(),
     ];
 
+    $integration = require base_path('modules/inventory/database/migrations/2026_12_20_250000_inventory_p5_integration.php');
+    $care = require base_path('modules/inventory/database/migrations/2026_12_20_240000_inventory_asset_care.php');
     $sqliteChecks = require base_path('modules/inventory/database/migrations/2026_12_20_231000_inventory_sqlite_tracking_checks.php');
     $assets = require base_path('modules/inventory/database/migrations/2026_12_20_230000_inventory_tracking_and_assets.php');
     $warehouses = require base_path('modules/inventory/database/migrations/2026_12_20_220000_create_inventory_warehouses.php');
@@ -208,8 +210,14 @@ it('re-runs the catalog migration on a populated legacy inventory without changi
     $receipts = require base_path('modules/inventory/database/migrations/2026_12_20_160000_create_inventory_receipts.php');
     $stock = require base_path('modules/inventory/database/migrations/2026_12_20_140000_create_inventory_stock_engine.php');
     $migration = require base_path('modules/inventory/database/migrations/2026_12_20_120000_create_inventory_catalog_foundation.php');
+    $integration->down();
+    $care->down();
     $sqliteChecks->down();
     $assets->down();
+    if (DB::connection()->getDriverName() === 'pgsql') {
+        // rollbackFamily restores invite.11 warehouse_id null; the current trigger must be off first.
+        DB::statement('DROP TRIGGER IF EXISTS inventory_locations_warehouse_trg ON inventory_locations');
+    }
     $warehouses->down();
     $taxonomy->down();
     $guards->down();
@@ -227,6 +235,8 @@ it('re-runs the catalog migration on a populated legacy inventory without changi
     $warehouses->up();
     $assets->up();
     $sqliteChecks->up();
+    $care->up();
+    $integration->up();
 
     expect((string) $item->fresh()->getRawOriginal('quantity'))->toBe($before['rice'])
         ->and($trashed->fresh()->getRawOriginal('quantity'))->toBe($before['soap'])

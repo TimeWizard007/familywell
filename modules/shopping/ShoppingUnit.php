@@ -34,11 +34,14 @@ class ShoppingUnit extends Model
 
         for ($attempt = 0; $attempt < 3; $attempt++) {
             try {
-                return static::create([
+                // A nested transaction becomes a savepoint. PostgreSQL otherwise aborts
+                // the surrounding transaction after a unique violation, and the winner
+                // could not be reused. SQLite nested transactions are savepoints too.
+                return DB::transaction(fn () => static::create([
                     'slug' => Quantity::uniqueSlug($name),
                     'name' => $name,
                     'name_key' => $key,
-                ]);
+                ]));
             } catch (UniqueConstraintViolationException) {
                 $existing = static::where('name_key', $key)->first();
                 if ($existing) {

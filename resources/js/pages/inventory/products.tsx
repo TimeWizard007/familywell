@@ -3,15 +3,16 @@ import { ArrowLeft, Package, Plus, Search } from 'lucide-react';
 import { FormEventHandler, useState } from 'react';
 
 import InputError from '@/components/input-error';
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { ScanLink } from '@/components/scan-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
+import { openNewOnArrival } from '@/lib/create-intent';
 import { qtyLabel } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { byKey, catLabel, warehouseLabel, type InvCategory } from '@/lib/inventory';
-import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
+import { byKey, catLabel, unitLabel, warehouseLabel, type InvCategory } from '@/lib/inventory';
 import { backClick } from '@/lib/nav-origin';
 import type { BreadcrumbItem } from '@/types';
 
@@ -27,12 +28,20 @@ type ProductRow = {
 };
 
 type WarehouseOpt = { id: number; name: string; key?: string | null };
-type Props = { products: ProductRow[]; query: string; archived: boolean; categories: InvCategory[]; warehouses?: WarehouseOpt[]; warehouseId?: number | null; page?: InventoryPageMeta };
+type Props = {
+    products: ProductRow[];
+    query: string;
+    archived: boolean;
+    categories: InvCategory[];
+    warehouses?: WarehouseOpt[];
+    warehouseId?: number | null;
+    page?: InventoryPageMeta;
+};
 
 export default function InventoryProducts({ products, query, archived, categories, warehouses = [], warehouseId = null, page }: Props) {
     const t = useT();
     const catMap = byKey(categories);
-    const [adding, setAdding] = useState(false);
+    const [adding, setAdding] = useState(openNewOnArrival);
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('inventory.title'), href: '/m/inventory' },
         { title: t('inventory.products_title'), href: '/m/inventory/products' },
@@ -132,7 +141,9 @@ export default function InventoryProducts({ products, query, archived, categorie
                                         {[
                                             p.brand,
                                             p.category ? catLabel(t, p.category, catMap) : null,
-                                            qtyLabel(p.quantity, t('inventory.qty_unknown')),
+                                            p.quantity == null
+                                                ? t('inventory.qty_unknown')
+                                                : `${qtyLabel(p.quantity, t('inventory.qty_unknown'))}${p.unit ? ` ${unitLabel(t, p.unit)}` : ''}`,
                                         ]
                                             .filter(Boolean)
                                             .join(' · ')}
@@ -142,7 +153,11 @@ export default function InventoryProducts({ products, query, archived, categorie
                         ))}
                     </div>
                 )}
-                <InventoryLoadMore page={page} href="/m/inventory/products" query={{ q: query, archived: archived ? 1 : undefined, warehouse: warehouseId }} />
+                <InventoryLoadMore
+                    page={page}
+                    href="/m/inventory/products"
+                    query={{ q: query, archived: archived ? 1 : undefined, warehouse: warehouseId }}
+                />
             </div>
         </AppLayout>
     );
@@ -168,6 +183,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
                 value={form.data.name}
                 onChange={(e) => form.setData('name', e.target.value)}
                 maxLength={255}
+                autoFocus
                 className="text-base md:text-sm"
             />
             <InputError message={form.errors.name} />
@@ -189,7 +205,12 @@ function CreateForm({ onDone }: { onDone: () => void }) {
             {form.data.tracking_mode !== 'asset' ? (
                 <>
                     <Label htmlFor="product-unit">{t('inventory.stock_unit_label')}</Label>
-                    <Input id="product-unit" value={form.data.stock_unit} onChange={(e) => form.setData('stock_unit', e.target.value)} className="text-base md:text-sm" />
+                    <Input
+                        id="product-unit"
+                        value={form.data.stock_unit}
+                        onChange={(e) => form.setData('stock_unit', e.target.value)}
+                        className="text-base md:text-sm"
+                    />
                 </>
             ) : (
                 <p className="text-muted-foreground text-xs">{t('inventory.asset_register_after_create')}</p>
@@ -197,7 +218,12 @@ function CreateForm({ onDone }: { onDone: () => void }) {
             {form.data.tracking_mode !== 'consumable' ? (
                 <>
                     <Label htmlFor="product-model">{t('inventory.model_label')}</Label>
-                    <Input id="product-model" value={form.data.model} onChange={(e) => form.setData('model', e.target.value)} className="text-base md:text-sm" />
+                    <Input
+                        id="product-model"
+                        value={form.data.model}
+                        onChange={(e) => form.setData('model', e.target.value)}
+                        className="text-base md:text-sm"
+                    />
                 </>
             ) : null}
             <Button type="submit" disabled={form.processing || form.data.name.trim() === ''}>

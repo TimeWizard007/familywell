@@ -23,7 +23,7 @@ import type { FuelEntry } from '@/lib/vehicles';
 import type { BreadcrumbItem } from '@/types';
 
 import { FuelCardGlyph } from './glyph';
-import { quickAddHref } from './summary';
+import { FuelCardVisibility, quickAddHref } from './summary';
 
 type Fill = FuelEntry & { vehicleName?: string };
 
@@ -59,6 +59,7 @@ export default function FuelCardShow({ card, periods, adjustments, fills, canMan
                             {card.fundingSource === 'employer' ? t('vehicles.fuel_card_employer') : t('vehicles.fuel_card_personal')}
                             {card.archived ? ` · ${t('vehicles.fuel_card_archived')}` : ''}
                         </p>
+                        <FuelCardVisibility card={card} />
                         {card.description && <p className="text-text-secondary mt-1 text-sm">{card.description}</p>}
                     </div>
                 </header>
@@ -66,7 +67,8 @@ export default function FuelCardShow({ card, periods, adjustments, fills, canMan
                 {period && (
                     <section className="bg-surface-card flex flex-col gap-3 rounded-2xl border p-4">
                         <p className="text-muted-foreground text-sm">
-                            {dayText(period.startsOn)} – {dayText(period.endsOn)} · {t('vehicles.fuel_card_renews', { date: dayText(renewsOn(period.endsOn)) })}
+                            {dayText(period.startsOn)} – {dayText(period.endsOn)} ·{' '}
+                            {t('vehicles.fuel_card_renews', { date: dayText(renewsOn(period.endsOn)) })}
                         </p>
                         <FuelCardMeters card={card} period={period} />
                     </section>
@@ -112,7 +114,9 @@ export default function FuelCardShow({ card, periods, adjustments, fills, canMan
                                 <li key={fill.id} className="bg-surface-card rounded-xl border p-3 text-sm">
                                     <div className="flex justify-between gap-2">
                                         <span className="min-w-0 truncate">{fill.vehicleName}</span>
-                                        <span className="text-muted-foreground shrink-0 tabular-nums">{fill.filledOn ? dayText(fill.filledOn) : ''}</span>
+                                        <span className="text-muted-foreground shrink-0 tabular-nums">
+                                            {fill.filledOn ? dayText(fill.filledOn) : ''}
+                                        </span>
                                     </div>
                                     <p className="text-muted-foreground tabular-nums">
                                         {fill.volumeQuantity ?? fill.liters} {unitLabel(fill.volumeUnit ?? 'l', t)}

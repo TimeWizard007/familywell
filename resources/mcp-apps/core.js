@@ -427,6 +427,9 @@ const FW = (() => {
         overdue,
         money,
         num,
+        get locale() {
+            return locale;
+        },
         head,
         addForm,
         picker,

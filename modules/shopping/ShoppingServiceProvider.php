@@ -75,10 +75,14 @@ class ShoppingServiceProvider extends ServiceProvider
                     'note' => ['nullable', 'string', 'max:255'], 'due_date' => ['nullable', 'date'],
                 ]) + ['assigned_to' => $ctx->memberId($v['who'] ?? null)];
                 // {name, quantity} per thing (a bare string still works: just the name).
-                $items = array_values(array_filter(array_map(fn ($i) => [
-                    'name' => mb_substr(trim((string) (is_array($i) ? ($i['name'] ?? '') : $i)), 0, 255),
-                    'quantity' => is_array($i) && filled($i['quantity'] ?? null) ? mb_substr(trim((string) $i['quantity']), 0, 60) : null,
-                ], (array) ($v['items'] ?? [])), fn ($i) => $i['name'] !== ''));
+                $items = array_values(array_filter(array_map(function ($i) {
+                    $row = ['name' => mb_substr(trim((string) (is_array($i) ? ($i['name'] ?? '') : $i)), 0, 255)];
+                    if (is_array($i) && filled($i['quantity'] ?? null)) {
+                        $row['quantity'] = mb_substr(trim((string) $i['quantity']), 0, 60);
+                    }
+
+                    return $row;
+                }, (array) ($v['items'] ?? [])), fn ($i) => $i['name'] !== ''));
                 throw_if($items === [], ValidationException::withMessages(['items' => 'Nothing to buy was read.']));
                 $list = $pickList($user, $ctx, $v) ?? ShoppingList::createFor($user, ['name' => Translations::get('nav.shopping')]);
                 // An existing shop keeps its spelling ("lidl" -> "Lidl"), so it doesn't split into two shops.

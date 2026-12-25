@@ -5,15 +5,20 @@ import {
     Beef,
     Bolt,
     Box,
+    Briefcase,
     Candy,
+    Car,
     Carrot,
     Coffee,
+    Cog,
     Cookie,
+    Cpu,
     Croissant,
     CupSoda,
     Dog,
     Drill,
     Droplets,
+    Dumbbell,
     Egg,
     Fish,
     Flower,
@@ -21,11 +26,6 @@ import {
     Ham,
     Hammer,
     HeartPulse,
-    Briefcase,
-    Car,
-    Cog,
-    Cpu,
-    Dumbbell,
     Home,
     House,
     Leaf,
@@ -36,15 +36,15 @@ import {
     Pill,
     Plug,
     Puzzle,
-    ShowerHead,
-    Sofa,
     Ruler,
     Shirt,
     ShoppingBag,
     ShoppingBasket,
     ShoppingCart,
     Shovel,
+    ShowerHead,
     Snowflake,
+    Sofa,
     Sparkles,
     SprayCan,
     Sprout,
@@ -237,7 +237,28 @@ export const stepVoiceQuantity = (q: string | null | undefined, delta: number): 
 // Mirror of ShoppingItem::normalizeName (PHP): lower-case, whitespace collapsed, surrounding punctuation
 // dropped. Used only to find the existing row the server's duplicate warning refers to (for "Bump").
 // Built-in unit keys. The key is also the symbol stored in the legacy quantity string.
-export const BUILTIN_UNIT_KEYS = ['pcs', 'pkg', 'multipack', 'kg', 'g', 'l', 'ml', 'bottle', 'can', 'jar', 'carton', 'bunch', 'roll', 'pair', 'bag', 'sachet', 'tray', 'tube', 'set', 'portion'] as const;
+export const BUILTIN_UNIT_KEYS = [
+    'pcs',
+    'pkg',
+    'multipack',
+    'kg',
+    'g',
+    'l',
+    'ml',
+    'bottle',
+    'can',
+    'jar',
+    'carton',
+    'bunch',
+    'roll',
+    'pair',
+    'bag',
+    'sachet',
+    'tray',
+    'tube',
+    'set',
+    'portion',
+] as const;
 
 /** Locale-aware label order. Comparison is base-letter, so accents and case do not split a pair. */
 export const byLocaleLabel = <T extends { label: string }>(rows: T[], locale: string): T[] =>
@@ -283,6 +304,36 @@ export const unitSuffix = (unit: string | null, units: { slug: string; name: str
     if (!unit) return null;
     if ((BUILTIN_UNIT_KEYS as readonly string[]).includes(unit)) return unit;
     return units.find((u) => u.slug === unit)?.name ?? unit;
+};
+
+/** Short locale label for compact quantity display. Canonical keys stay unchanged. */
+export const unitShortSuffix = (unit: string | null, units: { slug: string; name: string }[], t: (key: string) => string): string | null => {
+    if (!unit) return null;
+    if ((BUILTIN_UNIT_KEYS as readonly string[]).includes(unit)) {
+        const key = `shopping.unit_${unit}_short`;
+        const short = t(key);
+        return short === key ? unit : short;
+    }
+    return units.find((u) => u.slug === unit)?.name ?? unit;
+};
+
+export type DisplayQuantityItem = {
+    quantity: string | null;
+    quantityMode?: string | null;
+    quantityAmount?: string | null;
+    quantityUnit?: string | null;
+};
+
+/** Compact quantity for lists, steppers, and previews. Free text and custom names stay as stored. */
+export const displayItemQuantity = (
+    item: DisplayQuantityItem,
+    units: { slug: string; name: string }[],
+    t: (key: string) => string,
+): string | null => {
+    if (item.quantityMode === 'structured' && item.quantityAmount) {
+        return composeQuantity(item.quantityAmount, unitShortSuffix(item.quantityUnit ?? null, units, t)) || item.quantity;
+    }
+    return item.quantity;
 };
 
 export type QuantityState = {

@@ -12,13 +12,27 @@ import AppLayout from '@/layouts/app-layout';
 import { CATEGORY_COLORS } from '@/lib/categories';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
+import { byKey, invDate, locLabel, locationCrumb, signedQtyWithUnit, unitLabel, warehouseLabel, type InvLocation } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
-import { byKey, locLabel, locationCrumb, warehouseLabel, type InvLocation } from '@/lib/inventory';
 import type { BreadcrumbItem } from '@/types';
 
-type Loc = InvLocation & { id: number; name: string; publicId: string; archived: boolean; breadcrumb?: { locations: { name: string; key?: string }[] } };
+type Loc = InvLocation & {
+    id: number;
+    name: string;
+    publicId: string;
+    archived: boolean;
+    breadcrumb?: { locations: { name: string; key?: string }[] };
+};
 type Stock = { product: string; publicId: string; quantity: string; unit: string | null; location: string | null; expiresOn: string | null };
-type Movement = { id: number; product: string | null; productId: string | null; location: string | null; type: string | null; delta: string };
+type Movement = {
+    id: number;
+    product: string | null;
+    productId: string | null;
+    location: string | null;
+    type: string | null;
+    delta: string;
+    unit: string | null;
+};
 type Warehouse = {
     id: number;
     publicId: string;
@@ -97,7 +111,12 @@ export default function InventoryWarehousePage({
                         router.get(`/m/inventory/warehouses/${warehouse.publicId}`, { q }, { preserveState: true });
                     }}
                 >
-                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('inventory.search_warehouse')} className="min-w-0 w-full text-base md:text-sm" />
+                    <Input
+                        value={q}
+                        onChange={(e) => setQ(e.target.value)}
+                        placeholder={t('inventory.search_warehouse')}
+                        className="w-full min-w-0 text-base md:text-sm"
+                    />
                     <Button type="submit" variant="outline">
                         {t('inventory.search_action')}
                     </Button>
@@ -116,15 +135,24 @@ export default function InventoryWarehousePage({
                     <h2 className="text-primary text-sm font-medium">{t('inventory.warehouse_contents')}</h2>
                     {stock.length === 0 ? <p className="text-muted-foreground text-sm">{t('inventory.scan_location_empty')}</p> : null}
                     {stock.map((row, i) => (
-                        <Link key={`${row.publicId}-${i}`} href={`/m/inventory/products/${row.publicId}`} className="bg-surface-card rounded-xl border px-3 py-2">
+                        <Link
+                            key={`${row.publicId}-${i}`}
+                            href={`/m/inventory/products/${row.publicId}`}
+                            className="bg-surface-card rounded-xl border px-3 py-2"
+                        >
                             <span className="block truncate text-sm font-medium">{row.product}</span>
                             <span className="text-muted-foreground block truncate text-xs">
-                                {trimQty(row.quantity)} {row.unit} · {row.location}
-                                {row.expiresOn ? ` · ${row.expiresOn}` : ''}
+                                {trimQty(row.quantity)} {row.unit ? unitLabel(t, row.unit) : ''} · {row.location}
+                                {row.expiresOn ? ` · ${invDate(row.expiresOn)}` : ''}
                             </span>
                         </Link>
                     ))}
-                    <InventoryLoadMore page={stockPage} href={`/m/inventory/warehouses/${warehouse.publicId}`} query={{ q: query, asset_page: assetPage?.page, move_page: movePage?.page }} pageParam="stock_page" />
+                    <InventoryLoadMore
+                        page={stockPage}
+                        href={`/m/inventory/warehouses/${warehouse.publicId}`}
+                        query={{ q: query, asset_page: assetPage?.page, move_page: movePage?.page }}
+                        pageParam="stock_page"
+                    />
                 </section>
                 <section className="flex flex-col gap-2">
                     <h2 className="text-primary text-sm font-medium">{t('inventory.assets_title')}</h2>
@@ -137,7 +165,12 @@ export default function InventoryWarehousePage({
                             </span>
                         </Link>
                     ))}
-                    <InventoryLoadMore page={assetPage} href={`/m/inventory/warehouses/${warehouse.publicId}`} query={{ q: query, stock_page: stockPage?.page, move_page: movePage?.page }} pageParam="asset_page" />
+                    <InventoryLoadMore
+                        page={assetPage}
+                        href={`/m/inventory/warehouses/${warehouse.publicId}`}
+                        query={{ q: query, stock_page: stockPage?.page, move_page: movePage?.page }}
+                        pageParam="asset_page"
+                    />
                 </section>
                 <section className="flex flex-col gap-2">
                     <h2 className="text-primary text-sm font-medium">{t('inventory.warehouse_history')}</h2>
@@ -154,12 +187,17 @@ export default function InventoryWarehousePage({
                                 )}
                             </span>
                             <span className="text-muted-foreground block truncate text-xs">
-                                {m.type ? t(`inventory.movement_${m.type}`) : ''} · {trimQty(m.delta)}
+                                {m.type ? t(`inventory.movement_${m.type}`) : ''} · {signedQtyWithUnit(t, m.delta, m.unit)}
                                 {m.location ? ` · ${m.location}` : ''}
                             </span>
                         </div>
                     ))}
-                    <InventoryLoadMore page={movePage} href={`/m/inventory/warehouses/${warehouse.publicId}`} query={{ q: query, stock_page: stockPage?.page, asset_page: assetPage?.page }} pageParam="move_page" />
+                    <InventoryLoadMore
+                        page={movePage}
+                        href={`/m/inventory/warehouses/${warehouse.publicId}`}
+                        query={{ q: query, stock_page: stockPage?.page, asset_page: assetPage?.page }}
+                        pageParam="move_page"
+                    />
                 </section>
                 {canManage ? <WarehouseAdmin warehouse={warehouse} /> : null}
                 {canManage ? <AddLocation warehouseId={warehouse.id} /> : null}
@@ -185,8 +223,17 @@ function WarehouseAdmin({ warehouse }: { warehouse: Warehouse }) {
             <form onSubmit={save} className="flex flex-col gap-2">
                 <Label htmlFor="wh-edit-name">{t('inventory.rename_warehouse')}</Label>
                 <div className="flex items-start gap-2">
-                    <IconPicker value={form.data.icon} onChange={(icon) => form.setData('icon', icon ?? 'warehouse')} ariaLabel={t('inventory.change_icon')} />
-                    <Input id="wh-edit-name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} className="text-base md:text-sm" />
+                    <IconPicker
+                        value={form.data.icon}
+                        onChange={(icon) => form.setData('icon', icon ?? 'warehouse')}
+                        ariaLabel={t('inventory.change_icon')}
+                    />
+                    <Input
+                        id="wh-edit-name"
+                        value={form.data.name}
+                        onChange={(e) => form.setData('name', e.target.value)}
+                        className="text-base md:text-sm"
+                    />
                 </div>
                 <InputError message={form.errors.name} />
                 <Label htmlFor="wh-edit-description">{t('inventory.warehouse_description')}</Label>
@@ -205,7 +252,7 @@ function WarehouseAdmin({ warehouse }: { warehouse: Warehouse }) {
                             type="button"
                             aria-label={hex}
                             onClick={() => form.setData('color', hex)}
-                            className={`size-7 rounded-full border ${form.data.color === hex ? 'border-primary ring-2 ring-primary/40' : 'border-transparent'}`}
+                            className={`size-7 rounded-full border ${form.data.color === hex ? 'border-primary ring-primary/40 ring-2' : 'border-transparent'}`}
                             style={{ background: hex }}
                         />
                     ))}
@@ -243,7 +290,12 @@ function AddLocation({ warehouseId }: { warehouseId: number }) {
         <form onSubmit={submit} className="bg-surface-card flex flex-col gap-2 rounded-xl border p-4">
             <Label htmlFor="wh-loc-name">{t('inventory.add_location')}</Label>
             <div className="flex gap-2">
-                <Input id="wh-loc-name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} className="text-base md:text-sm" />
+                <Input
+                    id="wh-loc-name"
+                    value={form.data.name}
+                    onChange={(e) => form.setData('name', e.target.value)}
+                    className="text-base md:text-sm"
+                />
                 <Button type="submit" disabled={form.processing || form.data.name.trim() === ''}>
                     <Plus className="size-4" /> {t('common.add')}
                 </Button>

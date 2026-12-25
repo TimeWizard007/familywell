@@ -51,7 +51,7 @@ import { useLocale, useT } from '@/lib/i18n';
 import { backClick } from '@/lib/nav-origin';
 import { save } from '@/lib/save';
 import { clearScanDraft, readScanDraft } from '@/lib/scan-draft';
-import { aisleIcon, bumpItem, composeQuantity, getVoiceLang, normalizeItemName, setVoiceLang, unitSuffix } from '@/lib/shopping';
+import { aisleIcon, bumpItem, composeQuantity, displayItemQuantity, getVoiceLang, normalizeItemName, setVoiceLang, unitSuffix } from '@/lib/shopping';
 import { postBulkState } from '@/lib/shopping-bulk';
 import { newClientKey, PendingAdds, saveTick, send, useQueuedBought } from '@/lib/shopping-outbox';
 import { BULK_MAX, groupCheck, pruneSelection, setIds, toggleId, uniqueIds } from '@/lib/shopping-selection';
@@ -89,7 +89,7 @@ type Draft = {
     quantityChanged: boolean;
     inventory_product_id: number | null;
 } & QuantityDraft;
-const emptyQuantity: QuantityDraft = { quantityMode: 'structured', quantity: '', amount: '', unit: null };
+const emptyQuantity: QuantityDraft = { quantityMode: 'structured', quantity: '', amount: '1', unit: 'pcs' };
 const emptyDraft: Draft = {
     name: '',
     ...emptyQuantity,
@@ -413,7 +413,7 @@ export default function ListDetail({
     );
     const metaLine = (i: Item) =>
         [
-            i.quantity,
+            displayItemQuantity(i, allUnits, t),
             departmentLabel(i.department),
             [itemStore(i), ...i.altStores].filter(Boolean).join(', '),
             memberById.get(i.assignedTo ?? -1)?.name,
@@ -992,22 +992,22 @@ export default function ListDetail({
                     onDisplay={(display) => patchUi({ display })}
                     onGrouping={(grouping) => patchUi({ grouping })}
                 />
-                <div className="flex justify-end">
-                    <Button
-                        type="button"
-                        variant={selecting ? 'secondary' : 'outline'}
-                        className="min-h-11"
-                        onClick={() => (selecting ? exitSelection() : setSelecting(true))}
-                    >
-                        {selecting ? t('shopping.cancel') : t('shopping.select_items')}
-                    </Button>
-                </div>
+                {!selecting && (
+                    <div className="flex justify-end">
+                        <Button type="button" variant="outline" className="min-h-11" onClick={() => setSelecting(true)}>
+                            {t('shopping.select_items')}
+                        </Button>
+                    </div>
+                )}
 
                 {selecting && (
                     <SelectionBar
                         countLabel={t('shopping.selected_count', { count: selected.size })}
-                        primaryLabel={selectedActive.length ? t('shopping.buy_selected') : null}
-                        secondaryLabel={selectedBought.length ? t('shopping.restore_selected') : null}
+                        emptyHint={selected.size === 0 ? t('shopping.bulk_empty') : null}
+                        primaryLabel={t('shopping.buy_selected')}
+                        secondaryLabel={t('shopping.restore_selected')}
+                        primaryDisabled={selectedActive.length === 0}
+                        secondaryDisabled={selectedBought.length === 0}
                         clearLabel={t('shopping.clear_selection')}
                         exitLabel={t('shopping.cancel')}
                         selectAllLabel={t('shopping.select_all')}
@@ -1045,6 +1045,7 @@ export default function ListDetail({
                                 selecting={selecting}
                                 selected={selected.has(item.id)}
                                 selectLabel={t('shopping.select_items')}
+                                units={allUnits}
                             />
                         );
                     });
@@ -1134,6 +1135,7 @@ export default function ListDetail({
                                     selecting={selecting}
                                     selected={selected.has(item.id)}
                                     selectLabel={t('shopping.select_items')}
+                                    units={allUnits}
                                 />
                             ))}
                         </div>
@@ -1302,8 +1304,10 @@ export default function ListDetail({
                                                             <span className="border-primary-foreground/40 flex size-6 shrink-0 rounded-full border-2" />
                                                             <div className="min-w-0 flex-1">
                                                                 <div className="font-medium">{item.name}</div>
-                                                                {item.quantity && (
-                                                                    <div className="text-accent-strong-foreground/60 text-sm">{item.quantity}</div>
+                                                                {displayItemQuantity(item, allUnits, t) && (
+                                                                    <div className="text-accent-strong-foreground/60 text-sm">
+                                                                        {displayItemQuantity(item, allUnits, t)}
+                                                                    </div>
                                                                 )}
                                                             </div>
                                                         </button>

@@ -1,11 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
+import { invDate, signedQtyWithUnit } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -14,6 +14,7 @@ type Movement = {
     type: string;
     product: string | null;
     productId: string | null;
+    unit: string | null;
     note: string | null;
     user: string | null;
     at: string | null;
@@ -51,8 +52,10 @@ export default function InventoryMovements({ movements, familyId, page }: { move
                                 )}
                             </p>
                             <p className="text-muted-foreground truncate text-xs">
-                                {t(`inventory.movement_${m.type}`)} · {m.lines.map((l) => trimQty(l.delta)).join(', ') || '0'}
+                                {t(`inventory.movement_${m.type}`)} ·{' '}
+                                {m.lines.map((l) => signedQtyWithUnit(t, l.delta, m.unit)).join(', ') || signedQtyWithUnit(t, '0', m.unit)}
                                 {m.user ? ` · ${m.user}` : ''}
+                                {m.at ? ` · ${invDate(m.at)}` : ''}
                             </p>
                         </div>
                         {m.canReverse ? (

@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { qtyLabel, trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
+import { invDate, unitLabel } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { xsrf } from '@/lib/save';
 import { readScanDraft, safeAppPath, writeScanDraft } from '@/lib/scan-draft';
@@ -485,7 +486,8 @@ function KnownProduct({ result, intent, returnTo, onAgain }: { result: Result; i
             </div>
             {pack ? (
                 <p className="text-sm">
-                    {t('inventory.scan_package')}: {pack.name} · {trimQty(pack.stockQuantity)} {product.unit}
+                    {t('inventory.scan_package')}: {pack.name} · {trimQty(pack.stockQuantity)}{' '}
+                    {product.unit ? unitLabel(t, String(product.unit)) : ''}
                 </p>
             ) : null}
             {(result.product as { trackingMode?: string }).trackingMode === 'asset' ? (
@@ -493,7 +495,10 @@ function KnownProduct({ result, intent, returnTo, onAgain }: { result: Result; i
             ) : null}
             {stock ? (
                 <p className="text-sm">
-                    {t('inventory.current')}: {qtyLabel(stock.onHand, t('inventory.qty_unknown'))} {product.unit}
+                    {t('inventory.current')}:{' '}
+                    {stock.onHand == null
+                        ? t('inventory.qty_unknown')
+                        : `${qtyLabel(stock.onHand, t('inventory.qty_unknown'))}${product.unit ? ` ${unitLabel(t, String(product.unit))}` : ''}`}
                 </p>
             ) : null}
             {stock?.balances?.length ? (
@@ -501,7 +506,8 @@ function KnownProduct({ result, intent, returnTo, onAgain }: { result: Result; i
                     {stock.balances.map((b, i) => (
                         <li key={i} className="truncate">
                             {b.location ?? '—'} · {trimQty(b.quantity)}
-                            {b.expiresOn ? ` · ${b.expiresOn}` : ''}
+                            {product.unit ? ` ${unitLabel(t, String(product.unit))}` : ''}
+                            {b.expiresOn ? ` · ${invDate(b.expiresOn)}` : ''}
                             {b.expired ? ` · ${t('inventory.state_expired')}` : ''}
                         </li>
                     ))}
@@ -519,7 +525,9 @@ function KnownProduct({ result, intent, returnTo, onAgain }: { result: Result; i
                                     : go('receive')
                             }
                         >
-                            {(result.product as { trackingMode?: string }).trackingMode === 'asset' ? t('inventory.register_asset') : t('inventory.receive_stock')}
+                            {(result.product as { trackingMode?: string }).trackingMode === 'asset'
+                                ? t('inventory.register_asset')
+                                : t('inventory.receive_stock')}
                         </Button>
                         <Button type="button" variant="outline" className="min-h-11" onClick={() => go('consume')}>
                             {t('inventory.consume_stock')}
@@ -579,7 +587,9 @@ function KnownAsset({ result, intent, returnTo, onAgain }: { result: Result; int
             <p className="text-muted-foreground truncate text-sm">
                 {[asset.product, t(`inventory.asset_status_${asset.status}`), asset.warehouse, asset.location].filter(Boolean).join(' · ')}
             </p>
-            {historical ? <p className="text-sm">{t('inventory.asset_historical_status', { status: t(`inventory.asset_status_${asset.status}`) })}</p> : null}
+            {historical ? (
+                <p className="text-sm">{t('inventory.asset_historical_status', { status: t(`inventory.asset_status_${asset.status}`) })}</p>
+            ) : null}
             {asset.warrantyStatus ? <p className="text-muted-foreground text-xs">{t(`inventory.warranty_status_${asset.warrantyStatus}`)}</p> : null}
             <div className="flex flex-wrap gap-2">
                 <Button type="button" className="min-h-11" onClick={() => router.visit(`/m/inventory/assets/${asset.id}`)}>
@@ -638,15 +648,19 @@ function LocationResult({
             {location.parentName ? <p className="text-muted-foreground text-sm">{location.parentName}</p> : null}
             {Array.isArray((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations) ? (
                 <p className="text-muted-foreground truncate text-xs">
-                    {((location as { warehouse?: { name?: string } }).warehouse?.name ? `${(location as { warehouse?: { name?: string } }).warehouse?.name} / ` : '') +
-                        ((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations ?? []).map((p) => p.name).join(' / ')}
+                    {((location as { warehouse?: { name?: string } }).warehouse?.name
+                        ? `${(location as { warehouse?: { name?: string } }).warehouse?.name} / `
+                        : '') +
+                        ((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations ?? [])
+                            .map((p) => p.name)
+                            .join(' / ')}
                 </p>
             ) : null}
             {location.archived ? <p className="text-destructive text-sm">{t('inventory.scan_archived_location')}</p> : null}
             {stock.map((row, i) => (
                 <p key={i} className="truncate text-sm">
-                    {row.product} · {trimQty(row.quantity)} {row.unit}
-                    {row.expiresOn ? ` · ${row.expiresOn}` : ''}
+                    {row.product} · {trimQty(row.quantity)} {row.unit ? unitLabel(t, row.unit) : ''}
+                    {row.expiresOn ? ` · ${invDate(row.expiresOn)}` : ''}
                 </p>
             ))}
             {result.stockHasMore ? <p className="text-muted-foreground text-sm">{t('inventory.scan_more_on_page')}</p> : null}
@@ -693,7 +707,13 @@ function WarehouseResult({
 }) {
     const t = useT();
     const warehouse = result.warehouse as { name: string; href: string; archived?: boolean };
-    const locations = (result.locations as { id: number; name: string; archived: boolean; breadcrumb?: { warehouse?: { name?: string }; locations?: { name: string }[] } }[]) ?? [];
+    const locations =
+        (result.locations as {
+            id: number;
+            name: string;
+            archived: boolean;
+            breadcrumb?: { warehouse?: { name?: string }; locations?: { name: string }[] };
+        }[]) ?? [];
     const needsLocation = Boolean(intent && intent !== 'lookup' && intent !== 'shopping');
     return (
         <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
@@ -711,11 +731,15 @@ function WarehouseResult({
                               onUse(
                                   location.id,
                                   location.archived,
-                                  [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || location.name,
+                                  [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)]
+                                      .filter(Boolean)
+                                      .join(' / ') || location.name,
                               )
                           }
                       >
-                          {[location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || location.name}
+                          {[location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)]
+                              .filter(Boolean)
+                              .join(' / ') || location.name}
                       </Button>
                   ))
                 : null}

@@ -37,7 +37,7 @@ class InventoryController extends Controller
     private const WIDGET_EXCEPTIONS = 4;
 
     /** Inventory Overview: summary cards, Needs attention, Recently updated, category browse. */
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $items = InventoryItem::query()->with('shoppingItem:id,shopping_list_id')->orderBy('name')->get();
         $categories = InventoryCategory::payloadFor();
@@ -86,6 +86,7 @@ class InventoryController extends Controller
                 ? InventoryShoppingOccurrence::query()->whereIn('status', ['pending', 'partial'])->count()
                 : 0,
             'household' => self::householdSummary(),
+            'canManage' => $this->canManage($request),
         ]);
     }
 

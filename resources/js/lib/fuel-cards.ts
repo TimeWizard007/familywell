@@ -36,6 +36,7 @@ export type FuelCard = {
     assignedUserId: number | null;
     vehicleId: number | null;
     archived: boolean;
+    visibility?: 'private' | 'family';
     currency: string;
     volumeUnit: string;
     fundingSource: 'personal' | 'employer';
@@ -112,13 +113,7 @@ export const axisPercent = (used: number, available: number | null): number | nu
 };
 
 export const toneClass = (tone: AxisTone): string =>
-    tone === 'over'
-        ? 'bg-destructive'
-        : tone === 'high'
-          ? 'bg-orange-500'
-          : tone === 'watch'
-            ? 'bg-yellow-500'
-            : 'bg-primary';
+    tone === 'over' ? 'bg-destructive' : tone === 'high' ? 'bg-orange-500' : tone === 'watch' ? 'bg-yellow-500' : 'bg-primary';
 
 export const statusLabel = (t: TFn, tone: AxisTone, unlimited: boolean): string => {
     if (unlimited) return t('vehicles.fuel_card_unlimited');

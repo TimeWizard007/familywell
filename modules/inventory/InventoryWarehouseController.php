@@ -88,7 +88,7 @@ class InventoryWarehouseController extends Controller
             'unknown' => false,
         ])->values()->all();
         $moveTaken = InventoryPage::take(
-            InventoryMovementLine::query()->with(['movement.product', 'location'])->where('warehouse_id', $warehouse->id)->orderByDesc('id'),
+            InventoryMovementLine::query()->with(['movement.product.stockUnit', 'location'])->where('warehouse_id', $warehouse->id)->orderByDesc('id'),
             $request,
             InventoryPage::DEFAULT,
             'move_page',
@@ -100,6 +100,7 @@ class InventoryWarehouseController extends Controller
             'location' => $line->location?->name,
             'type' => $line->movement?->type,
             'delta' => (string) $line->delta,
+            'unit' => $line->movement?->product?->stockUnit?->key,
         ])->values();
 
         $assetTaken = ['items' => collect(), 'page' => ['page' => 1, 'perPage' => InventoryPage::DEFAULT, 'total' => 0, 'hasMore' => false, 'nextPage' => null]];
