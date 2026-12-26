@@ -726,5 +726,8 @@
     "overview_low": "Lavt lager",
     "overview_expiring": "Går snart ut",
     "nav_label": "Lagerdeler",
-    "unit_boxes_full": "Esker"
+    "unit_boxes_full": "Esker",
+    "maintenance_empty_upcoming": "Ingen kommende service.",
+    "maintenance_empty_recent": "Ingen utført service ennå.",
+    "maintenance_empty_repair": "Ingenting er til reparasjon."
 }

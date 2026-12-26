@@ -4,6 +4,7 @@ import { FormEventHandler, useState } from 'react';
 
 import InputError from '@/components/input-error';
 import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
+import { Picker } from '@/components/picker';
 import { ScanLink } from '@/components/scan-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,7 +13,7 @@ import AppLayout from '@/layouts/app-layout';
 import { openNewOnArrival } from '@/lib/create-intent';
 import { qtyLabel } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { byKey, catLabel, unitLabel, warehouseLabel, type InvCategory } from '@/lib/inventory';
+import { byKey, CANONICAL_STOCK_UNITS, catLabel, unitLabel, unitOptionLabel, warehouseLabel, type InvCategory } from '@/lib/inventory';
 import { backClick } from '@/lib/nav-origin';
 import type { BreadcrumbItem } from '@/types';
 
@@ -28,6 +29,7 @@ type ProductRow = {
 };
 
 type WarehouseOpt = { id: number; name: string; key?: string | null };
+type UnitOpt = { id: number; key: string; name: string };
 type Props = {
     products: ProductRow[];
     query: string;
@@ -36,9 +38,10 @@ type Props = {
     warehouses?: WarehouseOpt[];
     warehouseId?: number | null;
     page?: InventoryPageMeta;
+    units?: UnitOpt[];
 };
 
-export default function InventoryProducts({ products, query, archived, categories, warehouses = [], warehouseId = null, page }: Props) {
+export default function InventoryProducts({ products, query, archived, categories, warehouses = [], warehouseId = null, page, units = [] }: Props) {
     const t = useT();
     const catMap = byKey(categories);
     const [adding, setAdding] = useState(openNewOnArrival);
@@ -114,7 +117,7 @@ export default function InventoryProducts({ products, query, archived, categorie
                     </div>
                 ) : null}
 
-                {adding ? <CreateForm onDone={() => setAdding(false)} /> : null}
+                {adding ? <CreateForm units={units} onDone={() => setAdding(false)} /> : null}
 
                 {products.length === 0 ? (
                     <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-10 text-center text-sm">
@@ -163,9 +166,16 @@ export default function InventoryProducts({ products, query, archived, categorie
     );
 }
 
-function CreateForm({ onDone }: { onDone: () => void }) {
+function CreateForm({ units, onDone }: { units: UnitOpt[]; onDone: () => void }) {
     const t = useT();
     const form = useForm({ name: '', stock_unit: 'pieces', min_quantity: '0', tracking_mode: 'consumable', model: '', auto_replenish: true });
+    const sourceUnits = units.length > 0 ? units : CANONICAL_STOCK_UNITS.map((key) => ({ id: 0, key, name: key }));
+    const unitOptions = sourceUnits
+        .filter((unit) => (CANONICAL_STOCK_UNITS as readonly string[]).includes(unit.key) || unit.key === form.data.stock_unit)
+        .map((unit) => ({
+            value: unit.key,
+            label: unitOptionLabel(t, unit),
+        }));
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         form.transform((data) => ({
@@ -205,11 +215,13 @@ function CreateForm({ onDone }: { onDone: () => void }) {
             {form.data.tracking_mode !== 'asset' ? (
                 <>
                     <Label htmlFor="product-unit">{t('inventory.stock_unit_label')}</Label>
-                    <Input
+                    <Picker
                         id="product-unit"
-                        value={form.data.stock_unit}
-                        onChange={(e) => form.setData('stock_unit', e.target.value)}
-                        className="text-base md:text-sm"
+                        searchable={false}
+                        fallbackIcon={Package}
+                        options={unitOptions}
+                        selected={[form.data.stock_unit]}
+                        onChange={(v) => form.setData('stock_unit', v[0] ?? 'pieces')}
                     />
                 </>
             ) : (

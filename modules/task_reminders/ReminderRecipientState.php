@@ -33,10 +33,18 @@ class ReminderRecipientState extends Model
         'user_id',
         'status',
         'sent_at',
+        'in_app_status',
+        'in_app_notification_id',
+        'push_status',
+        'push_attempts',
+        'next_retry_at',
+        'last_push_error',
     ];
 
     protected $casts = [
         'sent_at' => 'datetime',
+        'push_attempts' => 'integer',
+        'next_retry_at' => 'datetime',
     ];
 
     public function delivery(): BelongsTo

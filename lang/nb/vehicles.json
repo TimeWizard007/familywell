@@ -520,5 +520,11 @@
     "fuel_card_private": "Privat",
     "fuel_card_shared": "Delt med familien",
     "fuel_card_notify_exceeded_label": "Kvoten er overskredet.",
-    "fuel_card_private_notify": "Bare du kan motta varsler for dette private kortet."
+    "fuel_card_private_notify": "Bare du kan motta varsler for dette private kortet.",
+    "fuel_card_refuel_vehicle": "Kjøretøy",
+    "fuel_card_choose_vehicle_hint": "Velg kjøretøyet for denne fyllingen. Standardkjøretøyet er bare et utgangspunkt.",
+    "fuel_card_continue_refuel": "Fortsett",
+    "fuel_card_no_vehicles": "Legg til et kjøretøy før du lagrer en fylling.",
+    "fuel_idempotency_conflict": "Denne fyllingen ble allerede sendt med andre opplysninger.",
+    "fuel_idempotency_busy": "Denne fyllingen lagres fortsatt. Prøv igjen om litt."
 }

@@ -726,5 +726,8 @@
     "overview_low": "Low stock",
     "overview_expiring": "Expiring soon",
     "nav_label": "Inventory sections",
-    "unit_boxes_full": "Boxes"
+    "unit_boxes_full": "Boxes",
+    "maintenance_empty_upcoming": "No upcoming service.",
+    "maintenance_empty_recent": "No completed service yet.",
+    "maintenance_empty_repair": "Nothing is under repair."
 }

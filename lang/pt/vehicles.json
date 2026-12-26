@@ -520,5 +520,11 @@
     "fuel_card_private": "Privado",
     "fuel_card_shared": "Partilhado com a família",
     "fuel_card_notify_exceeded_label": "Plafond excedido.",
-    "fuel_card_private_notify": "Só você pode receber notificações deste cartão privado."
+    "fuel_card_private_notify": "Só você pode receber notificações deste cartão privado.",
+    "fuel_card_refuel_vehicle": "Veículo",
+    "fuel_card_choose_vehicle_hint": "Escolha o veículo para este abastecimento. O veículo predefinido é apenas um ponto de partida.",
+    "fuel_card_continue_refuel": "Continuar",
+    "fuel_card_no_vehicles": "Adicione um veículo antes de registrar um abastecimento.",
+    "fuel_idempotency_conflict": "Este abastecimento já foi enviado com outros dados.",
+    "fuel_idempotency_busy": "Este abastecimento ainda está sendo salvo. Tente novamente em instantes."
 }

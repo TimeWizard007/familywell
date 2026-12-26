@@ -520,5 +520,11 @@
     "fuel_card_private": "Privat",
     "fuel_card_shared": "Delat med familjen",
     "fuel_card_notify_exceeded_label": "Tilldelningen överskriden.",
-    "fuel_card_private_notify": "Bara du kan få aviseringar för det här privata kortet."
+    "fuel_card_private_notify": "Bara du kan få aviseringar för det här privata kortet.",
+    "fuel_card_refuel_vehicle": "Fordon",
+    "fuel_card_choose_vehicle_hint": "Välj fordonet för den här tankningen. Standardfordonet är bara en utgångspunkt.",
+    "fuel_card_continue_refuel": "Fortsätt",
+    "fuel_card_no_vehicles": "Lägg till ett fordon innan du sparar en tankning.",
+    "fuel_idempotency_conflict": "Den här tankningen skickades redan med andra uppgifter.",
+    "fuel_idempotency_busy": "Den här tankningen sparas fortfarande. Försök igen om en stund."
 }

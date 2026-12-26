@@ -726,5 +726,8 @@
     "overview_low": "Wenig Vorrat",
     "overview_expiring": "Läuft bald ab",
     "nav_label": "Inventarbereiche",
-    "unit_boxes_full": "Kartons"
+    "unit_boxes_full": "Kartons",
+    "maintenance_empty_upcoming": "Kein anstehender Service.",
+    "maintenance_empty_recent": "Noch kein erledigter Service.",
+    "maintenance_empty_repair": "Nichts ist in Reparatur."
 }

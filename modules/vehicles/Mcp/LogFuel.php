@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
+use Modules\Vehicles\FuelFillIdempotency;
 use Modules\Vehicles\VehicleExpenseLink;
 
 class LogFuel extends Tool
@@ -41,6 +42,7 @@ class LogFuel extends Tool
             'currency' => $schema->string()->description('ISO currency of cost. Defaults to the card or family currency.'),
             'settled_amount' => $schema->number()->description('Settled amount in the card currency when FX is unavailable.'),
             'confirm_historical' => $schema->boolean()->description('Confirm opening a period before the earliest known card period.'),
+            'idempotency_key' => $schema->string()->description('Optional retry key so a repeated call does not log the same fill twice.'),
         ];
     }
 
@@ -62,6 +64,7 @@ class LogFuel extends Tool
             'currency' => ['nullable', 'string', 'size:3'],
             'settled_amount' => ['nullable', 'numeric', 'min:0'],
             'confirm_historical' => ['sometimes', 'boolean'],
+            'idempotency_key' => ['nullable', 'string', 'max:80'],
         ]);
         $v = VehicleData::vehicle($data['vehicle_id']);
         if (! $v) {
@@ -90,7 +93,9 @@ class LogFuel extends Tool
             if (array_key_exists('add_expense', $data)) {
                 $payload['create_expense'] = (bool) $data['add_expense'];
             }
-            $entry = $v->logFuel($payload, $this->user());
+            $entry = FuelFillIdempotency::run($data['idempotency_key'] ?? null, ['vehicle_id' => $v->id] + $payload, $this->user(), $v, function () use ($v, $payload) {
+                return $v->logFuel($payload, $this->user());
+            });
         } catch (ValidationException $e) {
             return Response::error(collect($e->errors())->flatten()->first() ?: 'Invalid fuel fill.');
         }

@@ -12,6 +12,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Modules\Notifications\ChannelDeliveryResult;
+use Modules\Notifications\ChannelLedger;
 use Modules\Notifications\Notify;
 use Modules\TaskReminders\DeliveryPlanner;
 use Modules\TaskReminders\ReminderDelivery;
@@ -258,14 +260,20 @@ class TickReminders extends Command
                     'title' => Translations::get('task_reminders.push_action_done', $locale),
                 ],
             ];
-            if (! Notify::tryPush([$user], 'tasks', null, $title, $body, $url, $data, $actions)) {
-                $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_PENDING);
+            if ($existing && ! ChannelLedger::due($existing)) {
+                $pendingLeft = true;
+
+                continue;
+            }
+            $result = Notify::deliver($user, 'tasks', $title, $body, $url, $data, $actions, ChannelLedger::prior($existing));
+            if (! $result->stopped()) {
+                $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_PENDING, $result);
                 $pendingLeft = true;
 
                 continue;
             }
 
-            $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_SENT);
+            $this->upsertRecipient($delivery, $user, ReminderRecipientState::STATUS_SENT, $result);
             $anySent = true;
 
             // After a successful snooze wake, drop the snooze row without cancelling this delivery
@@ -295,7 +303,7 @@ class TickReminders extends Command
         ]);
     }
 
-    private function upsertRecipient(ReminderDelivery $delivery, User $user, string $status): void
+    private function upsertRecipient(ReminderDelivery $delivery, User $user, string $status, ?ChannelDeliveryResult $result = null): void
     {
         ReminderRecipientState::withoutGlobalScopes()->updateOrCreate(
             [
@@ -306,7 +314,7 @@ class TickReminders extends Command
                 'family_id' => $delivery->family_id,
                 'status' => $status,
                 'sent_at' => $status === ReminderRecipientState::STATUS_SENT ? now() : null,
-            ],
+            ] + ($result ? ChannelLedger::stamp($result) : []),
         );
     }
 

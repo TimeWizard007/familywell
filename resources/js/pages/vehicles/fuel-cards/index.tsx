@@ -9,9 +9,9 @@ import type { BreadcrumbItem } from '@/types';
 
 import { FuelCardSummary } from './summary';
 
-type Props = { cards: FuelCard[]; canManage?: boolean; canCreate?: boolean };
+type Props = { cards: FuelCard[]; canManage?: boolean; canCreate?: boolean; vehicles?: { id: number; name: string }[] };
 
-export default function FuelCardsIndex({ cards, canManage = false, canCreate }: Props) {
+export default function FuelCardsIndex({ cards, canManage = false, canCreate, vehicles = [] }: Props) {
     const showAdd = canCreate ?? canManage;
     const t = useT();
     const breadcrumbs: BreadcrumbItem[] = [
@@ -49,7 +49,7 @@ export default function FuelCardsIndex({ cards, canManage = false, canCreate }: 
                 ) : (
                     <div className="flex flex-col gap-3">
                         {cards.map((card) => (
-                            <FuelCardSummary key={card.id} card={card} />
+                            <FuelCardSummary key={card.id} card={card} vehicles={vehicles} />
                         ))}
                     </div>
                 )}

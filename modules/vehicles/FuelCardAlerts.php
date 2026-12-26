@@ -11,6 +11,7 @@ use App\Support\Translations;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Notifications\ChannelLedger;
 use Modules\Notifications\Notify;
 
 /**
@@ -295,14 +296,19 @@ final class FuelCardAlerts
 
             return false;
         }
-        $ok = Notify::tryPush([$user], 'fuel_cards', null, $title, $body, $url);
+        $prior = ChannelLedger::prior($rows[0]);
+        if (! ChannelLedger::due($rows[0])) {
+            return false;
+        }
+        $result = Notify::deliver($user, 'fuel_cards', $title, $body, $url, prior: $prior);
+        $ok = $result->stopped();
         foreach ($rows as $row) {
             $row->update([
                 'status' => $ok ? FuelCardAlert::STATUS_SENT : FuelCardAlert::STATUS_FAILED,
                 'sent_at' => $ok ? now() : null,
                 'attempts' => (int) $row->attempts + 1,
-                'last_error' => $ok ? null : 'delivery_failed',
-            ]);
+                'last_error' => $ok ? ($result->pushStatus === 'accepted' ? null : $result->lastPushError) : ($result->lastPushError ?: 'delivery_failed'),
+            ] + ChannelLedger::stamp($result));
         }
 
         return $ok;

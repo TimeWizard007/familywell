@@ -56,6 +56,7 @@ class InventoryProductController extends Controller
             'categories' => InventoryCategory::payloadFor(),
             'warehouses' => InventoryWarehouse::payloadFor(),
             'warehouseId' => $warehouseId,
+            'units' => InventoryUnit::query()->orderBy('id')->get()->map->toPayload()->values(),
         ]);
     }
 

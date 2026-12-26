@@ -735,5 +735,8 @@
     "overview_low": "Stoc redus",
     "overview_expiring": "Expiră curând",
     "nav_label": "Secțiuni inventar",
-    "unit_boxes_full": "Cutii"
+    "unit_boxes_full": "Cutii",
+    "maintenance_empty_upcoming": "Niciun service programat.",
+    "maintenance_empty_recent": "Niciun service efectuat încă.",
+    "maintenance_empty_repair": "Nimic nu este în reparație."
 }

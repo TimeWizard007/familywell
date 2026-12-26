@@ -520,5 +520,11 @@
     "fuel_card_private": "Privé",
     "fuel_card_shared": "Gedeeld met het gezin",
     "fuel_card_notify_exceeded_label": "Tegoed overschreden.",
-    "fuel_card_private_notify": "Alleen jij kunt meldingen voor deze privékaart ontvangen."
+    "fuel_card_private_notify": "Alleen jij kunt meldingen voor deze privékaart ontvangen.",
+    "fuel_card_refuel_vehicle": "Voertuig",
+    "fuel_card_choose_vehicle_hint": "Kies het voertuig voor deze tankbeurt. Het standaardvoertuig is alleen een startpunt.",
+    "fuel_card_continue_refuel": "Doorgaan",
+    "fuel_card_no_vehicles": "Voeg eerst een voertuig toe voordat u een tankbeurt opslaat.",
+    "fuel_idempotency_conflict": "Deze tankbeurt is al verzonden met andere gegevens.",
+    "fuel_idempotency_busy": "Deze tankbeurt wordt nog opgeslagen. Probeer het zo opnieuw."
 }

@@ -29,9 +29,9 @@ class BirthdayDate extends Model
 
     protected $table = 'birthdays_dates';
 
-    protected $fillable = ['person_id', 'month', 'day', 'birthdate', 'family_id', 'notified_on', 'remind_days', 'reminded_on'];
+    protected $fillable = ['person_id', 'month', 'day', 'birthdate', 'family_id', 'notified_on', 'remind_days', 'reminded_on', 'in_app_status', 'in_app_notification_id', 'push_status', 'push_attempts', 'next_retry_at', 'last_push_error'];
 
-    protected $casts = ['birthdate' => 'date', 'notified_on' => 'date', 'reminded_on' => 'date', 'remind_days' => 'integer'];
+    protected $casts = ['birthdate' => 'date', 'notified_on' => 'date', 'reminded_on' => 'date', 'remind_days' => 'integer', 'push_attempts' => 'integer', 'next_retry_at' => 'datetime'];
 
     /**
      * Birthdays falling on the given day (default today). A Feb 29 birthday is celebrated on Mar 1

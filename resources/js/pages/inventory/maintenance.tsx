@@ -72,6 +72,11 @@ export default function InventoryMaintenance({
                 />
                 <section className="flex flex-col gap-2">
                     <h2 className="text-primary text-sm font-medium">{t('inventory.upcoming_maintenance')}</h2>
+                    {overview.plans.length === 0 ? (
+                        <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-6 text-center text-sm">
+                            {t('inventory.maintenance_empty_upcoming')}
+                        </p>
+                    ) : null}
                     {overview.plans.map((row) => (
                         <Link
                             key={row.id}
@@ -88,6 +93,11 @@ export default function InventoryMaintenance({
                 </section>
                 <section className="flex flex-col gap-2">
                     <h2 className="text-primary text-sm font-medium">{t('inventory.recent_maintenance')}</h2>
+                    {overview.recent.length === 0 ? (
+                        <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-6 text-center text-sm">
+                            {t('inventory.maintenance_empty_recent')}
+                        </p>
+                    ) : null}
                     {overview.recent.map((row) => (
                         <Link
                             key={row.id}
@@ -102,29 +112,40 @@ export default function InventoryMaintenance({
                 </section>
                 <section className="flex flex-col gap-2">
                     <h2 className="text-primary text-sm font-medium">{t('inventory.assets_under_repair')}</h2>
+                    {overview.repair.length === 0 ? (
+                        <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-6 text-center text-sm">
+                            {t('inventory.maintenance_empty_repair')}
+                        </p>
+                    ) : null}
                     {overview.repair.map((row) => (
                         <Link key={row.id} href={`/m/inventory/assets/${row.id}`} className="bg-surface-card block min-w-0 rounded-xl border p-3">
                             <p className="truncate text-sm">{row.name || row.product}</p>
                         </Link>
                     ))}
                 </section>
-                <InventoryLoadMore
-                    page={page}
-                    href="/m/inventory/assets/maintenance"
-                    query={{ q: query, bucket, recent_page: recentPage?.page, repair_page: repairPage?.page }}
-                />
-                <InventoryLoadMore
-                    page={recentPage}
-                    href="/m/inventory/assets/maintenance"
-                    query={{ q: query, bucket, page: page?.page, repair_page: repairPage?.page }}
-                    pageParam="recent_page"
-                />
-                <InventoryLoadMore
-                    page={repairPage}
-                    href="/m/inventory/assets/maintenance"
-                    query={{ q: query, bucket, page: page?.page, recent_page: recentPage?.page }}
-                    pageParam="repair_page"
-                />
+                {page && page.total > 0 ? (
+                    <InventoryLoadMore
+                        page={page}
+                        href="/m/inventory/assets/maintenance"
+                        query={{ q: query, bucket, recent_page: recentPage?.page, repair_page: repairPage?.page }}
+                    />
+                ) : null}
+                {recentPage && recentPage.total > 0 ? (
+                    <InventoryLoadMore
+                        page={recentPage}
+                        href="/m/inventory/assets/maintenance"
+                        query={{ q: query, bucket, page: page?.page, repair_page: repairPage?.page }}
+                        pageParam="recent_page"
+                    />
+                ) : null}
+                {repairPage && repairPage.total > 0 ? (
+                    <InventoryLoadMore
+                        page={repairPage}
+                        href="/m/inventory/assets/maintenance"
+                        query={{ q: query, bucket, page: page?.page, recent_page: recentPage?.page }}
+                        pageParam="repair_page"
+                    />
+                ) : null}
             </div>
         </AppLayout>
     );

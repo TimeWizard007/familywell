@@ -29,9 +29,9 @@ class Day extends Model
 
     protected $table = 'days_days';
 
-    protected $fillable = ['family_id', 'created_by', 'title', 'tone', 'icon', 'month', 'day', 'year', 'note', 'person_ids', 'remind_days', 'reminded_on'];
+    protected $fillable = ['family_id', 'created_by', 'title', 'tone', 'icon', 'month', 'day', 'year', 'note', 'person_ids', 'remind_days', 'reminded_on', 'in_app_status', 'in_app_notification_id', 'push_status', 'push_attempts', 'next_retry_at', 'last_push_error'];
 
-    protected $casts = ['person_ids' => 'array', 'remind_days' => 'integer', 'year' => 'integer', 'reminded_on' => 'date'];
+    protected $casts = ['person_ids' => 'array', 'remind_days' => 'integer', 'year' => 'integer', 'reminded_on' => 'date', 'push_attempts' => 'integer', 'next_retry_at' => 'datetime'];
 
     /** Days on the given date. Feb 29 is kept on Mar 1 off leap years, the same rule as BirthdayDate::on(). */
     public function scopeOn(Builder $query, Carbon $date): Builder

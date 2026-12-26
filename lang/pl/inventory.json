@@ -744,5 +744,8 @@
     "overview_low": "Mało w zapasie",
     "overview_expiring": "Wkrótce się przeterminuje",
     "nav_label": "Sekcje magazynu",
-    "unit_boxes_full": "Pudełka"
+    "unit_boxes_full": "Pudełka",
+    "maintenance_empty_upcoming": "Nie ma nadchodzącego serwisu.",
+    "maintenance_empty_recent": "Nie ma jeszcze wykonanego serwisu.",
+    "maintenance_empty_repair": "Nic nie jest w naprawie."
 }

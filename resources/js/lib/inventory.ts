@@ -131,6 +131,15 @@ export const unitLabel = (t: TFn, unit: string): string => {
     return unit;
 };
 
+export const CANONICAL_STOCK_UNITS = ['pieces', 'g', 'kg', 'ml', 'L', 'packs', 'bottles', 'boxes'] as const;
+
+/** Picker label: localised canonical units, otherwise the stored custom name or key. */
+export const unitOptionLabel = (t: TFn, unit: { key: string; name?: string | null }): string => {
+    const localized = unitName(t, unit.key);
+    if (localized !== unit.key) return localized;
+    return unit.name || unit.key;
+};
+
 /** Full localised unit name for pickers. Falls back to the short label, then the stored key. */
 export const unitName = (t: TFn, unit: string): string => {
     if (!unit) return unit;

@@ -6,8 +6,8 @@ use App\Support\Modules\ModuleRegistry;
 use Modules\Notifications\NotificationCategories;
 use Modules\Notifications\Notify;
 use Modules\Notifications\PushAlert;
+use Modules\Notifications\SafeWebPushChannel;
 use Modules\Tasks\TaskList;
-use NotificationChannels\WebPush\WebPushChannel;
 
 use function Pest\Laravel\actingAs;
 
@@ -46,7 +46,7 @@ it('still logs a muted category but drops it from push', function () {
 
     // Muted -> in-app log only; unmuted -> log + web push.
     expect($alert->via($muted))->toBe(['database'])
-        ->and($alert->via($open))->toContain(WebPushChannel::class)
+        ->and($alert->via($open))->toContain(SafeWebPushChannel::class)
         ->and($alert->via($open))->toContain('database');
 });
 

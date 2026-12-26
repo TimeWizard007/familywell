@@ -14,6 +14,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Modules\Notifications\ChannelDeliveryResult;
+use Modules\Notifications\ChannelLedger;
 use Modules\Notifications\Notify;
 
 /**
@@ -315,12 +317,17 @@ final class InventoryAssetNotifications
         }
         $locale = $user->locale ?: 'en';
         [$title, $body] = self::message($asset, $reminder, $locale);
-        $ok = Notify::tryPush([$user], 'inventory', null, $title, $body, '/m/inventory/assets/'.$asset->public_id);
+        if (! ChannelLedger::due($row)) {
+            return false;
+        }
+        $result = Notify::deliver($user, 'inventory', $title, $body, '/m/inventory/assets/'.$asset->public_id, prior: ChannelLedger::prior($row));
+        $ok = $result->stopped();
         self::fence(
             $row,
             $ok ? InventoryAssetNotificationDelivery::STATUS_SENT : InventoryAssetNotificationDelivery::STATUS_FAILED,
-            $ok ? null : 'delivery_failed',
+            $ok ? ($result->pushStatus === 'accepted' ? null : $result->lastPushError) : ($result->lastPushError ?: 'delivery_failed'),
             $ok,
+            $result,
         );
         self::$stats[$ok ? 'sent' : 'failed']++;
 
@@ -347,7 +354,7 @@ final class InventoryAssetNotifications
         return self::send($claimed, $user, $asset, $reminder);
     }
 
-    private static function fence(InventoryAssetNotificationDelivery $row, string $status, ?string $error, bool $sent = false): void
+    private static function fence(InventoryAssetNotificationDelivery $row, string $status, ?string $error, bool $sent = false, ?ChannelDeliveryResult $result = null): void
     {
         InventoryAssetNotificationDelivery::query()
             ->where('id', $row->id)
@@ -356,7 +363,7 @@ final class InventoryAssetNotifications
                 'status' => $status,
                 'sent_at' => $sent ? now() : $row->sent_at,
                 'last_error' => $error,
-            ]);
+            ] + ($result ? ChannelLedger::stamp($result) : []));
     }
 
     /** @return array{0:string,1:string} */

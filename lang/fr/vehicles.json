@@ -520,5 +520,11 @@
     "fuel_card_private": "Privée",
     "fuel_card_shared": "Partagée avec la famille",
     "fuel_card_notify_exceeded_label": "Plafond dépassé.",
-    "fuel_card_private_notify": "Vous seul pouvez recevoir les notifications de cette carte privée."
+    "fuel_card_private_notify": "Vous seul pouvez recevoir les notifications de cette carte privée.",
+    "fuel_card_refuel_vehicle": "Véhicule",
+    "fuel_card_choose_vehicle_hint": "Choisissez le véhicule pour ce plein. Le véhicule par défaut n’est qu’un point de départ.",
+    "fuel_card_continue_refuel": "Continuer",
+    "fuel_card_no_vehicles": "Ajoutez un véhicule avant d’enregistrer un plein.",
+    "fuel_idempotency_conflict": "Ce plein a déjà été envoyé avec d’autres informations.",
+    "fuel_idempotency_busy": "Ce plein est encore en cours d’enregistrement. Réessayez dans un instant."
 }

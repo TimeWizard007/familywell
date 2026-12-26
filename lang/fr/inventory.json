@@ -726,5 +726,8 @@
     "overview_low": "Stock bas",
     "overview_expiring": "Bientôt périmé",
     "nav_label": "Sections de l'inventaire",
-    "unit_boxes_full": "Boîtes"
+    "unit_boxes_full": "Boîtes",
+    "maintenance_empty_upcoming": "Aucun entretien à venir.",
+    "maintenance_empty_recent": "Aucun entretien terminé pour le moment.",
+    "maintenance_empty_repair": "Rien n’est en réparation."
 }
