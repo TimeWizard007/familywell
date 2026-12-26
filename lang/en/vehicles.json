@@ -520,5 +520,11 @@
     "fuel_card_private": "Private",
     "fuel_card_shared": "Shared with family",
     "fuel_card_notify_exceeded_label": "Allowance exceeded.",
-    "fuel_card_private_notify": "Only you can receive notifications for this private card."
+    "fuel_card_private_notify": "Only you can receive notifications for this private card.",
+    "fuel_card_refuel_vehicle": "Vehicle",
+    "fuel_card_choose_vehicle_hint": "Choose the vehicle for this fill-up. The default vehicle is only a starting point.",
+    "fuel_card_continue_refuel": "Continue",
+    "fuel_card_no_vehicles": "Add a vehicle before recording a fill-up.",
+    "fuel_idempotency_conflict": "This fill-up was already sent with different details.",
+    "fuel_idempotency_busy": "This fill-up is still being saved. Try again in a moment."
 }

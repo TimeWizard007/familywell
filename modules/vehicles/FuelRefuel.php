@@ -18,7 +18,7 @@ final class FuelRefuel
         $entry = DB::transaction(function () use ($vehicle, $data, $actor) {
             self::lockCards([(int) ($data['fuel_card_id'] ?? 0)]);
             $payload = self::normalize($vehicle, $data, null, $actor);
-            $entry = $vehicle->fuelEntries()->create($payload['row'] + [
+            $entry = $vehicle->fuelEntries()->create($payload['row'] + FuelFillIdempotencyContext::fields() + [
                 'created_by' => $actor->id,
             ]);
             $vehicle->bumpMileage((int) $entry->mileage, $actor);

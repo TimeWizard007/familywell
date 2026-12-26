@@ -7,6 +7,7 @@ import { renewsOn, type FuelCard } from '@/lib/fuel-cards';
 import { dayText, useT } from '@/lib/i18n';
 
 import { FuelCardGlyph } from './glyph';
+import { FuelCardRefuelButton, type FuelVehicleOpt } from './refuel';
 
 export function FuelCardVisibility({ card }: { card: Pick<FuelCard, 'visibility'> }) {
     const t = useT();
@@ -20,7 +21,7 @@ export function FuelCardVisibility({ card }: { card: Pick<FuelCard, 'visibility'
     );
 }
 
-export function FuelCardSummary({ card }: { card: FuelCard }) {
+export function FuelCardSummary({ card, vehicles = [] }: { card: FuelCard; vehicles?: FuelVehicleOpt[] }) {
     const t = useT();
     const period = card.currentPeriod;
     return (
@@ -43,18 +44,11 @@ export function FuelCardSummary({ card }: { card: FuelCard }) {
             </div>
             {period && <FuelCardMeters card={card} period={period} />}
             <div className="flex flex-wrap gap-2">
-                <Button asChild size="sm">
-                    <Link href={quickAddHref(card)}>{t('vehicles.fuel_card_quick_add')}</Link>
-                </Button>
+                <FuelCardRefuelButton card={card} vehicles={vehicles} size="sm" />
                 <Button asChild size="sm" variant="outline">
                     <Link href={`/m/vehicles/fuel-cards/${card.id}`}>{t('vehicles.fuel_card_history')}</Link>
                 </Button>
             </div>
         </article>
     );
-}
-
-export function quickAddHref(card: FuelCard): string {
-    if (card.vehicleId) return `/m/vehicles/${card.vehicleId}/fuel?card=${card.id}`;
-    return `/m/vehicles/fuel-cards/${card.id}`;
 }

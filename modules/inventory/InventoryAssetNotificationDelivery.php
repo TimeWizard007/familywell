@@ -24,12 +24,15 @@ class InventoryAssetNotificationDelivery extends Model
     protected $fillable = [
         'family_id', 'asset_id', 'reminder_id', 'recipient_id', 'kind', 'identity',
         'status', 'claim_token', 'attempts', 'claimed_at', 'sent_at', 'last_error',
+        'in_app_status', 'in_app_notification_id', 'push_status', 'push_attempts', 'next_retry_at', 'last_push_error',
     ];
 
     protected $casts = [
         'attempts' => 'integer',
         'claimed_at' => 'datetime',
         'sent_at' => 'datetime',
+        'push_attempts' => 'integer',
+        'next_retry_at' => 'datetime',
     ];
 
     public function recipient(): BelongsTo

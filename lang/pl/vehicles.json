@@ -540,5 +540,11 @@
     "fuel_card_private": "Prywatna",
     "fuel_card_shared": "Udostępniona rodzinie",
     "fuel_card_notify_exceeded_label": "Przekroczono limit.",
-    "fuel_card_private_notify": "Tylko Ty możesz otrzymywać powiadomienia o tej prywatnej karcie."
+    "fuel_card_private_notify": "Tylko Ty możesz otrzymywać powiadomienia o tej prywatnej karcie.",
+    "fuel_card_refuel_vehicle": "Pojazd",
+    "fuel_card_choose_vehicle_hint": "Wybierz pojazd do tego tankowania. Domyślny pojazd to tylko punkt startowy.",
+    "fuel_card_continue_refuel": "Dalej",
+    "fuel_card_no_vehicles": "Najpierw dodaj pojazd, potem zapisz tankowanie.",
+    "fuel_idempotency_conflict": "To tankowanie zostało już wysłane z innymi danymi.",
+    "fuel_idempotency_busy": "To tankowanie jest jeszcze zapisywane. Spróbuj ponownie za chwilę."
 }

@@ -726,5 +726,8 @@
     "overview_low": "Bijna op",
     "overview_expiring": "Bijna over datum",
     "nav_label": "Voorraadonderdelen",
-    "unit_boxes_full": "Dozen"
+    "unit_boxes_full": "Dozen",
+    "maintenance_empty_upcoming": "Geen gepland onderhoud.",
+    "maintenance_empty_recent": "Nog geen uitgevoerd onderhoud.",
+    "maintenance_empty_repair": "Er is niets in reparatie."
 }

@@ -32,7 +32,7 @@ class VehicleFuelEntry extends Model
         'volume_unit', 'volume_quantity', 'volume_nl', 'cost', 'currency', 'cost_minor',
         'settled_money_minor', 'fx_rate', 'fx_status', 'operating_minor', 'operating_currency',
         'operating_fx_status', 'period_starts_on', 'mileage', 'is_full_tank',
-        'station', 'note', 'created_by', 'family_id',
+        'station', 'note', 'created_by', 'family_id', 'idempotency_key', 'payload_hash',
     ];
 
     protected $casts = [

@@ -102,7 +102,11 @@ class VehicleFuelController extends Controller
 
         // Entry + forward-only odometer bump + opt-in Spending record (store-time only, so an edit never
         // duplicates it). Shared with the MCP tool: see Vehicle::logFuel.
-        $vehicle->logFuel($data, $request->user());
+        $key = $data['idempotency_key'] ?? null;
+        unset($data['idempotency_key']);
+        FuelFillIdempotency::run($key, ['vehicle_id' => $vehicle->id] + $data, $request->user(), $vehicle, function () use ($vehicle, $data, $request) {
+            return $vehicle->logFuel($data, $request->user());
+        });
 
         return back();
     }
@@ -159,6 +163,7 @@ class VehicleFuelController extends Controller
             'station' => ['nullable', 'string', 'max:120'],
             'note' => ['nullable', 'string', 'max:255'],
             'create_expense' => ['sometimes', 'boolean'],
+            'idempotency_key' => [$editing ? 'prohibited' : 'nullable', 'string', 'max:80'],
         ]);
     }
 

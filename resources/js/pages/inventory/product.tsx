@@ -14,7 +14,7 @@ import AppLayout from '@/layouts/app-layout';
 import { compressImage, makeThumbnail } from '@/lib/compress-image';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { invDate, qtyWithUnit, signedQtyWithUnit, unitName } from '@/lib/inventory';
+import { invDate, qtyWithUnit, signedQtyWithUnit, unitOptionLabel } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { backClick } from '@/lib/nav-origin';
 import { clearScanDraft, readScanDraft } from '@/lib/scan-draft';
@@ -316,7 +316,7 @@ export default function InventoryProductPage({
                             <Picker
                                 searchable={false}
                                 fallbackIcon={Package}
-                                options={units.map((u) => ({ value: u.key, label: unitName(t, u.key) }))}
+                                options={units.map((u) => ({ value: u.key, label: unitOptionLabel(t, u) }))}
                                 selected={[form.data.stock_unit]}
                                 onChange={(v) => form.setData('stock_unit', v[0] ?? 'pieces')}
                             />
@@ -325,7 +325,7 @@ export default function InventoryProductPage({
                             <Picker
                                 searchable={false}
                                 fallbackIcon={Package}
-                                options={units.map((u) => ({ value: u.key, label: unitName(t, u.key) }))}
+                                options={units.map((u) => ({ value: u.key, label: unitOptionLabel(t, u) }))}
                                 selected={[form.data.purchase_unit]}
                                 onChange={(v) => form.setData('purchase_unit', v[0] ?? 'pieces')}
                             />

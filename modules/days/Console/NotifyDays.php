@@ -10,6 +10,8 @@ use App\Support\Translations;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Modules\Days\Day;
+use Modules\Notifications\ChannelDeliveryResult;
+use Modules\Notifications\ChannelLedger;
 use Modules\Notifications\Notify;
 
 /**
@@ -45,7 +47,14 @@ class NotifyDays extends Command
                 $rows = Day::withoutGlobalScope('family')->with('shareSetting', 'shares')
                     ->whereIn('family_id', $familyIds)
                     ->whereNotNull('remind_days')
-                    ->where(fn ($q) => $q->whereNull('reminded_on')->orWhere('reminded_on', '<', $today))
+                    ->where(function ($q) use ($today) {
+                        $q->whereNull('reminded_on')
+                            ->orWhere('reminded_on', '<', $today)
+                            ->orWhere(fn ($q) => $q->whereDate('reminded_on', $today)->where(function ($q) {
+                                $q->where('in_app_status', 'failed')
+                                    ->orWhere(fn ($q) => $q->where('push_status', 'temporary_failure')->where('last_push_error', '!=', 'retry_exhausted'));
+                            }));
+                    })
                     ->get();
 
                 foreach ($rows as $day) {
@@ -54,11 +63,21 @@ class NotifyDays extends Command
                     }
                     CurrentFamily::set((int) $day->family_id);
                     $date = $day->next();
+                    if (! ChannelLedger::due($day)) {
+                        continue;
+                    }
+                    $results = [];
                     foreach (Notify::accessibleUsers($day)->groupBy(fn (User $u) => $u->locale ?? 'en') as $locale => $users) {
                         $body = strtr(Translations::get('days.remind_body', $locale), [':date' => $date->copy()->locale($locale)->translatedFormat('l, M j')]);
-                        Notify::push($users, 'days', null, $day->reminderHeadline($day->remind_days, $locale), $body, '/m/days');
+                        foreach ($users as $user) {
+                            $results[] = Notify::deliver($user, 'days', $day->reminderHeadline($day->remind_days, $locale), $body, '/m/days', prior: self::priorFor($user, $day));
+                        }
                     }
-                    $day->forceFill(['reminded_on' => $today])->save();
+                    $aggregate = self::aggregate($results);
+                    $day->forceFill(['reminded_on' => $today] + ChannelLedger::stamp($aggregate))->save();
+                    if ($aggregate->retryable()) {
+                        continue;
+                    }
                     $sent++;
                 }
             }
@@ -69,5 +88,30 @@ class NotifyDays extends Command
         $this->info("Days to remember: {$sent} reminder(s) sent.");
 
         return self::SUCCESS;
+    }
+
+    private static function priorFor(User $user, Day $day): ?array
+    {
+        if ($day->in_app_status !== 'persisted') {
+            return ChannelLedger::prior($day);
+        }
+        $id = $user->notifications()->latest('created_at')->value('id');
+
+        return $id ? ['in_app_status' => 'persisted', 'in_app_notification_id' => $id, 'push_status' => $day->push_status, 'push_attempts' => (int) $day->push_attempts, 'next_retry_at' => optional($day->next_retry_at)?->toDateTimeString(), 'last_push_error' => $day->last_push_error] : null;
+    }
+
+    /** @param  list<ChannelDeliveryResult>  $results */
+    private static function aggregate(array $results): ChannelDeliveryResult
+    {
+        if ($results === []) {
+            return new ChannelDeliveryResult('persisted', null, 'no_subscription', 0, null, null);
+        }
+        foreach ($results as $result) {
+            if ($result->retryable()) {
+                return $result;
+            }
+        }
+
+        return $results[0];
     }
 }

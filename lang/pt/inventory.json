@@ -726,5 +726,8 @@
     "overview_low": "Pouco stock",
     "overview_expiring": "A expirar em breve",
     "nav_label": "Seções do inventário",
-    "unit_boxes_full": "Caixas"
+    "unit_boxes_full": "Caixas",
+    "maintenance_empty_upcoming": "Nenhum serviço próximo.",
+    "maintenance_empty_recent": "Nenhum serviço concluído ainda.",
+    "maintenance_empty_repair": "Nada está em reparo."
 }

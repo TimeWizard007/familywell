@@ -1,8 +1,8 @@
 {
   "status": "PASS",
   "operator_decisions_required": false,
-  "reason": "Operator authorized the exact 201 S6A Critical/High scanner identities as temporary residual-risk exceptions through 2027-01-23. Axios GHSA-5gxj-9r28-x6r4 is a separately recorded temporary residual-risk acceptance through the same date. DS-0023 remains an accepted image metadata finding. Known-open findings stay visible. Exceptions expire without automatic renewal.",
-  "updated": "2026-12-24",
+  "reason": "Operator authorized the exact 201 S6A Critical/High scanner identities plus two HOME.2 Grype identities (CVE-2026-159452 libsqlite3-0 and CVE-2026-137326 libicu76) as temporary residual-risk exceptions through 2027-01-23. Axios GHSA-5gxj-9r28-x6r4 is a separately recorded temporary residual-risk acceptance through the same date. DS-0023 remains an accepted image metadata finding. Known-open findings stay visible. Exceptions expire without automatic renewal.",
+  "updated": "2026-12-26",
   "axios": {
     "id": "GHSA-5gxj-9r28-x6r4",
     "package": "axios",

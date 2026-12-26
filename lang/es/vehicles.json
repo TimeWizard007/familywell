@@ -520,5 +520,11 @@
     "fuel_card_private": "Privada",
     "fuel_card_shared": "Compartida con la familia",
     "fuel_card_notify_exceeded_label": "Cupo superado.",
-    "fuel_card_private_notify": "Solo tú puedes recibir avisos de esta tarjeta privada."
+    "fuel_card_private_notify": "Solo tú puedes recibir avisos de esta tarjeta privada.",
+    "fuel_card_refuel_vehicle": "Vehículo",
+    "fuel_card_choose_vehicle_hint": "Elige el vehículo para este repostaje. El vehículo predeterminado es solo un punto de partida.",
+    "fuel_card_continue_refuel": "Continuar",
+    "fuel_card_no_vehicles": "Añade un vehículo antes de registrar un repostaje.",
+    "fuel_idempotency_conflict": "Este repostaje ya se envió con otros datos.",
+    "fuel_idempotency_busy": "Este repostaje todavía se está guardando. Inténtalo de nuevo en un momento."
 }

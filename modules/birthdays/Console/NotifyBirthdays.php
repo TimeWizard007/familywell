@@ -12,6 +12,8 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Modules\Birthdays\BirthdayDate;
 use Modules\Birthdays\BirthdaySettings;
+use Modules\Notifications\ChannelDeliveryResult;
+use Modules\Notifications\ChannelLedger;
 use Modules\Notifications\Notify;
 
 /**
@@ -52,7 +54,14 @@ class NotifyBirthdays extends Command
                 // Only the family scope goes (every family, no tenant here); the trash scope must stay.
                 $rows = BirthdayDate::withoutGlobalScope('family')->with('person')->on($today)
                     ->whereIn('family_id', $familyIds)
-                    ->where(fn ($q) => $q->whereNull('notified_on')->orWhere('notified_on', '<', $today))
+                    ->where(function ($q) use ($today) {
+                        $q->whereNull('notified_on')
+                            ->orWhere('notified_on', '<', $today)
+                            ->orWhere(fn ($q) => $q->whereDate('notified_on', $today)->where(function ($q) {
+                                $q->where('in_app_status', 'failed')
+                                    ->orWhere(fn ($q) => $q->where('push_status', 'temporary_failure')->where('last_push_error', '!=', 'retry_exhausted'));
+                            }));
+                    })
                     ->get();
 
                 foreach ($rows as $row) {
@@ -65,10 +74,20 @@ class NotifyBirthdays extends Command
                         continue;
                     }
                     // One push per language so each member reads the wish in their own locale.
-                    foreach ($family->members->groupBy(fn (User $u) => $u->locale ?? 'en') as $locale => $users) {
-                        Notify::push($users, 'birthdays', null, '🎂 '.$row->todayHeadline($locale), Translations::get('birthdays.push_body', $locale), '/m/birthdays');
+                    if (! ChannelLedger::due($row)) {
+                        continue;
                     }
-                    $row->forceFill(['notified_on' => $today])->save();
+                    $results = [];
+                    foreach ($family->members->groupBy(fn (User $u) => $u->locale ?? 'en') as $locale => $users) {
+                        foreach ($users as $user) {
+                            $results[] = Notify::deliver($user, 'birthdays', '🎂 '.$row->todayHeadline($locale), Translations::get('birthdays.push_body', $locale), '/m/birthdays', prior: self::priorFor($user, $row));
+                        }
+                    }
+                    $aggregate = self::aggregate($results);
+                    $row->forceFill(['notified_on' => $today] + ChannelLedger::stamp($aggregate))->save();
+                    if ($aggregate->retryable()) {
+                        continue;
+                    }
                     $sent++;
                 }
 
@@ -115,23 +134,65 @@ class NotifyBirthdays extends Command
             $rows = BirthdayDate::withoutGlobalScope('family')->with('person')->on($birthday)
                 ->whereIn('family_id', $due)
                 ->where(fn ($q) => $q->where('remind_days', $days)->orWhere(fn ($q) => $q->whereNull('remind_days')->whereIn('family_id', $defaults[$days] ?? [])))
-                ->where(fn ($q) => $q->whereNull('reminded_on')->orWhere('reminded_on', '<', $today))
+                ->where(function ($q) use ($today) {
+                    $q->whereNull('reminded_on')
+                        ->orWhere('reminded_on', '<', $today)
+                        ->orWhere(fn ($q) => $q->whereDate('reminded_on', $today)->where(function ($q) {
+                            $q->where('in_app_status', 'failed')
+                                ->orWhere(fn ($q) => $q->where('push_status', 'temporary_failure')->where('last_push_error', '!=', 'retry_exhausted'));
+                        }));
+                })
                 ->get();
             foreach ($rows as $row) {
                 if (! $row->person || ! $modules->isEnabled('birthdays', (int) $row->family_id)) {
                     continue;
                 }
                 CurrentFamily::set((int) $row->family_id);
+                if (! ChannelLedger::due($row)) {
+                    continue;
+                }
+                $results = [];
                 foreach (Family::find($row->family_id)?->members->groupBy(fn (User $u) => $u->locale ?? 'en') ?? [] as $locale => $users) {
                     $date = $birthday->copy()->locale($locale)->translatedFormat('l, M j');
-                    Notify::push($users, 'birthdays', null, '🎂 '.$row->reminderHeadline($days, $locale),
-                        strtr(Translations::get('birthdays.remind_body', $locale), [':date' => $date]), '/m/birthdays');
+                    foreach ($users as $user) {
+                        $results[] = Notify::deliver($user, 'birthdays', '🎂 '.$row->reminderHeadline($days, $locale),
+                            strtr(Translations::get('birthdays.remind_body', $locale), [':date' => $date]), '/m/birthdays', prior: self::priorFor($user, $row));
+                    }
                 }
-                $row->forceFill(['reminded_on' => $today])->save();
+                $aggregate = self::aggregate($results);
+                $row->forceFill(['reminded_on' => $today] + ChannelLedger::stamp($aggregate))->save();
+                if ($aggregate->retryable()) {
+                    continue;
+                }
                 $sent++;
             }
         }
 
         return $sent;
+    }
+
+    private static function priorFor(User $user, BirthdayDate $row): ?array
+    {
+        if ($row->in_app_status !== 'persisted') {
+            return ChannelLedger::prior($row);
+        }
+        $id = $user->notifications()->latest('created_at')->value('id');
+
+        return $id ? ['in_app_status' => 'persisted', 'in_app_notification_id' => $id, 'push_status' => $row->push_status, 'push_attempts' => (int) $row->push_attempts, 'next_retry_at' => optional($row->next_retry_at)?->toDateTimeString(), 'last_push_error' => $row->last_push_error] : null;
+    }
+
+    /** @param  list<ChannelDeliveryResult>  $results */
+    private static function aggregate(array $results): ChannelDeliveryResult
+    {
+        if ($results === []) {
+            return new ChannelDeliveryResult('persisted', null, 'no_subscription', 0, null, null);
+        }
+        foreach ($results as $result) {
+            if ($result->retryable()) {
+                return $result;
+            }
+        }
+
+        return $results[0];
     }
 }

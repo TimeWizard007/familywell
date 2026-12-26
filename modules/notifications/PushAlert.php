@@ -3,7 +3,6 @@
 namespace Modules\Notifications;
 
 use Illuminate\Notifications\Notification;
-use NotificationChannels\WebPush\WebPushChannel;
 use NotificationChannels\WebPush\WebPushMessage;
 
 // One generic notification reused for every trigger. It always writes to the in-app log (the
@@ -24,6 +23,8 @@ class PushAlert extends Notification
         public string $icon = '/icons/icon-192.png',
         public array $data = [],
         public array $actions = [],
+        public bool $pushOnly = false,
+        public bool $inAppOnly = false,
     ) {}
 
     /**
@@ -34,9 +35,12 @@ class PushAlert extends Notification
      */
     public function via(object $notifiable): array
     {
+        if ($this->pushOnly) {
+            return [SafeWebPushChannel::class];
+        }
         $channels = ['database'];
-        if (! $this->category || ! method_exists($notifiable, 'wantsPush') || $notifiable->wantsPush($this->category)) {
-            $channels[] = WebPushChannel::class;
+        if (! $this->inAppOnly && (! $this->category || ! method_exists($notifiable, 'wantsPush') || $notifiable->wantsPush($this->category))) {
+            $channels[] = SafeWebPushChannel::class;
         }
 
         return $channels;

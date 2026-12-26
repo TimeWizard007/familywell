@@ -1,5 +1,34 @@
 [
     {
+        "version": "1.28",
+        "date": "2026-12-26",
+        "items": [
+            {
+                "module": "vehicles",
+                "title": "Fill-ups ask which vehicle to use",
+                "text": "Adding a fill-up from a fuel card asks which vehicle it belongs to. Saving the same fill-up again keeps one record.",
+                "href": "/m/vehicles/fuel-cards"
+            },
+            {
+                "module": "calendar",
+                "title": "Calendar subscriptions can refresh",
+                "text": "HTTPS and webcal calendar subscriptions can update again on their own.",
+                "href": "/m/calendar"
+            },
+            {
+                "module": "tasks",
+                "title": "Scheduled reminders can reach your phone",
+                "text": "Reminders that run in the background can send a phone notification again.",
+                "href": "/m/tasks"
+            }
+        ],
+        "fixes": [
+            "New inventory products show unit names in your language, and empty Service and Maintenance pages explain that nothing is listed.",
+            "Scheduled reminders can try the phone again when the first attempt did not get through, without adding a second in-app notice.",
+            "Fuel-card logos can load again when a matching brand is found."
+        ]
+    },
+    {
         "version": "1.27",
         "date": "2026-12-25",
         "items": [

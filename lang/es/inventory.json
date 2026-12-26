@@ -726,5 +726,8 @@
     "overview_low": "Poco stock",
     "overview_expiring": "Caduca pronto",
     "nav_label": "Secciones del inventario",
-    "unit_boxes_full": "Cajas"
+    "unit_boxes_full": "Cajas",
+    "maintenance_empty_upcoming": "No hay servicio próximo.",
+    "maintenance_empty_recent": "Todavía no hay servicio realizado.",
+    "maintenance_empty_repair": "Nada está en reparación."
 }

@@ -11,7 +11,7 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { moneyMinor, unitLabel, volumeTextCard, type FuelCard as FuelCardModel } from '@/lib/fuel-cards';
-import { useT, type TFn, dayText } from '@/lib/i18n';
+import { dayText, useT, type TFn } from '@/lib/i18n';
 import { currencyOptions } from '@/lib/money';
 import { save, xsrf } from '@/lib/save';
 import {
@@ -21,6 +21,7 @@ import {
     fmtDistance,
     fmtMileage,
     mileageText,
+    useCarMoney,
     vehicleTitle,
     volumeText,
     volumeUnitLabel,
@@ -28,7 +29,6 @@ import {
     type FuelStats,
     type UnitSystem,
     type VehicleHeader,
-    useCarMoney,
 } from '@/lib/vehicles';
 import type { BreadcrumbItem } from '@/types';
 
@@ -158,7 +158,10 @@ function FuelMetrics({ stats, unitSystem, t }: { stats: FuelStats; unitSystem: U
     const cells: { label: string; value: string }[] = [
         { label: t('vehicles.fuel_consumption_latest'), value: consumptionText(stats.latestConsumption, unitSystem) },
         { label: t('vehicles.fuel_consumption_avg'), value: consumptionText(stats.avgConsumption, unitSystem) },
-        { label: t('vehicles.fuel_cost_per_km', { unit: distanceUnitLabel(unitSystem) }), value: costPerDistanceText(stats.costPerKm, unitSystem, carMoney) },
+        {
+            label: t('vehicles.fuel_cost_per_km', { unit: distanceUnitLabel(unitSystem) }),
+            value: costPerDistanceText(stats.costPerKm, unitSystem, carMoney),
+        },
         {
             label: t('vehicles.fuel_monthly'),
             value: stats.monthlyCost != null ? carMoney(stats.monthlyCost) : '—',
@@ -167,7 +170,10 @@ function FuelMetrics({ stats, unitSystem, t }: { stats: FuelStats; unitSystem: U
             label: t('vehicles.fuel_annual'),
             value: stats.annualCost != null ? carMoney(stats.annualCost) : '—',
         },
-        { label: t('vehicles.fuel_total_cost'), value: stats.incomplete ? t('vehicles.operating_incomplete_short') : stats.totalCost > 0 ? carMoney(stats.totalCost) : '—' },
+        {
+            label: t('vehicles.fuel_total_cost'),
+            value: stats.incomplete ? t('vehicles.operating_incomplete_short') : stats.totalCost > 0 ? carMoney(stats.totalCost) : '—',
+        },
     ];
 
     return (
@@ -177,14 +183,14 @@ function FuelMetrics({ stats, unitSystem, t }: { stats: FuelStats; unitSystem: U
                     {t('vehicles.operating_incomplete', { count: stats.incompleteCount ?? 0 })}
                 </p>
             )}
-        <section className="bg-surface-card grid grid-cols-2 gap-px overflow-hidden rounded-2xl border sm:grid-cols-3">
-            {cells.map((c) => (
-                <div key={c.label} className="bg-surface-card flex flex-col gap-0.5 p-4">
-                    <span className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{c.label}</span>
-                    <span className="text-primary text-lg font-semibold tabular-nums">{c.value}</span>
-                </div>
-            ))}
-        </section>
+            <section className="bg-surface-card grid grid-cols-2 gap-px overflow-hidden rounded-2xl border sm:grid-cols-3">
+                {cells.map((c) => (
+                    <div key={c.label} className="bg-surface-card flex flex-col gap-0.5 p-4">
+                        <span className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{c.label}</span>
+                        <span className="text-primary text-lg font-semibold tabular-nums">{c.value}</span>
+                    </div>
+                ))}
+            </section>
         </div>
     );
 }
@@ -278,7 +284,12 @@ function FuelFormModal({
         const card = fuelCards.find((c) => c.id === cardId) ?? null;
         return {
             filled_on: entry?.filledOn ?? todayIso(),
-            liters: entry?.volumeQuantity != null ? String(entry.volumeQuantity) : entry?.liters != null ? String(round1(litersToDisplay(entry.liters))) : '',
+            liters:
+                entry?.volumeQuantity != null
+                    ? String(entry.volumeQuantity)
+                    : entry?.liters != null
+                      ? String(round1(litersToDisplay(entry.liters)))
+                      : '',
             cost: entry?.cost != null ? String(entry.cost) : '',
             mileage: entry?.mileage != null ? String(entry.mileage) : String(vehicle.currentMileage),
             is_full_tank: entry?.isFullTank ?? true,
@@ -297,6 +308,7 @@ function FuelFormModal({
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
     const [preview, setPreview] = useState<string | null>(null);
+    const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
     const selectedCard = fuelCards.find((c) => String(c.id) === form.fuel_card_id) ?? null;
 
     useEffect(() => {
@@ -304,6 +316,7 @@ function FuelFormModal({
             setForm(seedForm());
             setErrors({});
             setPreview(null);
+            if (!entry) setIdempotencyKey(crypto.randomUUID());
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, entry?.id, prefillCardId]);
@@ -316,7 +329,13 @@ function FuelFormModal({
         const card = selectedCard;
         return {
             filled_on: form.filled_on,
-            liters: card ? (form.volume_unit === 'l' ? litersValue : undefined) : Number.isFinite(litersValue) ? round2(displayToLiters(litersValue)) : form.liters,
+            liters: card
+                ? form.volume_unit === 'l'
+                    ? litersValue
+                    : undefined
+                : Number.isFinite(litersValue)
+                  ? round2(displayToLiters(litersValue))
+                  : form.liters,
             volume_quantity: card ? form.liters : undefined,
             volume_unit: card ? form.volume_unit : undefined,
             cost: form.cost,
@@ -331,7 +350,7 @@ function FuelFormModal({
             ...((!editing && canExpense && card?.fundingSource !== 'employer') || (!editing && canExpense && !card)
                 ? { create_expense: card ? form.create_expense : form.create_expense }
                 : {}),
-            ...(editing ? { _method: 'patch' } : {}),
+            ...(editing ? { _method: 'patch' } : { idempotency_key: idempotencyKey }),
         };
     };
 
@@ -356,8 +375,12 @@ function FuelFormModal({
         setPreview(
             [
                 json.fxStatus ? t('vehicles.fuel_fx_status', { status: json.fxStatus }) : '',
-                a?.moneyRemainingMinor != null ? t('vehicles.fuel_card_remaining_amount', { amount: moneyMinor(a.moneyRemainingMinor, selectedCard.currency) }) : '',
-                a?.volumeRemainingNl != null ? t('vehicles.fuel_projected_volume', { amount: volumeTextCard(a.volumeRemainingNl, selectedCard.volumeUnit, t) }) : '',
+                a?.moneyRemainingMinor != null
+                    ? t('vehicles.fuel_card_remaining_amount', { amount: moneyMinor(a.moneyRemainingMinor, selectedCard.currency) })
+                    : '',
+                a?.volumeRemainingNl != null
+                    ? t('vehicles.fuel_projected_volume', { amount: volumeTextCard(a.volumeRemainingNl, selectedCard.volumeUnit, t) })
+                    : '',
             ]
                 .filter(Boolean)
                 .join(' · '),
@@ -399,7 +422,10 @@ function FuelFormModal({
                 {fuelCards.length > 0 && (
                     <Field label={t('vehicles.fuel_card_optional')} error={errors.fuel_card_id}>
                         <Picker
-                            options={[{ value: '', label: t('vehicles.fuel_card_none') }, ...fuelCards.map((c) => ({ value: String(c.id), label: c.name }))]}
+                            options={[
+                                { value: '', label: t('vehicles.fuel_card_none') },
+                                ...fuelCards.map((c) => ({ value: String(c.id), label: c.name })),
+                            ]}
                             selected={[form.fuel_card_id || '']}
                             onChange={(v) => {
                                 const id = v[0] === '' ? '' : (v[0] ?? '');
@@ -415,15 +441,17 @@ function FuelFormModal({
                         />
                     </Field>
                 )}
-                {selectedCard?.fundingSource === 'employer' && (
-                    <p className="text-sm">{t('vehicles.fuel_card_employer_no_spend')}</p>
-                )}
+                {selectedCard?.fundingSource === 'employer' && <p className="text-sm">{t('vehicles.fuel_card_employer_no_spend')}</p>}
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label={t('vehicles.completed_date')} error={errors.filled_on}>
                         <Input type="date" value={form.filled_on} onChange={(e) => set('filled_on', e.target.value)} className="text-base" />
                     </Field>
                     <Field
-                        label={selectedCard ? t('vehicles.fuel_liters', { unit: unitLabel(form.volume_unit, t) }) : t('vehicles.fuel_liters', { unit: volumeUnitLabel(unitSystem) })}
+                        label={
+                            selectedCard
+                                ? t('vehicles.fuel_liters', { unit: unitLabel(form.volume_unit, t) })
+                                : t('vehicles.fuel_liters', { unit: volumeUnitLabel(unitSystem) })
+                        }
                         error={errors.liters || errors.volume_quantity}
                     >
                         <Input
@@ -468,12 +496,21 @@ function FuelFormModal({
                     </Field>
                     {selectedCard && (
                         <Field label={t('vehicles.fuel_original_currency')} error={errors.currency}>
-                            <Picker options={currencyOptions(currencies.length ? currencies : [defaultCurrency])} selected={[form.currency]} onChange={(v) => set('currency', v[0] ?? defaultCurrency)} />
+                            <Picker
+                                options={currencyOptions(currencies.length ? currencies : [defaultCurrency])}
+                                selected={[form.currency]}
+                                onChange={(v) => set('currency', v[0] ?? defaultCurrency)}
+                            />
                         </Field>
                     )}
                     {selectedCard && selectedCard.currency !== form.currency && (
                         <Field label={t('vehicles.fuel_settled_amount', { currency: selectedCard.currency })} error={errors.settled_amount}>
-                            <Input value={form.settled_amount} onChange={(e) => set('settled_amount', e.target.value)} inputMode="decimal" className="text-base" />
+                            <Input
+                                value={form.settled_amount}
+                                onChange={(e) => set('settled_amount', e.target.value)}
+                                inputMode="decimal"
+                                className="text-base"
+                            />
                         </Field>
                     )}
                     <Field label={t('vehicles.fuel_station')} error={errors.station}>
@@ -527,7 +564,12 @@ function FuelFormModal({
                         {preview && <p className="text-muted-foreground text-sm">{preview}</p>}
                         {(errors.filled_on || form.confirm_historical) && (
                             <label className="flex items-center gap-2 text-sm">
-                                <input type="checkbox" checked={form.confirm_historical} onChange={(e) => set('confirm_historical', e.target.checked)} className="size-4" />
+                                <input
+                                    type="checkbox"
+                                    checked={form.confirm_historical}
+                                    onChange={(e) => set('confirm_historical', e.target.checked)}
+                                    className="size-4"
+                                />
                                 {t('vehicles.fuel_confirm_historical')}
                             </label>
                         )}

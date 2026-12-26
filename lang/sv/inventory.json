@@ -726,5 +726,8 @@
     "overview_low": "Lågt lager",
     "overview_expiring": "Går snart ut",
     "nav_label": "Inventariesektioner",
-    "unit_boxes_full": "Lådor"
+    "unit_boxes_full": "Lådor",
+    "maintenance_empty_upcoming": "Ingen kommande service.",
+    "maintenance_empty_recent": "Ingen utförd service ännu.",
+    "maintenance_empty_repair": "Inget är under reparation."
 }

@@ -23,7 +23,8 @@ import type { FuelEntry } from '@/lib/vehicles';
 import type { BreadcrumbItem } from '@/types';
 
 import { FuelCardGlyph } from './glyph';
-import { FuelCardVisibility, quickAddHref } from './summary';
+import { FuelCardRefuelButton, type FuelVehicleOpt } from './refuel';
+import { FuelCardVisibility } from './summary';
 
 type Fill = FuelEntry & { vehicleName?: string };
 
@@ -34,11 +35,13 @@ type Props = {
     fills: Fill[];
     canManage: boolean;
     configEffectiveOn: string | null;
+    vehicles?: FuelVehicleOpt[];
 };
 
-export default function FuelCardShow({ card, periods, adjustments, fills, canManage, configEffectiveOn }: Props) {
+export default function FuelCardShow({ card, periods, adjustments, fills, canManage, configEffectiveOn, vehicles = [] }: Props) {
     const t = useT();
     const [adjusting, setAdjusting] = useState(false);
+    const startRefuel = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('refuel') === '1';
     const period = card.currentPeriod ?? periods[0];
     const previousPeriods = periods.filter((p) => p.id !== period?.id);
     const breadcrumbs: BreadcrumbItem[] = [
@@ -75,11 +78,7 @@ export default function FuelCardShow({ card, periods, adjustments, fills, canMan
                 )}
 
                 <div className="flex flex-wrap gap-2">
-                    {!card.archived && (
-                        <Button asChild>
-                            <Link href={quickAddHref(card)}>{t('vehicles.fuel_card_quick_add')}</Link>
-                        </Button>
-                    )}
+                    <FuelCardRefuelButton card={card} vehicles={vehicles} defaultOpen={startRefuel} />
                     {canManage && !card.archived && (
                         <>
                             <Button asChild variant="outline">

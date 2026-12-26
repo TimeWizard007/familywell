@@ -6,7 +6,6 @@ use App\Models\Family;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Notification;
 
 // The notifications hook other modules call. A single entry point that both logs the event in-app
 // (for the activity feed) and sends a Web Push, respecting each recipient's per-category mute and
@@ -74,15 +73,31 @@ class Notify
         if ($recipients->isEmpty()) {
             return true;
         }
-        try {
-            Notification::send($recipients, new PushAlert($title, $body, $url, $category, '/icons/icon-192.png', $data, $actions));
-
-            return true;
-        } catch (\Throwable $e) {
-            report($e);
-
-            return false;
+        $ok = true;
+        foreach ($recipients as $user) {
+            $result = ChannelDelivery::deliver($user, $category, $title, $body, $url, $data, $actions);
+            $ok = $ok && $result->stopped();
         }
+
+        return $ok;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<array{action: string, title: string}>  $actions
+     * @param  array<string, mixed>|null  $prior
+     */
+    public static function deliver(
+        User $user,
+        string $category,
+        string $title,
+        string $body,
+        string $url,
+        array $data = [],
+        array $actions = [],
+        ?array $prior = null,
+    ): ChannelDeliveryResult {
+        return ChannelDelivery::deliver($user, $category, $title, $body, $url, $data, $actions, $prior);
     }
 
     // Convenience: notify everyone who can access $entity.

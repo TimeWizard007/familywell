@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -246,25 +247,27 @@ class Vehicle extends Model
             return FuelRefuel::create($this, $data, $actor);
         }
 
-        $entry = $this->fuelEntries()->create([
-            'filled_on' => $data['filled_on'],
-            'liters' => $data['liters'],
-            'cost' => $data['cost'] ?? null,
-            'mileage' => $data['mileage'],
-            'is_full_tank' => $data['is_full_tank'] ?? true,
-            'station' => $data['station'] ?? null,
-            'note' => $data['note'] ?? null,
-            'created_by' => $actor->id,
-        ]);
-        $this->bumpMileage((int) $entry->mileage, $actor);
+        return DB::transaction(function () use ($data, $actor) {
+            $entry = $this->fuelEntries()->create([
+                'filled_on' => $data['filled_on'],
+                'liters' => $data['liters'],
+                'cost' => $data['cost'] ?? null,
+                'mileage' => $data['mileage'],
+                'is_full_tank' => $data['is_full_tank'] ?? true,
+                'station' => $data['station'] ?? null,
+                'note' => $data['note'] ?? null,
+                'created_by' => $actor->id,
+            ] + FuelFillIdempotencyContext::fields());
+            $this->bumpMileage((int) $entry->mileage, $actor);
 
-        if (($data['create_expense'] ?? false) && ! empty($data['cost'])) {
-            // "Fuel — {station}" or "Fuel — {make} {model}"; tagged with the fill so the Timeline shows it once.
-            $where = $entry->station ?: trim("{$this->make} {$this->model}");
-            VehicleExpenses::record($this, $actor, (float) $data['cost'], trim('Fuel — '.$where), $data['filled_on'], null, null, $entry->id);
-        }
+            if (($data['create_expense'] ?? false) && ! empty($data['cost'])) {
+                // "Fuel — {station}" or "Fuel — {make} {model}"; tagged with the fill so the Timeline shows it once.
+                $where = $entry->station ?: trim("{$this->make} {$this->model}");
+                VehicleExpenses::record($this, $actor, (float) $data['cost'], trim('Fuel — '.$where), $data['filled_on'], null, null, $entry->id);
+            }
 
-        return $entry;
+            return $entry;
+        });
     }
 
     /**

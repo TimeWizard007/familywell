@@ -4,9 +4,28 @@ namespace Modules\Notifications;
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Minishlink\WebPush\WebPush;
+use NotificationChannels\WebPush\ReportHandlerInterface;
+use NotificationChannels\WebPush\WebPushChannel;
 
 class NotificationsServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->bind(ReportHandlerInterface::class, RecordingReportHandler::class);
+        $this->app->when(SafeWebPushChannel::class)
+            ->needs(WebPush::class)
+            ->give(fn (): WebPush => (new WebPush($this->webPushAuth(), [], 30, config('webpush.client_options', [])))
+                ->setReuseVAPIDHeaders(true)
+                ->setAutomaticPadding(config('webpush.automatic_padding')));
+        $this->app->when(SafeWebPushChannel::class)
+            ->needs(ReportHandlerInterface::class)
+            ->give(RecordingReportHandler::class);
+        $this->app->when(WebPushChannel::class)
+            ->needs(ReportHandlerInterface::class)
+            ->give(RecordingReportHandler::class);
+    }
+
     public function boot(): void
     {
         // Core sharing ("X shared with you") is not owned by a feature module, so the notifications
@@ -32,5 +51,22 @@ class NotificationsServiceProvider extends ServiceProvider
             Route::post('/notifications/{notification}/read', [NotificationsController::class, 'read'])->name('notifications.read');
             Route::delete('/notifications/{notification}', [NotificationsController::class, 'destroy'])->name('notifications.destroy');
         });
+    }
+
+    /** @return array<string, mixed> */
+    private function webPushAuth(): array
+    {
+        $webpush = config('webpush');
+        if (empty($webpush['vapid']['public_key']) || empty($webpush['vapid']['private_key'])) {
+            return [];
+        }
+
+        return [
+            'VAPID' => [
+                'publicKey' => $webpush['vapid']['public_key'],
+                'privateKey' => $webpush['vapid']['private_key'],
+                'subject' => $webpush['vapid']['subject'] ?: url('/'),
+            ],
+        ];
     }
 }
