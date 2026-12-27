@@ -27,24 +27,24 @@ const UNIT_SHORT = {
     pl: {
         pcs: 'szt.',
         pkg: 'opak.',
-        multipack: 'zgrz.',
+        multipack: 'zgrzewka',
         kg: 'kg',
         g: 'g',
         l: 'l',
         ml: 'ml',
-        bottle: 'but.',
-        can: 'pusz.',
-        jar: 'sł.',
-        carton: 'kart.',
-        bunch: 'pęcz.',
-        roll: 'rol.',
+        bottle: 'butelka',
+        can: 'puszka',
+        jar: 'słoik',
+        carton: 'karton',
+        bunch: 'pęczek',
+        roll: 'rolka',
         pair: 'para',
-        bag: 'tor.',
-        sachet: 'sasz.',
+        bag: 'torebka',
+        sachet: 'saszetka',
         tray: 'tacka',
         tube: 'tubka',
-        set: 'kpl.',
-        portion: 'porc.',
+        set: 'komplet',
+        portion: 'porcja',
     },
     ro: {
         pcs: 'buc',
@@ -224,6 +224,33 @@ const UNIT_SHORT = {
     },
 };
 
+const PL_UNIT_PLURAL = {
+    multipack: { one: 'zgrzewka', few: 'zgrzewki', many: 'zgrzewek', other: 'zgrzewki' },
+    bottle: { one: 'butelka', few: 'butelki', many: 'butelek', other: 'butelki' },
+    can: { one: 'puszka', few: 'puszki', many: 'puszek', other: 'puszki' },
+    jar: { one: 'słoik', few: 'słoiki', many: 'słoików', other: 'słoika' },
+    carton: { one: 'karton', few: 'kartony', many: 'kartonów', other: 'kartonu' },
+    bunch: { one: 'pęczek', few: 'pęczki', many: 'pęczków', other: 'pęczka' },
+    roll: { one: 'rolka', few: 'rolki', many: 'rolek', other: 'rolki' },
+    pair: { one: 'para', few: 'pary', many: 'par', other: 'pary' },
+    bag: { one: 'torebka', few: 'torebki', many: 'torebek', other: 'torebki' },
+    sachet: { one: 'saszetka', few: 'saszetki', many: 'saszetek', other: 'saszetki' },
+    tray: { one: 'tacka', few: 'tacki', many: 'tacek', other: 'tacki' },
+    tube: { one: 'tubka', few: 'tubki', many: 'tubek', other: 'tubki' },
+    set: { one: 'komplet', few: 'komplety', many: 'kompletów', other: 'kompletu' },
+    portion: { one: 'porcja', few: 'porcje', many: 'porcji', other: 'porcji' },
+};
+
+function unitLabel(lang, unit, amount) {
+    const shorts = UNIT_SHORT[lang];
+    const short = shorts?.[unit];
+    if (lang !== 'pl' || !PL_UNIT_PLURAL[unit]) return short;
+    const n = Number(String(amount).replace(',', '.'));
+    if (!Number.isFinite(n)) return short;
+    const form = new Intl.PluralRules('pl').select(n);
+    return PL_UNIT_PLURAL[unit][form] || PL_UNIT_PLURAL[unit].other;
+}
+
 function displayQuantity(item) {
     const locale = FW.locale;
     if (!locale || item.quantity_mode !== 'structured' || !item.quantity_amount) return item.quantity;
@@ -231,7 +258,7 @@ function displayQuantity(item) {
     const shorts = UNIT_SHORT[lang];
     if (!shorts) return item.quantity;
     if (!item.quantity_unit) return item.quantity_amount;
-    const short = shorts[item.quantity_unit];
+    const short = unitLabel(lang, item.quantity_unit, item.quantity_amount);
     return short ? `${item.quantity_amount} ${short}` : item.quantity;
 }
 

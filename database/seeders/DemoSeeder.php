@@ -54,6 +54,7 @@ use Modules\Tasks\Task;
 use Modules\Tasks\TaskList;
 use Modules\Vehicles\FuelCard;
 use Modules\Vehicles\FuelCardPeriods;
+use Modules\Vehicles\FuelCardUsageService;
 use Modules\Vehicles\FuelRefuel;
 use Modules\Vehicles\Vehicle;
 use Modules\Vehicles\VehicleFuelEntry;
@@ -623,9 +624,27 @@ class DemoSeeder extends Seeder
             'funding_source' => 'personal', 'billing_start_day' => 1,
             'money_limit_minor' => null, 'volume_limit_nl' => null, 'created_by' => $sarah->id, 'visibility' => 'family',
         ]);
+        $moneyOnly = FuelCard::create([
+            'name' => $this->t('Personal cash card'),
+            'icon' => 'fuel', 'color' => '#8A4B2F', 'assigned_user_id' => $sarah->id,
+            'currency' => $currency, 'volume_unit' => 'l',
+            'funding_source' => 'personal', 'billing_start_day' => 1,
+            'money_limit_minor' => 15000, 'volume_limit_nl' => null,
+            'created_by' => $sarah->id, 'visibility' => 'family',
+        ]);
+        $volumeOnly = FuelCard::create([
+            'name' => $this->t('Volume allowance card'),
+            'icon' => 'fuel', 'color' => '#4E6A3E',
+            'currency' => $currency, 'volume_unit' => $this->units() === 'imperial' ? 'us_gal' : 'l',
+            'funding_source' => 'personal', 'billing_start_day' => 1,
+            'money_limit_minor' => null, 'volume_limit_nl' => $this->units() === 'imperial' ? 75708235680 : 30000000000,
+            'created_by' => $sarah->id, 'visibility' => 'family',
+        ]);
         FuelCardPeriods::ensureCurrent($personal);
         FuelCardPeriods::ensureCurrent($employer);
         FuelCardPeriods::ensureCurrent($unlimited);
+        FuelCardPeriods::ensureCurrent($moneyOnly);
+        FuelCardPeriods::ensureCurrent($volumeOnly);
 
         $unit = $personal->volume_unit;
         FuelRefuel::create($crv, [
@@ -653,6 +672,23 @@ class DemoSeeder extends Seeder
         ], $sarah);
         $orphan = VehicleFuelEntry::query()->where('fuel_card_id', $unlimited->id)->latest('id')->first();
         $orphan?->forceFill(['operating_fx_status' => 'unresolved', 'operating_minor' => null])->save();
+        FuelCardUsageService::create($moneyOnly, [
+            'used_on' => $this->today->copy()->subDays(1)->toDateString(),
+            'cost' => '28.40',
+            'station' => $this->t('Neighbourhood station'),
+        ], $sarah);
+        FuelCardUsageService::create($volumeOnly, [
+            'used_on' => $this->today->copy()->subDays(2)->toDateString(),
+            'volume_quantity' => $unit === 'us_gal' ? '6.5' : '18',
+            'volume_unit' => $unit,
+        ], $sarah);
+        FuelCardUsageService::create($personal, [
+            'used_on' => $this->today->toDateString(),
+            'cost' => '19.80',
+            'volume_quantity' => $unit === 'us_gal' ? '4.2' : '12',
+            'volume_unit' => $unit,
+            'vehicle_id' => $camry->id,
+        ], $sarah);
     }
 
     // ---- Tasks ---------------------------------------------------------------------------------------
@@ -934,15 +970,15 @@ class DemoSeeder extends Seeder
 
     /**
      * A demo photo: shipped in the repo (database/seeders/demo-images/{name}.webp + .thumb.jpg) and copied
-     * to a FIXED path on the r2 disk only when missing, so hourly resets don't re-upload, and a visitor who
+     * to a FIXED path on the media disk only when missing, so hourly resets don't re-upload, and a visitor who
      * deletes a demo photo just gets it back on the next reset. Decorative only: if storage is unreachable
-     * (a dev box without R2 keys) the demo seeds without photos instead of failing the whole reset.
+     * the demo seeds without photos instead of failing the whole reset.
      */
     private function demoImage(string $name): ?string
     {
         $path = "demo/{$name}.webp";
         try {
-            $disk = Storage::disk('r2');
+            $disk = Storage::disk(StoredImage::disk());
             if (! $disk->exists($path)) {
                 $disk->put($path, (string) file_get_contents(database_path("seeders/demo-images/{$name}.webp")));
                 $disk->put(StoredImage::thumbPath($path), (string) file_get_contents(database_path("seeders/demo-images/{$name}.thumb.jpg")));

@@ -30,7 +30,13 @@ export function ViewBar({
             ))}
             <span className="bg-border my-2 w-px shrink-0" />
             {groupings.map((mode) => (
-                <button key={mode} type="button" aria-pressed={grouping === mode} onClick={() => onGrouping(mode)} className={chip(grouping === mode)}>
+                <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={grouping === mode}
+                    onClick={() => onGrouping(mode)}
+                    className={chip(grouping === mode)}
+                >
                     {labels[mode]}
                 </button>
             ))}

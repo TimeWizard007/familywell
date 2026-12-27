@@ -44,7 +44,7 @@ export function QuantityEditor({
     const steppable = value.amount.trim() === '' || parsed !== null;
     const suffix = unitSuffix(value.unit, units);
     const storedPreview = structured ? composeQuantity(value.amount, suffix) : '';
-    const preview = structured ? composeQuantity(value.amount, unitShortSuffix(value.unit, units, t)) : '';
+    const preview = structured ? composeQuantity(value.amount, unitShortSuffix(value.unit, units, t, value.amount)) : '';
     const locale = appLocale();
     const builtins = byLocaleLabel(
         BUILTIN_UNIT_KEYS.map((key) => ({ key, label: t(`shopping.unit_${key}`) })),

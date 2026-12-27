@@ -10,9 +10,33 @@ import type { BreadcrumbItem } from '@/types';
 
 import { FuelCardSummary } from './fuel-cards/summary';
 
-type Props = { vehicles: Vehicle[]; unitSystem: UnitSystem; canManage: boolean; canCreateFuelCard?: boolean; fuelCards?: FuelCard[] };
+type FuelVehicleOpt = { id: number; name: string };
 
-export default function VehiclesIndex({ vehicles, unitSystem, canManage, canCreateFuelCard = false, fuelCards = [] }: Props) {
+type Props = {
+    vehicles: Vehicle[];
+    unitSystem: UnitSystem;
+    canManage: boolean;
+    canCreateFuelCard?: boolean;
+    fuelCards?: FuelCard[];
+    fuelCardVehicles?: FuelVehicleOpt[];
+    currencies?: string[];
+    defaultCurrency?: string;
+    today?: string;
+    canExpense?: boolean;
+};
+
+export default function VehiclesIndex({
+    vehicles,
+    unitSystem,
+    canManage,
+    canCreateFuelCard = false,
+    fuelCards = [],
+    fuelCardVehicles = [],
+    currencies = [],
+    defaultCurrency,
+    today,
+    canExpense = true,
+}: Props) {
     const t = useT();
     const breadcrumbs: BreadcrumbItem[] = [{ title: t('vehicles.title'), href: '/m/vehicles' }];
     // The mobile nav "+" adds a car from this screen.
@@ -70,7 +94,17 @@ export default function VehiclesIndex({ vehicles, unitSystem, canManage, canCrea
                     {fuelCards.length === 0 ? (
                         <p className="text-muted-foreground text-sm">{t('vehicles.fuel_cards_empty')}</p>
                     ) : (
-                        fuelCards.map((card) => <FuelCardSummary key={card.id} card={card} />)
+                        fuelCards.map((card) => (
+                            <FuelCardSummary
+                                key={card.id}
+                                card={card}
+                                vehicles={fuelCardVehicles}
+                                currencies={currencies}
+                                defaultCurrency={defaultCurrency}
+                                today={today}
+                                canExpense={canExpense}
+                            />
+                        ))
                     )}
                 </section>
 

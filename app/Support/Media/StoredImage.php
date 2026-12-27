@@ -15,6 +15,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 // a small variant for free. Old images with no thumb fall back to the original when a thumb is asked.
 class StoredImage
 {
+    /**
+     * Media disk. R2 when it is configured; otherwise the existing private local disk.
+     * Tests set R2_ACCESS_KEY_ID so Storage::fake('r2') remains the hosted-style fixture.
+     */
+    public static function disk(): string
+    {
+        return filled(config('filesystems.disks.r2.key')) ? 'r2' : 'local';
+    }
+
     /** Raster uploads only. Laravel's `image` rule still accepts SVG, which can carry script. */
     public static function rasterRules(int $maxKb, bool $required = false): array
     {
@@ -27,8 +36,9 @@ class StoredImage
     }
 
     /** Store the main image (and its thumb, if provided) and return the main path. */
-    public static function store(UploadedFile $main, ?UploadedFile $thumb, string $dir, string $disk = 'r2'): string
+    public static function store(UploadedFile $main, ?UploadedFile $thumb, string $dir, ?string $disk = null): string
     {
+        $disk ??= self::disk();
         $path = $main->store($dir, $disk);
         if ($thumb) {
             Storage::disk($disk)->put(self::thumbPath($path), (string) file_get_contents($thumb->getRealPath()));
@@ -38,12 +48,12 @@ class StoredImage
     }
 
     /** Delete the main image and its thumb (a no-op on a null path). */
-    public static function delete(?string $path, string $disk = 'r2'): void
+    public static function delete(?string $path, ?string $disk = null): void
     {
         if (! $path) {
             return;
         }
-        Storage::disk($disk)->delete([$path, self::thumbPath($path)]);
+        Storage::disk($disk ?? self::disk())->delete([$path, self::thumbPath($path)]);
     }
 
     /**
@@ -69,9 +79,9 @@ class StoredImage
      * on every later render of the same card/list. `private` keeps Cloudflare and other shared caches
      * out, since these routes are per-user authorized.
      */
-    public static function response(string $path, ?string $variant, string $disk = 'r2'): StreamedResponse
+    public static function response(string $path, ?string $variant, ?string $disk = null): StreamedResponse
     {
-        $d = Storage::disk($disk);
+        $d = Storage::disk($disk ?? self::disk());
         $serve = ($variant === 'thumb' && $d->exists(self::thumbPath($path))) ? self::thumbPath($path) : $path;
         $mime = (string) $d->mimeType($serve);
         $headers = [

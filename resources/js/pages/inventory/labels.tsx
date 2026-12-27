@@ -10,12 +10,23 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
+import { locLabel, warehouseLabel } from '@/lib/inventory';
 import { paginateLabels, PRESET_3X8, PRESET_4X10, PRESET_THERMAL, sheetFits, type LabelSheet } from '@/lib/label-layout';
 import type { BreadcrumbItem } from '@/types';
 
 import '../../../css/labels-print.css';
 
-type LabelItem = { id: string; name: string; brand?: string | null; package?: string | null; model?: string | null; assetTag?: string | null; serialNumber?: string | null; qrUrl: string; kind: 'product' | 'location' | 'warehouse' | 'asset' };
+type LabelItem = {
+    id: string;
+    name: string;
+    brand?: string | null;
+    package?: string | null;
+    model?: string | null;
+    assetTag?: string | null;
+    serialNumber?: string | null;
+    qrUrl: string;
+    kind: 'product' | 'location' | 'warehouse' | 'asset';
+};
 
 export default function InventoryLabels({
     products,
@@ -29,8 +40,8 @@ export default function InventoryLabels({
     query = '',
 }: {
     products: { id: string; name: string; brand: string | null; package: string | null; qrUrl: string }[];
-    locations: { id: string; name: string; qrUrl: string }[];
-    warehouses?: { id: string; name: string; qrUrl: string }[];
+    locations: { id: string; key?: string; name: string; isDefault?: boolean; qrUrl: string }[];
+    warehouses?: { id: string; key?: string | null; name: string; qrUrl: string }[];
     assets?: { id: string; name: string; model: string | null; assetTag: string | null; serialNumber: string | null; qrUrl: string }[];
     productPage?: InventoryPageMeta;
     locationPage?: InventoryPageMeta;
@@ -55,7 +66,11 @@ export default function InventoryLabels({
     ];
     const selected = (kind: LabelItem['kind'], id: string) => picked.some((item) => item.kind === kind && item.id === id);
     const toggle = (item: LabelItem) =>
-        setPicked((cur) => (cur.some((row) => row.kind === item.kind && row.id === item.id) ? cur.filter((row) => !(row.kind === item.kind && row.id === item.id)) : [...cur, item]));
+        setPicked((cur) =>
+            cur.some((row) => row.kind === item.kind && row.id === item.id)
+                ? cur.filter((row) => !(row.kind === item.kind && row.id === item.id))
+                : [...cur, item],
+        );
     const pageQuery = {
         q: query || undefined,
         product_page: productPage?.page,
@@ -170,7 +185,12 @@ export default function InventoryLabels({
                     {!sheetFits(sheet) ? <p className="text-destructive text-sm">{t('inventory.labels_fit_error')}</p> : null}
                     <p className="text-muted-foreground text-xs">{t('inventory.labels_print_hint')}</p>
                     <form className="flex flex-col gap-2 sm:flex-row" onSubmit={search}>
-                        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('inventory.search_action')} className="min-w-0 w-full text-base md:text-sm" />
+                        <Input
+                            value={q}
+                            onChange={(e) => setQ(e.target.value)}
+                            placeholder={t('inventory.search_action')}
+                            className="w-full min-w-0 text-base md:text-sm"
+                        />
                         <Button type="submit" variant="outline">
                             {t('inventory.search_action')}
                         </Button>
@@ -183,7 +203,12 @@ export default function InventoryLabels({
                                 <span className="min-w-0 truncate">{p.name}</span>
                             </label>
                         ))}
-                        <InventoryLoadMore page={productPage} href="/m/inventory/labels" query={{ ...pageQuery, product_page: undefined }} pageParam="product_page" />
+                        <InventoryLoadMore
+                            page={productPage}
+                            href="/m/inventory/labels"
+                            query={{ ...pageQuery, product_page: undefined }}
+                            pageParam="product_page"
+                        />
                     </section>
                     <section className="flex flex-col gap-2">
                         <h2 className="text-primary text-sm font-medium">{t('inventory.labels_warehouses')}</h2>
@@ -191,12 +216,17 @@ export default function InventoryLabels({
                             <label key={w.id} className="flex items-center gap-2 text-sm">
                                 <Checkbox
                                     checked={selected('warehouse', w.id)}
-                                    onCheckedChange={() => toggle({ id: w.id, name: w.name, qrUrl: w.qrUrl, kind: 'warehouse' })}
+                                    onCheckedChange={() => toggle({ id: w.id, name: warehouseLabel(t, w), qrUrl: w.qrUrl, kind: 'warehouse' })}
                                 />
-                                <span className="min-w-0 truncate">{w.name}</span>
+                                <span className="min-w-0 truncate">{warehouseLabel(t, w)}</span>
                             </label>
                         ))}
-                        <InventoryLoadMore page={warehousePage} href="/m/inventory/labels" query={{ ...pageQuery, warehouse_page: undefined }} pageParam="warehouse_page" />
+                        <InventoryLoadMore
+                            page={warehousePage}
+                            href="/m/inventory/labels"
+                            query={{ ...pageQuery, warehouse_page: undefined }}
+                            pageParam="warehouse_page"
+                        />
                     </section>
                     <section className="flex flex-col gap-2">
                         <h2 className="text-primary text-sm font-medium">{t('inventory.labels_assets')}</h2>
@@ -205,13 +235,29 @@ export default function InventoryLabels({
                                 <Checkbox
                                     checked={selected('asset', a.id)}
                                     onCheckedChange={() =>
-                                        toggle({ id: a.id, name: a.name, model: a.model, assetTag: a.assetTag, serialNumber: a.serialNumber, qrUrl: a.qrUrl, kind: 'asset' })
+                                        toggle({
+                                            id: a.id,
+                                            name: a.name,
+                                            model: a.model,
+                                            assetTag: a.assetTag,
+                                            serialNumber: a.serialNumber,
+                                            qrUrl: a.qrUrl,
+                                            kind: 'asset',
+                                        })
                                     }
                                 />
-                                <span className="min-w-0 truncate">{a.name}{a.assetTag ? ` · ${a.assetTag}` : ''}</span>
+                                <span className="min-w-0 truncate">
+                                    {a.name}
+                                    {a.assetTag ? ` · ${a.assetTag}` : ''}
+                                </span>
                             </label>
                         ))}
-                        <InventoryLoadMore page={assetPage} href="/m/inventory/labels" query={{ ...pageQuery, asset_page: undefined }} pageParam="asset_page" />
+                        <InventoryLoadMore
+                            page={assetPage}
+                            href="/m/inventory/labels"
+                            query={{ ...pageQuery, asset_page: undefined }}
+                            pageParam="asset_page"
+                        />
                     </section>
                     <section className="flex flex-col gap-2">
                         <h2 className="text-primary text-sm font-medium">{t('inventory.labels_locations')}</h2>
@@ -219,12 +265,32 @@ export default function InventoryLabels({
                             <label key={l.id} className="flex items-center gap-2 text-sm">
                                 <Checkbox
                                     checked={selected('location', l.id)}
-                                    onCheckedChange={() => toggle({ id: l.id, name: l.name, qrUrl: l.qrUrl, kind: 'location' })}
+                                    onCheckedChange={() =>
+                                        toggle({
+                                            id: l.id,
+                                            name: l.key
+                                                ? locLabel(t, l.key, {
+                                                      [l.key]: { key: l.key, name: l.name, icon: '', isDefault: Boolean(l.isDefault) },
+                                                  })
+                                                : l.name,
+                                            qrUrl: l.qrUrl,
+                                            kind: 'location',
+                                        })
+                                    }
                                 />
-                                <span className="min-w-0 truncate">{l.name}</span>
+                                <span className="min-w-0 truncate">
+                                    {l.key
+                                        ? locLabel(t, l.key, { [l.key]: { key: l.key, name: l.name, icon: '', isDefault: Boolean(l.isDefault) } })
+                                        : l.name}
+                                </span>
                             </label>
                         ))}
-                        <InventoryLoadMore page={locationPage} href="/m/inventory/labels" query={{ ...pageQuery, location_page: undefined }} pageParam="location_page" />
+                        <InventoryLoadMore
+                            page={locationPage}
+                            href="/m/inventory/labels"
+                            query={{ ...pageQuery, location_page: undefined }}
+                            pageParam="location_page"
+                        />
                     </section>
                     <Button type="button" className="min-h-11" disabled={items.length === 0 || !sheetFits(sheet)} onClick={() => window.print()}>
                         {t('inventory.labels_print')}

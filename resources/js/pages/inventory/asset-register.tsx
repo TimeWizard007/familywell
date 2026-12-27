@@ -9,11 +9,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
+import { locLabel, warehouseLabel, type InvLocation } from '@/lib/inventory';
 import type { BreadcrumbItem } from '@/types';
 
 type ProductOpt = { id: string; name: string; brand: string | null; model: string | null; defaultLocationId: number | null };
-type Loc = { id: number; name: string; warehouseId?: number | null };
-type WarehouseOpt = { id: number; name: string };
+type Loc = InvLocation & { id: number };
+type WarehouseOpt = { id: number; name: string; key?: string | null };
 
 export default function InventoryAssetRegister({
     products,
@@ -79,7 +80,14 @@ export default function InventoryAssetRegister({
                     <Picker
                         id="asset-product"
                         fallbackIcon={Package}
-                        options={[{ value: '', label: t('inventory.asset_new_product') }, ...products.map((p) => ({ value: p.id, label: p.name, hint: [p.brand, p.model].filter(Boolean).join(' · ') || undefined }))]}
+                        options={[
+                            { value: '', label: t('inventory.asset_new_product') },
+                            ...products.map((p) => ({
+                                value: p.id,
+                                label: p.name,
+                                hint: [p.brand, p.model].filter(Boolean).join(' · ') || undefined,
+                            })),
+                        ]}
                         selected={[form.data.product_id]}
                         onChange={(v) => {
                             const id = v[0] ?? '';
@@ -97,19 +105,34 @@ export default function InventoryAssetRegister({
                     {form.data.product_id === '' ? (
                         <>
                             <Label htmlFor="new-product-name">{t('inventory.name_label')}</Label>
-                            <Input id="new-product-name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} className="text-base md:text-sm" />
+                            <Input
+                                id="new-product-name"
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
                             <InputError message={form.errors.name} />
                             <Label htmlFor="new-product-brand">{t('inventory.brand_label')}</Label>
-                            <Input id="new-product-brand" value={form.data.brand} onChange={(e) => form.setData('brand', e.target.value)} className="text-base md:text-sm" />
+                            <Input
+                                id="new-product-brand"
+                                value={form.data.brand}
+                                onChange={(e) => form.setData('brand', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
                             <Label htmlFor="new-product-model">{t('inventory.model_label')}</Label>
-                            <Input id="new-product-model" value={form.data.model} onChange={(e) => form.setData('model', e.target.value)} className="text-base md:text-sm" />
+                            <Input
+                                id="new-product-model"
+                                value={form.data.model}
+                                onChange={(e) => form.setData('model', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
                         </>
                     ) : null}
                     <Label htmlFor="asset-warehouse">{t('inventory.view_warehouses')}</Label>
                     <Picker
                         id="asset-warehouse"
                         fallbackIcon={Warehouse}
-                        options={warehouses.map((w) => ({ value: String(w.id), label: w.name }))}
+                        options={warehouses.map((w) => ({ value: String(w.id), label: warehouseLabel(t, w) }))}
                         selected={[form.data.warehouse_id]}
                         onChange={(v) => {
                             const warehouseId = v[0] ?? '';
@@ -121,22 +144,46 @@ export default function InventoryAssetRegister({
                     <Picker
                         id="asset-location"
                         fallbackIcon={MapPin}
-                        options={visibleLocations.map((l) => ({ value: String(l.id), label: l.name }))}
+                        options={visibleLocations.map((l) => ({
+                            value: String(l.id),
+                            label: locLabel(t, l.key, Object.fromEntries(locations.map((row) => [row.key, row]))),
+                        }))}
                         selected={[form.data.location_id]}
                         onChange={(v) => form.setData('location_id', v[0] ?? '')}
                     />
                     <InputError message={form.errors.location_id} />
                     <Label htmlFor="asset-count">{t('inventory.asset_count')}</Label>
-                    <Input id="asset-count" value={form.data.count} onChange={(e) => form.setData('count', e.target.value)} inputMode="numeric" className="text-base md:text-sm" />
+                    <Input
+                        id="asset-count"
+                        value={form.data.count}
+                        onChange={(e) => form.setData('count', e.target.value)}
+                        inputMode="numeric"
+                        className="text-base md:text-sm"
+                    />
                     <Label htmlFor="asset-friendly">{t('inventory.asset_name')}</Label>
-                    <Input id="asset-friendly" value={form.data.asset_name} onChange={(e) => form.setData('asset_name', e.target.value)} className="text-base md:text-sm" />
+                    <Input
+                        id="asset-friendly"
+                        value={form.data.asset_name}
+                        onChange={(e) => form.setData('asset_name', e.target.value)}
+                        className="text-base md:text-sm"
+                    />
                     {Number(form.data.count) === 1 ? (
                         <>
                             <Label htmlFor="asset-serial">{t('inventory.serial_number')}</Label>
-                            <Input id="asset-serial" value={form.data.serial_number} onChange={(e) => form.setData('serial_number', e.target.value)} className="text-base md:text-sm" />
+                            <Input
+                                id="asset-serial"
+                                value={form.data.serial_number}
+                                onChange={(e) => form.setData('serial_number', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
                             <InputError message={form.errors.serial_number} />
                             <Label htmlFor="asset-tag">{t('inventory.asset_tag')}</Label>
-                            <Input id="asset-tag" value={form.data.asset_tag} onChange={(e) => form.setData('asset_tag', e.target.value)} className="text-base md:text-sm" />
+                            <Input
+                                id="asset-tag"
+                                value={form.data.asset_tag}
+                                onChange={(e) => form.setData('asset_tag', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
                             <InputError message={form.errors.asset_tag} />
                         </>
                     ) : (
@@ -155,7 +202,12 @@ export default function InventoryAssetRegister({
                         onChange={(v) => form.setData('condition', v[0] ?? '')}
                     />
                     <Label htmlFor="asset-notes">{t('inventory.notes_label')}</Label>
-                    <Input id="asset-notes" value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} className="text-base md:text-sm" />
+                    <Input
+                        id="asset-notes"
+                        value={form.data.notes}
+                        onChange={(e) => form.setData('notes', e.target.value)}
+                        className="text-base md:text-sm"
+                    />
                     <Button type="submit" disabled={form.processing}>
                         {t('inventory.register_asset')}
                     </Button>

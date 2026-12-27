@@ -5,6 +5,7 @@ namespace Modules\Vehicles;
 use App\Models\Family;
 use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
+use App\Support\Tenancy\CurrentFamily;
 use Modules\Spending\Spend;
 use Modules\Spending\SpendEvent;
 use Modules\Spending\SpendSetting;
@@ -72,6 +73,36 @@ class VehicleExpenses
         ]);
 
         return $spend;
+    }
+
+    /**
+     * Household spend for personal fuel-card usage that is not tied to a vehicle fill.
+     * Employer-paid usage never calls this. Returns null when Spending is off or the amount is empty.
+     */
+    public static function recordCardUsage(User $actor, float $amount, string $note, string $spentAt, ?string $currency = null): ?Spend
+    {
+        $familyId = (int) CurrentFamily::id();
+        if (! app(ModuleRegistry::class)->isEnabled('spending', $familyId)) {
+            return null;
+        }
+        if ($amount <= 0) {
+            return null;
+        }
+
+        $event = self::eventFor($familyId, $actor);
+        $currency ??= $event->currency;
+
+        return $event->spends()->create([
+            'payer_id' => $actor->id,
+            ...$event->buildSpend([
+                'amount' => $amount,
+                'currency' => $currency,
+                'spent_at' => $spentAt,
+                'category' => self::CATEGORY,
+                'note' => $note,
+            ]),
+            'created_by' => $actor->id,
+        ]);
     }
 
     /**

@@ -729,5 +729,8 @@
     "unit_boxes_full": "Boxes",
     "maintenance_empty_upcoming": "No upcoming service.",
     "maintenance_empty_recent": "No completed service yet.",
-    "maintenance_empty_repair": "Nothing is under repair."
+    "maintenance_empty_repair": "Nothing is under repair.",
+    "save_product": "Save product",
+    "warehouse_label": "Warehouse",
+    "tracking_advanced": "Tracking"
 }

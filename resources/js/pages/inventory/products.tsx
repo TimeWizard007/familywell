@@ -1,19 +1,30 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Package, Plus, Search } from 'lucide-react';
-import { FormEventHandler, useState } from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowLeft, ChevronDown, MapPin, Package, Plus, Search, Warehouse } from 'lucide-react';
+import { FormEventHandler, useEffect, useMemo, useState } from 'react';
 
 import InputError from '@/components/input-error';
 import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { Picker } from '@/components/picker';
 import { ScanLink } from '@/components/scan-link';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { openNewOnArrival } from '@/lib/create-intent';
 import { qtyLabel } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { byKey, CANONICAL_STOCK_UNITS, catLabel, unitLabel, unitOptionLabel, warehouseLabel, type InvCategory } from '@/lib/inventory';
+import {
+    byKey,
+    CANONICAL_STOCK_UNITS,
+    catLabel,
+    createUnitLabel,
+    locLabel,
+    unitLabel,
+    warehouseLabel,
+    type InvCategory,
+    type InvLocation,
+} from '@/lib/inventory';
 import { backClick } from '@/lib/nav-origin';
 import type { BreadcrumbItem } from '@/types';
 
@@ -29,6 +40,7 @@ type ProductRow = {
 };
 
 type WarehouseOpt = { id: number; name: string; key?: string | null };
+type LocationOpt = InvLocation & { id: number };
 type UnitOpt = { id: number; key: string; name: string };
 type Props = {
     products: ProductRow[];
@@ -36,12 +48,25 @@ type Props = {
     archived: boolean;
     categories: InvCategory[];
     warehouses?: WarehouseOpt[];
+    locations?: LocationOpt[];
     warehouseId?: number | null;
     page?: InventoryPageMeta;
     units?: UnitOpt[];
+    canManage?: boolean;
 };
 
-export default function InventoryProducts({ products, query, archived, categories, warehouses = [], warehouseId = null, page, units = [] }: Props) {
+export default function InventoryProducts({
+    products,
+    query,
+    archived,
+    categories,
+    warehouses = [],
+    locations = [],
+    warehouseId = null,
+    page,
+    units = [],
+    canManage = false,
+}: Props) {
     const t = useT();
     const catMap = byKey(categories);
     const [adding, setAdding] = useState(openNewOnArrival);
@@ -117,7 +142,16 @@ export default function InventoryProducts({ products, query, archived, categorie
                     </div>
                 ) : null}
 
-                {adding ? <CreateForm units={units} onDone={() => setAdding(false)} /> : null}
+                {adding ? (
+                    <CreateForm
+                        categories={categories}
+                        warehouses={warehouses}
+                        locations={locations}
+                        units={units}
+                        canManage={canManage}
+                        onDone={() => setAdding(false)}
+                    />
+                ) : null}
 
                 {products.length === 0 ? (
                     <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-10 text-center text-sm">
@@ -166,21 +200,65 @@ export default function InventoryProducts({ products, query, archived, categorie
     );
 }
 
-function CreateForm({ units, onDone }: { units: UnitOpt[]; onDone: () => void }) {
+function CreateForm({
+    categories,
+    warehouses,
+    locations,
+    units,
+    canManage,
+    onDone,
+}: {
+    categories: InvCategory[];
+    warehouses: WarehouseOpt[];
+    locations: LocationOpt[];
+    units: UnitOpt[];
+    canManage: boolean;
+    onDone: () => void;
+}) {
     const t = useT();
-    const form = useForm({ name: '', stock_unit: 'pieces', min_quantity: '0', tracking_mode: 'consumable', model: '', auto_replenish: true });
+    const [cats, setCats] = useState(categories);
+    const [categoryError, setCategoryError] = useState<string | null>(null);
+    useEffect(() => {
+        setCats(categories);
+    }, [categories]);
+    const catMap = byKey(cats);
+    const locMap = byKey(locations);
+    const defaultWarehouse = warehouses.find((w) => w.key === 'home') ?? warehouses[0];
+    const defaultLocation = locations.find((l) => l.warehouseId === defaultWarehouse?.id) ?? locations[0];
+    const form = useForm({
+        name: '',
+        category: '',
+        quantity: '1',
+        stock_unit: 'pieces',
+        warehouse_id: defaultWarehouse ? String(defaultWarehouse.id) : '',
+        default_location_id: defaultLocation ? String(defaultLocation.id) : '',
+        min_quantity: '0',
+        tracking_mode: 'consumable',
+        model: '',
+        auto_replenish: true,
+        category_contract: 'canonical',
+    });
+    const [trackingOpen, setTrackingOpen] = useState(false);
     const sourceUnits = units.length > 0 ? units : CANONICAL_STOCK_UNITS.map((key) => ({ id: 0, key, name: key }));
     const unitOptions = sourceUnits
         .filter((unit) => (CANONICAL_STOCK_UNITS as readonly string[]).includes(unit.key) || unit.key === form.data.stock_unit)
         .map((unit) => ({
             value: unit.key,
-            label: unitOptionLabel(t, unit),
+            label: createUnitLabel(t, unit.key, form.data.quantity),
         }));
+    const visibleLocations = useMemo(
+        () => locations.filter((location) => !form.data.warehouse_id || String(location.warehouseId ?? '') === form.data.warehouse_id),
+        [locations, form.data.warehouse_id],
+    );
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         form.transform((data) => ({
             ...data,
+            category: data.category || null,
+            quantity: data.tracking_mode === 'asset' ? null : data.quantity.replace(',', '.'),
             stock_unit: data.tracking_mode === 'asset' ? 'pieces' : data.stock_unit,
+            warehouse_id: data.warehouse_id ? Number(data.warehouse_id) : null,
+            default_location_id: data.default_location_id ? Number(data.default_location_id) : null,
             auto_replenish: data.tracking_mode === 'consumable' ? data.auto_replenish : false,
         }));
         form.post(route('inventory.products.store'), { onSuccess: onDone });
@@ -197,49 +275,161 @@ function CreateForm({ units, onDone }: { units: UnitOpt[]; onDone: () => void })
                 className="text-base md:text-sm"
             />
             <InputError message={form.errors.name} />
-            <Label>{t('inventory.tracking_mode')}</Label>
-            <div className="flex flex-col gap-2">
-                {(['consumable', 'durable', 'asset'] as const).map((mode) => (
-                    <button
-                        key={mode}
-                        type="button"
-                        onClick={() => form.setData('tracking_mode', mode)}
-                        className={`rounded-xl border px-3 py-2 text-left ${form.data.tracking_mode === mode ? 'border-primary bg-accent-subtle' : 'border-border'}`}
-                    >
-                        <span className="text-primary block text-sm font-medium">{t(`inventory.tracking_${mode}`)}</span>
-                        <span className="text-muted-foreground block text-xs">{t(`inventory.tracking_${mode}_help`)}</span>
-                    </button>
-                ))}
-            </div>
-            <InputError message={form.errors.tracking_mode} />
+            <Label htmlFor="product-category">{t('inventory.category_label')}</Label>
+            <Picker
+                id="product-category"
+                searchable
+                fallbackIcon={Package}
+                options={[
+                    { value: '', label: t('inventory.no_category') },
+                    ...cats.map((c) => ({ value: c.key, label: catLabel(t, c.key, catMap) })),
+                ]}
+                selected={[form.data.category]}
+                onChange={(v) => form.setData('category', v[0] ?? '')}
+                createActionLabel={canManage ? t('inventory.add_category') : undefined}
+                onCreate={
+                    canManage
+                        ? (name) =>
+                              new Promise<string | null>((resolve) => {
+                                  setCategoryError(null);
+                                  router.post(
+                                      route('inventory.categories.store'),
+                                      { name },
+                                      {
+                                          preserveScroll: true,
+                                          preserveState: true,
+                                          onSuccess: (page) => {
+                                              const next = ((page.props as { categories?: InvCategory[] }).categories ?? []) as InvCategory[];
+                                              setCats(next.length ? next : cats);
+                                              const match =
+                                                  next.find((c) => c.name === name) ?? next.find((c) => catLabel(t, c.key, byKey(next)) === name);
+                                              resolve(match?.key ?? null);
+                                          },
+                                          onError: (errors) => {
+                                              setCategoryError(typeof errors.name === 'string' ? errors.name : t('inventory.add_category'));
+                                              resolve(null);
+                                          },
+                                      },
+                                  );
+                              })
+                        : undefined
+                }
+            />
+            <InputError message={form.errors.category || categoryError || undefined} />
             {form.data.tracking_mode !== 'asset' ? (
-                <>
-                    <Label htmlFor="product-unit">{t('inventory.stock_unit_label')}</Label>
-                    <Picker
-                        id="product-unit"
-                        searchable={false}
-                        fallbackIcon={Package}
-                        options={unitOptions}
-                        selected={[form.data.stock_unit]}
-                        onChange={(v) => form.setData('stock_unit', v[0] ?? 'pieces')}
-                    />
-                </>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <Label htmlFor="product-quantity">{t('inventory.quantity_label')}</Label>
+                        <Input
+                            id="product-quantity"
+                            value={form.data.quantity}
+                            onChange={(e) => form.setData('quantity', e.target.value)}
+                            inputMode="decimal"
+                            className="text-base md:text-sm"
+                        />
+                        <InputError message={form.errors.quantity} />
+                    </div>
+                    <div>
+                        <Label htmlFor="product-unit">{t('inventory.stock_unit_label')}</Label>
+                        <Picker
+                            id="product-unit"
+                            searchable={false}
+                            fallbackIcon={Package}
+                            options={unitOptions}
+                            selected={[form.data.stock_unit]}
+                            onChange={(v) => form.setData('stock_unit', v[0] ?? 'pieces')}
+                        />
+                        <InputError message={form.errors.stock_unit} />
+                    </div>
+                    <p className="text-muted-foreground text-xs sm:col-span-2">
+                        {form.data.quantity.trim() === ''
+                            ? t('inventory.qty_unknown')
+                            : `${form.data.quantity} ${createUnitLabel(t, form.data.stock_unit, form.data.quantity)}`}
+                    </p>
+                </div>
             ) : (
                 <p className="text-muted-foreground text-xs">{t('inventory.asset_register_after_create')}</p>
             )}
-            {form.data.tracking_mode !== 'consumable' ? (
+            {warehouses.length > 0 ? (
                 <>
-                    <Label htmlFor="product-model">{t('inventory.model_label')}</Label>
-                    <Input
-                        id="product-model"
-                        value={form.data.model}
-                        onChange={(e) => form.setData('model', e.target.value)}
-                        className="text-base md:text-sm"
+                    <Label htmlFor="product-warehouse">{t('inventory.warehouse_label')}</Label>
+                    <Picker
+                        id="product-warehouse"
+                        searchable={false}
+                        fallbackIcon={Warehouse}
+                        options={warehouses.map((w) => ({ value: String(w.id), label: warehouseLabel(t, w) }))}
+                        selected={[form.data.warehouse_id]}
+                        onChange={(v) => {
+                            const warehouseId = v[0] ?? '';
+                            const first = locations.find((l) => String(l.warehouseId ?? '') === warehouseId);
+                            form.setData({
+                                ...form.data,
+                                warehouse_id: warehouseId,
+                                default_location_id: first ? String(first.id) : '',
+                            });
+                        }}
                     />
+                    <InputError message={form.errors.warehouse_id} />
                 </>
             ) : null}
+            {visibleLocations.length > 0 ? (
+                <>
+                    <Label htmlFor="product-location">{t('inventory.location_label')}</Label>
+                    <Picker
+                        id="product-location"
+                        searchable
+                        fallbackIcon={MapPin}
+                        options={visibleLocations.map((location) => ({
+                            value: String(location.id),
+                            label: locLabel(t, location.key, locMap),
+                        }))}
+                        selected={[form.data.default_location_id]}
+                        onChange={(v) => form.setData('default_location_id', v[0] ?? '')}
+                    />
+                    <InputError message={form.errors.default_location_id} />
+                </>
+            ) : null}
+            <Collapsible open={trackingOpen} onOpenChange={setTrackingOpen}>
+                <CollapsibleTrigger asChild>
+                    <button
+                        type="button"
+                        className="border-border flex min-h-11 w-full items-center justify-between rounded-xl border px-3 py-2 text-left"
+                    >
+                        <span>
+                            <span className="text-primary block text-sm font-medium">{t('inventory.tracking_advanced')}</span>
+                            <span className="text-muted-foreground block text-xs">{t(`inventory.tracking_${form.data.tracking_mode}`)}</span>
+                        </span>
+                        <ChevronDown className={`size-4 shrink-0 transition-transform ${trackingOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="flex flex-col gap-2 pt-2">
+                    {(['consumable', 'durable', 'asset'] as const).map((mode) => (
+                        <button
+                            key={mode}
+                            type="button"
+                            onClick={() => form.setData('tracking_mode', mode)}
+                            className={`rounded-xl border px-3 py-2 text-left ${form.data.tracking_mode === mode ? 'border-primary bg-accent-subtle' : 'border-border'}`}
+                        >
+                            <span className="text-primary block text-sm font-medium">{t(`inventory.tracking_${mode}`)}</span>
+                            <span className="text-muted-foreground block text-xs">{t(`inventory.tracking_${mode}_help`)}</span>
+                        </button>
+                    ))}
+                    <InputError message={form.errors.tracking_mode} />
+                    {form.data.tracking_mode !== 'consumable' ? (
+                        <>
+                            <Label htmlFor="product-model">{t('inventory.model_label')}</Label>
+                            <Input
+                                id="product-model"
+                                value={form.data.model}
+                                onChange={(e) => form.setData('model', e.target.value)}
+                                className="text-base md:text-sm"
+                            />
+                        </>
+                    ) : null}
+                </CollapsibleContent>
+            </Collapsible>
             <Button type="submit" disabled={form.processing || form.data.name.trim() === ''}>
-                {t('inventory.save')}
+                {t('inventory.save_product')}
             </Button>
         </form>
     );

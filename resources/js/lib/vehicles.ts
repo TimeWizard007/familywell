@@ -360,14 +360,24 @@ export const mileageText = (t: TFn, km: number, unit: UnitSystem = 'metric'): st
 export const LITERS_PER_US_GALLON = 3.785411784;
 export const MPG_L100_CONSTANT = 235.214583; // 1 L/100km == 235.214583 mpg (US)
 
-/** The short volume-unit label ("L" / "gal"). */
-export const volumeUnitLabel = (unit: UnitSystem): string => (unit === 'imperial' ? 'gal' : 'L');
+/** The short volume-unit label ("L" / "gal") when no translator is available. */
+export const volumeUnitLabel = (unit: UnitSystem, t?: TFn): string => {
+    if (t) return unit === 'imperial' ? t('vehicles.fuel_card_unit_us') : t('vehicles.fuel_card_unit_l');
+    return unit === 'imperial' ? 'gal' : 'L';
+};
 
 /** Stored litres -> the display unit's value (litres, or US gallons for imperial). */
 export const litersToUnit = (liters: number, unit: UnitSystem): number => (unit === 'imperial' ? liters / LITERS_PER_US_GALLON : liters);
 
-/** "52.0 L" / "13.7 gal" — a volume with its unit label, to one decimal. */
-export const volumeText = (liters: number, unit: UnitSystem): string => `${oneDecimal(litersToUnit(liters, unit))} ${volumeUnitLabel(unit)}`;
+/** "52,0 litrów" / "11,2 galona amerykańskiego" — a volume with its counted unit label, to one decimal. */
+export const volumeText = (liters: number, unit: UnitSystem, t?: TFn): string => {
+    const n = litersToUnit(liters, unit);
+    if (!t) return `${oneDecimal(n)} ${volumeUnitLabel(unit)}`;
+    const rule = new Intl.PluralRules(appLocale()).select(n);
+    const counted = t(`vehicles.fuel_card_unit_${unit === 'imperial' ? 'us' : 'l'}_${rule}`);
+    const label = counted && !counted.endsWith(`_${rule}`) ? counted : volumeUnitLabel(unit, t);
+    return `${oneDecimal(n)} ${label}`;
+};
 
 /** The consumption-unit label ("L/100km" / "mpg"). */
 export const consumptionUnitLabel = (unit: UnitSystem): string => (unit === 'imperial' ? 'mpg' : 'L/100km');

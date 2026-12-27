@@ -21,7 +21,21 @@ export function FuelCardVisibility({ card }: { card: Pick<FuelCard, 'visibility'
     );
 }
 
-export function FuelCardSummary({ card, vehicles = [] }: { card: FuelCard; vehicles?: FuelVehicleOpt[] }) {
+export function FuelCardSummary({
+    card,
+    vehicles = [],
+    currencies = [],
+    defaultCurrency,
+    today,
+    canExpense = true,
+}: {
+    card: FuelCard;
+    vehicles?: FuelVehicleOpt[];
+    currencies?: string[];
+    defaultCurrency?: string;
+    today?: string;
+    canExpense?: boolean;
+}) {
     const t = useT();
     const period = card.currentPeriod;
     return (
@@ -44,7 +58,15 @@ export function FuelCardSummary({ card, vehicles = [] }: { card: FuelCard; vehic
             </div>
             {period && <FuelCardMeters card={card} period={period} />}
             <div className="flex flex-wrap gap-2">
-                <FuelCardRefuelButton card={card} vehicles={vehicles} size="sm" />
+                <FuelCardRefuelButton
+                    card={card}
+                    vehicles={vehicles}
+                    size="sm"
+                    currencies={currencies}
+                    defaultCurrency={defaultCurrency}
+                    today={today}
+                    canExpense={canExpense}
+                />
                 <Button asChild size="sm" variant="outline">
                     <Link href={`/m/vehicles/fuel-cards/${card.id}`}>{t('vehicles.fuel_card_history')}</Link>
                 </Button>

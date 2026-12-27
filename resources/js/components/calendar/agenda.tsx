@@ -225,12 +225,12 @@ export function WeekStrip({
                         key={itemKey(b)}
                         data-cal-item={itemKey(b)}
                         href={b.href}
-                        // The band covers its days; a short one's words carry on past it rather than being cut.
+                        // Keep the label inside the band so a short span cannot widen the page.
                         className={`mt-1.5 flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-semibold whitespace-nowrap ${itemTone(b.color)}`}
                         style={{ marginLeft: `calc(${daysBetween(first, s)} * 100% / 7)`, width: `calc(${daysBetween(s, e) + 1} * 100% / 7)` }}
                     >
                         <LucideIcon name={b.icon} className="size-3.5 shrink-0" />
-                        <span className={daysBetween(s, e) >= 3 ? 'truncate' : 'overflow-visible'}>
+                        <span className="min-w-0 truncate">
                             {b.title} ·{' '}
                             {t('calendar.until_day', {
                                 day: b.end <= last ? weekday(b.end, { weekday: 'short' }) : weekday(b.end, { month: 'short', day: 'numeric' }),

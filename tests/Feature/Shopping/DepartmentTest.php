@@ -48,8 +48,17 @@ it('rejects a second department with the same name, including unicode case', fun
 it('reuses the department that won a concurrent create', function () {
     [$family, $users] = shoppingFamily(1);
     $inserted = false;
-    ShoppingDepartment::creating(function (ShoppingDepartment $dept) use (&$inserted, $family) {
-        if ($inserted || $dept->name_key !== 'źdźbła') {
+    // Insert the winner after the initial name lookup and before the unique insert,
+    // so the later PostgreSQL savepoint rollback cannot undo the winning row.
+    DB::listen(function ($query) use (&$inserted, $family) {
+        if ($inserted) {
+            return;
+        }
+        $sql = strtolower($query->sql);
+        if (! str_contains($sql, 'shopping_departments') || ! str_contains($sql, 'name_key')) {
+            return;
+        }
+        if (! in_array('źdźbła', $query->bindings, true)) {
             return;
         }
         $inserted = true;

@@ -90,20 +90,48 @@ test('structured bump steps the amount and free-text bump stays on the string', 
 });
 
 test('compact quantity display uses the short locale label and leaves free text alone', () => {
-    const t = (key) =>
-        ({
-            'shopping.unit_pcs_short': 'szt.',
-            'shopping.unit_pkg_short': 'opak.',
-            'shopping.unit_kg_short': 'kg',
-        })[key] ?? key;
-    assert.equal(unitShortSuffix('pcs', [], t), 'szt.');
-    assert.equal(unitShortSuffix('pkg', [], t), 'opak.');
-    assert.equal(unitShortSuffix('crate', [{ slug: 'crate', name: 'skrzynka' }], t), 'skrzynka');
+    const dict = {
+        'shopping.unit_pcs_short': 'szt.',
+        'shopping.unit_pkg_short': 'opak.',
+        'shopping.unit_kg_short': 'kg',
+        'shopping.unit_jar_short': 'słoik',
+        'shopping.unit_jar_short_one': 'słoik',
+        'shopping.unit_jar_short_few': 'słoiki',
+        'shopping.unit_jar_short_many': 'słoików',
+        'shopping.unit_jar_short_other': 'słoika',
+        'shopping.unit_bag_short': 'torebka',
+        'shopping.unit_bag_short_one': 'torebka',
+        'shopping.unit_bag_short_few': 'torebki',
+        'shopping.unit_bag_short_many': 'torebek',
+        'shopping.unit_bag_short_other': 'torebki',
+    };
+    const t = (key, params) => {
+        const n = params?.count;
+        if (typeof n === 'number') {
+            const form = new Intl.PluralRules('pl').select(n);
+            return dict[`${key}_${form}`] ?? dict[`${key}_other`] ?? dict[key] ?? key;
+        }
+        return dict[key] ?? key;
+    };
+    assert.equal(unitShortSuffix('pcs', [], t, '1'), 'szt.');
+    assert.equal(unitShortSuffix('pkg', [], t, '2'), 'opak.');
+    assert.equal(unitShortSuffix('jar', [], t, '1'), 'słoik');
+    assert.equal(unitShortSuffix('jar', [], t, '2'), 'słoiki');
+    assert.equal(unitShortSuffix('jar', [], t, '5'), 'słoików');
+    assert.equal(unitShortSuffix('bag', [], t, '1'), 'torebka');
+    assert.equal(unitShortSuffix('bag', [], t, '3'), 'torebki');
+    assert.equal(unitShortSuffix('crate', [{ slug: 'crate', name: 'skrzynka' }], t, '2'), 'skrzynka');
     assert.equal(displayItemQuantity({ quantity: '2 pcs', quantityMode: 'structured', quantityAmount: '2', quantityUnit: 'pcs' }, [], t), '2 szt.');
     assert.equal(displayItemQuantity({ quantity: '1 pkg', quantityMode: 'structured', quantityAmount: '1', quantityUnit: 'pkg' }, [], t), '1 opak.');
     assert.equal(
         displayItemQuantity({ quantity: '10 pcs', quantityMode: 'structured', quantityAmount: '10', quantityUnit: 'pcs' }, [], t),
         '10 szt.',
+    );
+    assert.equal(displayItemQuantity({ quantity: '1 jar', quantityMode: 'structured', quantityAmount: '1', quantityUnit: 'jar' }, [], t), '1 słoik');
+    assert.equal(displayItemQuantity({ quantity: '2 jar', quantityMode: 'structured', quantityAmount: '2', quantityUnit: 'jar' }, [], t), '2 słoiki');
+    assert.equal(
+        displayItemQuantity({ quantity: '5 bag', quantityMode: 'structured', quantityAmount: '5', quantityUnit: 'bag' }, [], t),
+        '5 torebek',
     );
     assert.equal(displayItemQuantity({ quantity: '3 zgrzewki', quantityMode: null, quantityAmount: null, quantityUnit: null }, [], t), '3 zgrzewki');
     assert.equal(displayItemQuantity({ quantity: '2', quantityMode: 'structured', quantityAmount: '2', quantityUnit: null }, [], t), '2');

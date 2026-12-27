@@ -729,5 +729,8 @@
     "unit_boxes_full": "Dozen",
     "maintenance_empty_upcoming": "Geen gepland onderhoud.",
     "maintenance_empty_recent": "Nog geen uitgevoerd onderhoud.",
-    "maintenance_empty_repair": "Er is niets in reparatie."
+    "maintenance_empty_repair": "Er is niets in reparatie.",
+    "save_product": "Product opslaan",
+    "warehouse_label": "Magazijn",
+    "tracking_advanced": "Registratie"
 }

@@ -274,7 +274,7 @@ final class InventoryWarehouseCatalog
         $walk = $location;
         $guard = 0;
         while ($walk && $guard++ < 5) {
-            array_unshift($parts, ['id' => $walk->id, 'key' => $walk->key, 'name' => $walk->name, 'publicId' => $walk->public_id]);
+            array_unshift($parts, ['id' => $walk->id, 'key' => $walk->key, 'name' => $walk->name, 'isDefault' => (bool) $walk->is_default, 'publicId' => $walk->public_id]);
             $walk = $walk->parent_id ? InventoryLocation::withoutGlobalScopes()->find($walk->parent_id) : null;
         }
         $warehouse = $location->warehouse_id

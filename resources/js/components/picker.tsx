@@ -22,6 +22,7 @@ export function Picker({
     multi = false,
     searchable = true,
     onCreate,
+    createActionLabel,
     placeholder,
     fallbackIcon = Store,
     id,
@@ -44,6 +45,7 @@ export function Picker({
     // Return a string to select that value (an async create). Return null to keep the list unchanged.
     // Return nothing and the typed name is selected, which is what a shop name does.
     onCreate?: (name: string) => void | string | null | Promise<void | string | null>;
+    createActionLabel?: string;
     placeholder?: string;
     fallbackIcon?: PickerIcon;
     id?: string; // set on the control, so a <Label htmlFor={id}> names it
@@ -64,13 +66,18 @@ export function Picker({
     const controlled = controlledOpen !== undefined;
     const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
     const open = controlled ? controlledOpen : uncontrolledOpen;
-    const setOpen = useCallback((value: boolean | ((current: boolean) => boolean)) => {
-        const next = typeof value === 'function' ? value(open) : value;
-        if (!controlled) setUncontrolledOpen(next);
-        onOpenChange?.(next);
-    }, [controlled, onOpenChange, open]);
+    const setOpen = useCallback(
+        (value: boolean | ((current: boolean) => boolean)) => {
+            const next = typeof value === 'function' ? value(open) : value;
+            if (!controlled) setUncontrolledOpen(next);
+            onOpenChange?.(next);
+        },
+        [controlled, onOpenChange, open],
+    );
     const [query, setQuery] = useState('');
     const [creating, setCreating] = useState(false);
+    const [namingCreate, setNamingCreate] = useState(false);
+    const [createName, setCreateName] = useState('');
     const listId = useId();
     const rootRef = useRef<HTMLDivElement>(null);
     const controlRef = useRef<HTMLButtonElement>(null);
@@ -89,6 +96,8 @@ export function Picker({
     const close = () => {
         setOpen(false);
         setQuery('');
+        setNamingCreate(false);
+        setCreateName('');
         controlRef.current?.focus();
     };
     // Escape closes the open list, and ONLY the list. The drawers/dialogs around a Picker (Radix/vaul)
@@ -108,6 +117,10 @@ export function Picker({
         window.addEventListener('keydown', onEscape, true);
         return () => window.removeEventListener('keydown', onEscape, true);
     }, [open, setOpen]);
+    useEffect(() => {
+        if (!open) return;
+        rootRef.current?.scrollIntoView({ block: 'nearest' });
+    }, [open]);
 
     const byValue = new Map(options.map((o) => [o.value, o]));
     const labelFor = (v: string) => byValue.get(v)?.label ?? v;
@@ -125,8 +138,8 @@ export function Picker({
             close();
         }
     };
-    const create = async () => {
-        const name = query.trim();
+    const create = async (raw?: string) => {
+        const name = (raw ?? query).trim();
         if (!name || creating) return;
         setCreating(true);
         try {
@@ -135,6 +148,8 @@ export function Picker({
             const value = typeof created === 'string' && created !== '' ? created : name;
             onChange(multi ? [...selected, value] : [value]);
             setQuery('');
+            setCreateName('');
+            setNamingCreate(false);
             if (!multi) close();
         } finally {
             setCreating(false);
@@ -222,30 +237,75 @@ export function Picker({
                             />
                         </div>
                     )}
-                    <div id={listId} role="listbox" aria-multiselectable={multi || undefined} data-testid={listTestId} className="max-h-56 overflow-y-auto py-1">
+                    {createActionLabel && onCreate && !namingCreate ? (
+                        <button
+                            type="button"
+                            onClick={() => setNamingCreate(true)}
+                            className="hover:bg-surface-card focus-visible:ring-ring border-border flex min-h-11 w-full items-center gap-2.5 border-b px-3 py-2 text-left focus-visible:ring-2 focus-visible:outline-hidden"
+                        >
+                            <Plus className="text-primary size-4 shrink-0" />
+                            <span className="text-primary text-sm">{createActionLabel}</span>
+                        </button>
+                    ) : null}
+                    {createActionLabel && onCreate && namingCreate ? (
+                        <div className="border-border flex items-center gap-2 border-b px-3 py-2">
+                            <input
+                                value={createName}
+                                onChange={(e) => setCreateName(e.target.value)}
+                                maxLength={60}
+                                autoFocus
+                                className="border-input bg-background min-h-11 min-w-0 flex-1 rounded-lg border px-3 text-base md:text-sm"
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        void create(createName);
+                                    }
+                                }}
+                            />
+                            <button
+                                type="button"
+                                disabled={creating || createName.trim() === ''}
+                                onClick={() => void create(createName)}
+                                className="text-primary min-h-11 shrink-0 px-2 text-sm font-medium disabled:opacity-50"
+                            >
+                                {createActionLabel}
+                            </button>
+                        </div>
+                    ) : null}
+                    <div
+                        id={listId}
+                        role="listbox"
+                        aria-multiselectable={multi || undefined}
+                        data-testid={listTestId}
+                        className="max-h-56 overflow-y-auto py-1"
+                    >
                         {shown.map((o, index) => {
                             const Icon = o.icon ?? fallbackIcon;
                             const on = selected.includes(o.value);
                             const heading = o.group && o.group !== shown[index - 1]?.group ? o.group : null;
                             return (
                                 <div key={o.value}>
-                                    {heading && <p className="text-muted-foreground px-3 pt-2 pb-1 text-xs font-semibold tracking-wide uppercase">{heading}</p>}
-                                <button
-                                    type="button"
-                                    role="option"
-                                    aria-selected={on}
-                                    aria-pressed={on}
-                                    data-testid={optionTestId?.(o.value)}
-                                    onClick={() => toggle(o.value)}
-                                    className="hover:bg-surface-card focus-visible:ring-ring flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-left focus-visible:ring-2 focus-visible:outline-hidden"
-                                >
-                                    <Icon className="text-primary size-4 shrink-0" />
-                                    <span className="min-w-0 flex-1">
-                                        <span className="text-primary block truncate text-sm">{o.label}</span>
-                                        {o.hint && <span className="text-muted-foreground block truncate text-xs">{o.hint}</span>}
-                                    </span>
-                                    {on && <Check className="text-primary size-4 shrink-0" />}
-                                </button>
+                                    {heading && (
+                                        <p className="text-muted-foreground px-3 pt-2 pb-1 text-xs font-semibold tracking-wide uppercase">
+                                            {heading}
+                                        </p>
+                                    )}
+                                    <button
+                                        type="button"
+                                        role="option"
+                                        aria-selected={on}
+                                        aria-pressed={on}
+                                        data-testid={optionTestId?.(o.value)}
+                                        onClick={() => toggle(o.value)}
+                                        className="hover:bg-surface-card focus-visible:ring-ring flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-left focus-visible:ring-2 focus-visible:outline-hidden"
+                                    >
+                                        <Icon className="text-primary size-4 shrink-0" />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="text-primary block text-sm break-words">{o.label}</span>
+                                            {o.hint && <span className="text-muted-foreground block text-xs break-words">{o.hint}</span>}
+                                        </span>
+                                        {on && <Check className="text-primary size-4 shrink-0" />}
+                                    </button>
                                 </div>
                             );
                         })}
@@ -261,7 +321,9 @@ export function Picker({
                                 <span className="text-primary text-sm">{t('common.add_named', { name: query.trim() })}</span>
                             </button>
                         )}
-                        {shown.length === 0 && !canCreate && <div className="text-muted-foreground px-3 py-3 text-sm">{t('common.no_matches')}</div>}
+                        {shown.length === 0 && !canCreate && !createActionLabel && (
+                            <div className="text-muted-foreground px-3 py-3 text-sm">{t('common.no_matches')}</div>
+                        )}
                     </div>
                 </div>
             )}

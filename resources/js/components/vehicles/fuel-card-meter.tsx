@@ -1,7 +1,7 @@
-import { useT } from '@/lib/i18n';
 import {
     axisPercent,
     axisTone,
+    formatLocalePercent,
     moneyMinor,
     statusLabel,
     toneClass,
@@ -9,37 +9,44 @@ import {
     type FuelCard,
     type FuelCardPeriod,
 } from '@/lib/fuel-cards';
+import { useT } from '@/lib/i18n';
 
 export function FuelCardMeters({ card, period }: { card: FuelCard; period: FuelCardPeriod }) {
     const t = useT();
+    const showMoney = period.moneyAvailableMinor != null || period.moneyUsedMinor > 0;
+    const showVolume = period.volumeAvailableNl != null || period.volumeUsedNl > 0;
     return (
         <div className="flex flex-col gap-3">
-            <AxisMeter
-                label={t('vehicles.fuel_card_axis_money')}
-                usedLabel={moneyMinor(period.moneyUsedMinor, card.currency)}
-                remainingLabel={
-                    period.moneyRemainingMinor == null
-                        ? t('vehicles.fuel_card_no_money_limit')
-                        : period.moneyRemainingMinor < 0
-                          ? t('vehicles.fuel_card_over_amount', { amount: moneyMinor(period.moneyOverspendMinor, card.currency) })
-                          : t('vehicles.fuel_card_remaining_amount', { amount: moneyMinor(period.moneyRemainingMinor, card.currency) })
-                }
-                used={period.moneyUsedMinor}
-                available={period.moneyAvailableMinor}
-            />
-            <AxisMeter
-                label={t('vehicles.fuel_card_axis_volume')}
-                usedLabel={volumeTextCard(period.volumeUsedNl, card.volumeUnit, t)}
-                remainingLabel={
-                    period.volumeRemainingNl == null
-                        ? t('vehicles.fuel_card_no_volume_limit')
-                        : period.volumeRemainingNl < 0
-                          ? t('vehicles.fuel_card_over_amount', { amount: volumeTextCard(period.volumeOverspendNl, card.volumeUnit, t) })
-                          : t('vehicles.fuel_card_remaining_amount', { amount: volumeTextCard(period.volumeRemainingNl, card.volumeUnit, t) })
-                }
-                used={period.volumeUsedNl}
-                available={period.volumeAvailableNl}
-            />
+            {showMoney && (
+                <AxisMeter
+                    label={t('vehicles.fuel_card_axis_money')}
+                    usedLabel={moneyMinor(period.moneyUsedMinor, card.currency)}
+                    remainingLabel={
+                        period.moneyRemainingMinor == null
+                            ? t('vehicles.fuel_card_no_money_limit')
+                            : period.moneyRemainingMinor < 0
+                              ? t('vehicles.fuel_card_over_amount', { amount: moneyMinor(period.moneyOverspendMinor, card.currency) })
+                              : t('vehicles.fuel_card_remaining_amount', { amount: moneyMinor(period.moneyRemainingMinor, card.currency) })
+                    }
+                    used={period.moneyUsedMinor}
+                    available={period.moneyAvailableMinor}
+                />
+            )}
+            {showVolume && (
+                <AxisMeter
+                    label={t('vehicles.fuel_card_axis_volume')}
+                    usedLabel={volumeTextCard(period.volumeUsedNl, card.volumeUnit, t)}
+                    remainingLabel={
+                        period.volumeRemainingNl == null
+                            ? t('vehicles.fuel_card_no_volume_limit')
+                            : period.volumeRemainingNl < 0
+                              ? t('vehicles.fuel_card_over_amount', { amount: volumeTextCard(period.volumeOverspendNl, card.volumeUnit, t) })
+                              : t('vehicles.fuel_card_remaining_amount', { amount: volumeTextCard(period.volumeRemainingNl, card.volumeUnit, t) })
+                    }
+                    used={period.volumeUsedNl}
+                    available={period.volumeAvailableNl}
+                />
+            )}
         </div>
     );
 }
@@ -84,7 +91,7 @@ function AxisMeter({
             <p className="text-muted-foreground text-xs">
                 {unlimited
                     ? t('vehicles.fuel_card_usage_only', { used: usedLabel })
-                    : `${pct}% · ${statusLabel(t, tone, false)} · ${remainingLabel}`}
+                    : `${formatLocalePercent(pct ?? 0)} · ${statusLabel(t, tone, false)} · ${remainingLabel}`}
             </p>
         </div>
     );

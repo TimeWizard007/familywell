@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
 import { test } from 'node:test';
 
-import { qtyWithUnit, signedQtyWithUnit, unitLabel, unitName } from './inventory.ts';
+register(new URL('./inventory-node-loader.mjs', import.meta.url));
+
+const { qtyWithUnit, signedQtyWithUnit, unitLabel, unitName } = await import('./inventory.ts');
 
 const dict = {
     'inventory.unit_pieces': 'szt.',

@@ -248,7 +248,14 @@ class CalendarEvent extends Model
             }
         });
 
-        return $v->validate();
+        $data = $v->validate();
+        foreach (['title', 'notes'] as $field) {
+            if (isset($data[$field]) && is_string($data[$field])) {
+                $data[$field] = Ics::storedText($data[$field]);
+            }
+        }
+
+        return $data;
     }
 
     private static function peopleBelongHere(array $people): bool

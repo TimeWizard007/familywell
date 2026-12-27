@@ -77,7 +77,14 @@ class IcsImport
             }
         }
 
-        $text = fn ($p, int $max) => isset($p) && trim((string) $p) !== '' ? mb_substr(trim((string) $p), 0, $max) : null;
+        $text = function ($p, int $max) {
+            if (! isset($p)) {
+                return null;
+            }
+            $clean = trim((string) Ics::storedText((string) $p));
+
+            return $clean !== '' ? mb_substr($clean, 0, $max) : null;
+        };
 
         return [
             'title' => $text($ev->SUMMARY, 255) ?? '',

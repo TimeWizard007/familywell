@@ -248,6 +248,7 @@ class VehicleAnalytics
                     ->selectRaw('MIN(spending_spends.spent_at) as mn, MAX(spending_spends.spent_at) as mx')
                     ->first();
                 $fillBounds = $vehicle->fuelEntries()
+                    ->reorder()
                     ->selectRaw('MIN(filled_on) as mn, MAX(filled_on) as mx')
                     ->first();
                 $dates = array_filter([

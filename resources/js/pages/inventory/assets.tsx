@@ -1,13 +1,14 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, MapPin, Package, Plus, Search, Tag, Warehouse } from 'lucide-react';
 
+import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { Picker } from '@/components/picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
+import { locLabel, warehouseLabel } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -21,7 +22,10 @@ type AssetRow = {
     status: string;
     condition: string | null;
     location: string | null;
+    locationKey?: string | null;
+    locationIsDefault?: boolean;
     warehouse: string | null;
+    warehouseKey?: string | null;
 };
 type Filters = {
     product?: string | null;
@@ -152,7 +156,10 @@ export default function InventoryAssets({
                         <Label>{t('inventory.view_warehouses')}</Label>
                         <Picker
                             fallbackIcon={Warehouse}
-                            options={[{ value: '', label: t('inventory.filter_all') }, ...warehouses.map((w) => ({ value: String(w.id), label: w.name }))]}
+                            options={[
+                                { value: '', label: t('inventory.filter_all') },
+                                ...warehouses.map((w) => ({ value: String(w.id), label: w.name })),
+                            ]}
                             selected={[filters.warehouse ? String(filters.warehouse) : '']}
                             onChange={(v) => apply({ warehouse: v[0] ?? '', location: '' })}
                         />
@@ -161,7 +168,10 @@ export default function InventoryAssets({
                         <Label>{t('inventory.filter_location')}</Label>
                         <Picker
                             fallbackIcon={MapPin}
-                            options={[{ value: '', label: t('inventory.filter_all') }, ...visibleLocations.map((l) => ({ value: String(l.id), label: l.name }))]}
+                            options={[
+                                { value: '', label: t('inventory.filter_all') },
+                                ...visibleLocations.map((l) => ({ value: String(l.id), label: l.name })),
+                            ]}
                             selected={[filters.location ? String(filters.location) : '']}
                             onChange={(v) => apply({ location: v[0] ?? '' })}
                         />
@@ -231,14 +241,33 @@ export default function InventoryAssets({
                     </div>
                 </div>
                 {assets.length === 0 ? (
-                    <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-10 text-center text-sm">{t('inventory.no_assets')}</p>
+                    <p className="text-muted-foreground bg-surface-card rounded-xl border px-4 py-10 text-center text-sm">
+                        {t('inventory.no_assets')}
+                    </p>
                 ) : (
                     <div className="flex flex-col gap-2">
                         {assets.map((asset) => (
                             <Link key={asset.id} href={`/m/inventory/assets/${asset.id}`} className="bg-surface-card rounded-xl border px-3 py-3">
                                 <span className="text-primary block truncate text-sm font-medium">{asset.name || asset.product}</span>
                                 <span className="text-muted-foreground block truncate text-xs">
-                                    {[asset.product, asset.brand, asset.serialNumber, asset.assetTag, t(`inventory.asset_status_${asset.status}`), asset.warehouse, asset.location]
+                                    {[
+                                        asset.product,
+                                        asset.brand,
+                                        asset.serialNumber,
+                                        asset.assetTag,
+                                        t(`inventory.asset_status_${asset.status}`),
+                                        asset.warehouse ? warehouseLabel(t, { key: asset.warehouseKey, name: asset.warehouse }) : null,
+                                        asset.locationKey
+                                            ? locLabel(t, asset.locationKey, {
+                                                  [asset.locationKey]: {
+                                                      key: asset.locationKey,
+                                                      name: asset.location ?? '',
+                                                      icon: '',
+                                                      isDefault: Boolean(asset.locationIsDefault),
+                                                  },
+                                              })
+                                            : asset.location,
+                                    ]
                                         .filter(Boolean)
                                         .join(' · ')}
                                 </span>

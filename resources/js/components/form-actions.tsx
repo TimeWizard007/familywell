@@ -12,11 +12,13 @@ import type { ReactNode } from 'react';
 // The offset is the same "clear of the tab bar" expression add-to-home-screen-hint.tsx uses
 // (5rem + safe-area inset). From md: there is no tab bar, so the row goes back to normal flow.
 // Drawer forms don't need this: ResponsiveModal already pins its footer.
-export function FormActions({ children, className }: { children: ReactNode; className?: string }) {
+export function FormActions({ children, className, sticky = true }: { children: ReactNode; className?: string; sticky?: boolean }) {
     return (
         <div
             className={cn(
-                'bg-background/95 sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center gap-3 px-4 py-3 backdrop-blur',
+                sticky
+                    ? 'bg-background/95 sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center gap-3 px-4 py-3 backdrop-blur'
+                    : 'flex items-center gap-3 py-1',
                 'md:static md:mx-0 md:px-0 md:py-0 md:backdrop-blur-none',
                 className,
             )}

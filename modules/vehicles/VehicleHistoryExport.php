@@ -158,7 +158,7 @@ class VehicleHistoryExport
         if (! $v->photo_path) {
             return null;
         }
-        $disk = Storage::disk('r2');
+        $disk = Storage::disk(StoredImage::disk());
         foreach ([StoredImage::thumbPath($v->photo_path), $v->photo_path] as $path) {
             $bytes = rescue(fn () => $disk->get($path), null, false);
             if (is_string($bytes) && str_starts_with($bytes, "\xFF\xD8\xFF")) {

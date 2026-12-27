@@ -237,6 +237,10 @@ class VehiclesServiceProvider extends ServiceProvider
                 Route::post('/fuel-cards/{card}/restore', [FuelCardsController::class, 'restore'])->name('fuel-cards.restore');
                 Route::get('/fuel-cards/{card}/periods', [FuelCardsController::class, 'periods'])->name('fuel-cards.periods');
                 Route::post('/fuel-cards/{card}/adjust', [FuelCardsController::class, 'adjust'])->name('fuel-cards.adjust');
+                Route::post('/fuel-cards/{card}/usage-preview', [FuelCardUsagesController::class, 'preview'])->name('fuel-cards.usage-preview');
+                Route::post('/fuel-cards/{card}/usages', [FuelCardUsagesController::class, 'store'])->name('fuel-cards.usages.store');
+                Route::patch('/fuel-cards/{card}/usages/{usage}', [FuelCardUsagesController::class, 'update'])->name('fuel-cards.usages.update');
+                Route::delete('/fuel-cards/{card}/usages/{usage}', [FuelCardUsagesController::class, 'destroy'])->name('fuel-cards.usages.destroy');
                 // FW-007 P2: explicit existing-expense conversion. STATIC paths before `/{vehicle}`.
                 Route::get('/fuel-conversions', [FuelExpenseConversionController::class, 'index'])->name('fuel-conversions.index');
                 Route::get('/fuel-conversions/new', [FuelExpenseConversionController::class, 'create'])->name('fuel-conversions.create');

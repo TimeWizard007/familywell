@@ -21,11 +21,7 @@ final class InventoryAssetFiles
 
     public static function disk(): string
     {
-        if (app()->environment('testing') || filled(config('filesystems.disks.r2.key'))) {
-            return 'r2';
-        }
-
-        return 'local';
+        return StoredImage::disk();
     }
 
     public const DOCUMENT_MAX_KB = 12288;

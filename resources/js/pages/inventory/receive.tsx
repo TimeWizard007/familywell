@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScanLink } from '@/components/scan-link';
 import { clearScanDraft, readScanDraft } from '@/lib/scan-draft';
 
+import { LocaleDateHint } from '@/components/locale-date-hint';
 import { Picker } from '@/components/picker';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,11 +14,11 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { invDate, unitLabel } from '@/lib/inventory';
+import { byKey, invDate, locationCrumb, unitLabel, type InvLocation } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
-type Location = { id: number; key: string; name: string; breadcrumb?: { warehouse?: { name?: string }; locations?: { name: string }[] } };
+type Location = InvLocation & { id: number };
 type QueueRow = {
     id: number;
     product: string | null;
@@ -227,10 +228,7 @@ function AssetReceiveForm({
                     fallbackIcon={MapPin}
                     options={locations.map((location) => ({
                         value: String(location.id),
-                        label:
-                            [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)]
-                                .filter(Boolean)
-                                .join(' / ') || location.name,
+                        label: locationCrumb(t, location, byKey(locations)),
                     }))}
                     selected={[locationId]}
                     onChange={(next) => setLocationId(next[0] ?? locationId)}
@@ -344,10 +342,7 @@ function ReceiveForm({
                             fallbackIcon={MapPin}
                             options={locations.map((location) => ({
                                 value: String(location.id),
-                                label:
-                                    [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)]
-                                        .filter(Boolean)
-                                        .join(' / ') || location.name,
+                                label: locationCrumb(t, location, byKey(locations)),
                             }))}
                             selected={[line.location_id]}
                             onChange={(next) =>
@@ -362,6 +357,7 @@ function ReceiveForm({
                             value={line.expires_on}
                             onChange={(e) => setLines((cur) => cur.map((l, i) => (i === index ? { ...l, expires_on: e.target.value } : l)))}
                         />
+                        <LocaleDateHint value={line.expires_on} />
                     </div>
                     <div className="flex flex-col gap-1">
                         <Label>{t('inventory.lot_code')}</Label>

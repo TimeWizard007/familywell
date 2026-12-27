@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { invDate } from '@/lib/inventory';
+import { invDate, locLabel, warehouseLabel } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { currencyOptions, money } from '@/lib/money';
 import type { BreadcrumbItem } from '@/types';
@@ -57,6 +57,9 @@ type Asset = {
     notes: string | null;
     location: string | null;
     warehouse: string | null;
+    warehouseKey?: string | null;
+    locationKey?: string | null;
+    locationIsDefault?: boolean;
     locationId: number | null;
     purchasedOn?: string | null;
     purchaseAmount?: number | null;
@@ -90,7 +93,7 @@ type Asset = {
     timeline?: { kind: string; action: string; eventOn: string | null; recordedAt: string | null; title?: string; toStatus?: string | null }[];
 };
 type History = { id: number; action: string; type: string | null; at: string | null; fromStatus: string | null; toStatus: string | null };
-type Loc = { id: number; name: string; warehouseId?: number | null };
+type Loc = { id: number; name: string; key?: string; isDefault?: boolean; warehouseId?: number | null };
 type Section = 'overview' | 'purchase' | 'warranty' | 'files' | 'service' | 'spends' | 'lifecycle' | 'history';
 
 const TYPES = ['inspection', 'preventive', 'repair', 'replacement', 'cleaning', 'upgrade', 'other'];
@@ -126,7 +129,7 @@ export default function InventoryAssetPage({
     documentPage?: InventoryPageMeta;
     photoPage?: InventoryPageMeta;
     locations: Loc[];
-    warehouses: { id: number; name: string }[];
+    warehouses: { id: number; name: string; key?: string | null }[];
     familyId?: number;
     canManage?: boolean;
     spendPicker?: {
@@ -288,7 +291,21 @@ export default function InventoryAssetPage({
                             </p>
                             <p className="text-sm">
                                 <span className="text-muted-foreground block text-xs">{t('inventory.location_label')}</span>
-                                {[asset.warehouse, asset.location].filter(Boolean).join(' / ') || '—'}
+                                {[
+                                    asset.warehouse ? warehouseLabel(t, { key: asset.warehouseKey, name: asset.warehouse }) : null,
+                                    asset.locationKey
+                                        ? locLabel(t, asset.locationKey, {
+                                              [asset.locationKey]: {
+                                                  key: asset.locationKey,
+                                                  name: asset.location ?? '',
+                                                  icon: '',
+                                                  isDefault: Boolean(asset.locationIsDefault),
+                                              },
+                                          })
+                                        : asset.location,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' / ') || '—'}
                             </p>
                         </section>
                         <form onSubmit={save} className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
@@ -870,7 +887,7 @@ export default function InventoryAssetPage({
                                 <Label>{t('inventory.transfer_assets')}</Label>
                                 <Picker
                                     fallbackIcon={Warehouse}
-                                    options={warehouses.map((w) => ({ value: String(w.id), label: w.name }))}
+                                    options={warehouses.map((w) => ({ value: String(w.id), label: warehouseLabel(t, w) }))}
                                     selected={[warehouseId]}
                                     onChange={(v) => {
                                         const next = v[0] ?? '';
@@ -883,7 +900,26 @@ export default function InventoryAssetPage({
                                 />
                                 <Picker
                                     fallbackIcon={MapPin}
-                                    options={destLocations.map((l) => ({ value: String(l.id), label: l.name }))}
+                                    options={destLocations.map((l) => ({
+                                        value: String(l.id),
+                                        label: l.key
+                                            ? locLabel(
+                                                  t,
+                                                  l.key,
+                                                  Object.fromEntries(
+                                                      locations.map((row) => [
+                                                          row.key ?? String(row.id),
+                                                          {
+                                                              key: row.key ?? String(row.id),
+                                                              name: row.name,
+                                                              icon: '',
+                                                              isDefault: Boolean(row.isDefault),
+                                                          },
+                                                      ]),
+                                                  ),
+                                              )
+                                            : l.name,
+                                    }))}
                                     selected={[to]}
                                     onChange={(v) => setTo(v[0] ?? to)}
                                 />
@@ -901,13 +937,32 @@ export default function InventoryAssetPage({
                                 <Label>{t('inventory.restore_asset')}</Label>
                                 <Picker
                                     fallbackIcon={Warehouse}
-                                    options={warehouses.map((w) => ({ value: String(w.id), label: w.name }))}
+                                    options={warehouses.map((w) => ({ value: String(w.id), label: warehouseLabel(t, w) }))}
                                     selected={[restoreWarehouse]}
                                     onChange={(v) => setRestoreWarehouse(v[0] ?? '')}
                                 />
                                 <Picker
                                     fallbackIcon={MapPin}
-                                    options={restoreLocations.map((l) => ({ value: String(l.id), label: l.name }))}
+                                    options={restoreLocations.map((l) => ({
+                                        value: String(l.id),
+                                        label: l.key
+                                            ? locLabel(
+                                                  t,
+                                                  l.key,
+                                                  Object.fromEntries(
+                                                      locations.map((row) => [
+                                                          row.key ?? String(row.id),
+                                                          {
+                                                              key: row.key ?? String(row.id),
+                                                              name: row.name,
+                                                              icon: '',
+                                                              isDefault: Boolean(row.isDefault),
+                                                          },
+                                                      ]),
+                                                  ),
+                                              )
+                                            : l.name,
+                                    }))}
                                     selected={[restore.data.location_id]}
                                     onChange={(v) => restore.setData('location_id', v[0] ?? '')}
                                 />

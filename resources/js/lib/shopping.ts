@@ -306,12 +306,27 @@ export const unitSuffix = (unit: string | null, units: { slug: string; name: str
     return units.find((u) => u.slug === unit)?.name ?? unit;
 };
 
+type UnitLabelFn = (key: string, params?: Record<string, string | number>) => string;
+
+const countedAmount = (amount?: string | null): number | undefined => {
+    const canonical = parseAmount(amount ?? '');
+    if (!canonical) return undefined;
+    const n = Number(canonical);
+    return Number.isFinite(n) ? n : undefined;
+};
+
 /** Short locale label for compact quantity display. Canonical keys stay unchanged. */
-export const unitShortSuffix = (unit: string | null, units: { slug: string; name: string }[], t: (key: string) => string): string | null => {
+export const unitShortSuffix = (
+    unit: string | null,
+    units: { slug: string; name: string }[],
+    t: UnitLabelFn,
+    amount?: string | null,
+): string | null => {
     if (!unit) return null;
     if ((BUILTIN_UNIT_KEYS as readonly string[]).includes(unit)) {
         const key = `shopping.unit_${unit}_short`;
-        const short = t(key);
+        const count = countedAmount(amount);
+        const short = count === undefined ? t(key) : t(key, { count });
         return short === key ? unit : short;
     }
     return units.find((u) => u.slug === unit)?.name ?? unit;
@@ -325,13 +340,9 @@ export type DisplayQuantityItem = {
 };
 
 /** Compact quantity for lists, steppers, and previews. Free text and custom names stay as stored. */
-export const displayItemQuantity = (
-    item: DisplayQuantityItem,
-    units: { slug: string; name: string }[],
-    t: (key: string) => string,
-): string | null => {
+export const displayItemQuantity = (item: DisplayQuantityItem, units: { slug: string; name: string }[], t: UnitLabelFn): string | null => {
     if (item.quantityMode === 'structured' && item.quantityAmount) {
-        return composeQuantity(item.quantityAmount, unitShortSuffix(item.quantityUnit ?? null, units, t)) || item.quantity;
+        return composeQuantity(item.quantityAmount, unitShortSuffix(item.quantityUnit ?? null, units, t, item.quantityAmount)) || item.quantity;
     }
     return item.quantity;
 };

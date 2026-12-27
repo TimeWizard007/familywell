@@ -2,6 +2,7 @@
 
 namespace Modules\Shopping;
 
+use App\Support\Media\StoredImage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -10,7 +11,7 @@ use Illuminate\Support\Str;
 
 /**
  * Weekly sweep for shop logos (user, 2026-11-03: "store them, and do a weekly sweep for new store icons"). Shop names
- * no brand matched are looked up once, for everyone, and the logo stored on R2: the app never fetches a logo while
+ * no brand matched are looked up once, for everyone, and the logo stored on the media disk: the app never fetches a logo while
  * someone waits, and a name is looked up once however many families use it.
  *
  * Trust rules (from the 2026-11-03 tests): only a Wikidata item whose label is the name and whose description says
@@ -106,7 +107,10 @@ class FindShopLogos extends Command
             }
             if ($png) {
                 $path = 'brands/x-'.Str::slug($label).'.png';
-                Storage::disk('r2')->put($path, $png);
+                $disk = Storage::disk(StoredImage::disk());
+                if (! $disk->put($path, $png) || ! $disk->exists($path)) {
+                    continue;
+                }
 
                 return ['name' => $label, 'path' => $path, 'source' => $source];
             }

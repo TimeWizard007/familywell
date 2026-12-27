@@ -72,6 +72,7 @@ final class FuelRefuel
                 self::syncSpend($vehicle, $entry->fresh(), $actor, $payload['create_expense']);
             }
             self::replayCards(array_unique([...$beforeCards, (int) $entry->fuel_card_id]));
+            FuelCardUsageService::syncFromFill($entry->fresh());
 
             return $entry->fresh();
         });
@@ -84,14 +85,17 @@ final class FuelRefuel
         return $updated;
     }
 
-    public static function delete(VehicleFuelEntry $entry): void
+    public static function delete(VehicleFuelEntry $entry, bool $fromUsage = false): void
     {
-        DB::transaction(function () use ($entry) {
+        DB::transaction(function () use ($entry, $fromUsage) {
             self::lockCards([(int) $entry->fuel_card_id]);
             $entry = VehicleFuelEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
             $cardId = $entry->fuel_card_id;
             $link = VehicleExpenseLink::query()->where('fuel_entry_id', $entry->id)->first();
             $conversion = FuelConversion::query()->where('fuel_entry_id', $entry->id)->where('status', 'converted')->first();
+            if (! $fromUsage) {
+                FuelCardUsageService::deleteFromFill($entry);
+            }
             $entry->delete();
             if ($link && ! $conversion) {
                 Spend::withoutGlobalScope('household')->whereKey($link->spend_id)->first()?->delete();
@@ -100,9 +104,9 @@ final class FuelRefuel
         });
     }
 
-    public static function restore(VehicleFuelEntry $entry): void
+    public static function restore(VehicleFuelEntry $entry, bool $fromUsage = false): void
     {
-        DB::transaction(function () use ($entry) {
+        DB::transaction(function () use ($entry, $fromUsage) {
             self::lockCards([(int) $entry->fuel_card_id]);
             $entry = VehicleFuelEntry::withTrashed()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
             $entry->restore();
@@ -110,6 +114,9 @@ final class FuelRefuel
             $conversion = FuelConversion::query()->where('fuel_entry_id', $entry->id)->where('status', 'converted')->first();
             if ($link && ! $conversion) {
                 Spend::withoutGlobalScope('household')->onlyTrashed()->whereKey($link->spend_id)->first()?->restore();
+            }
+            if (! $fromUsage) {
+                FuelCardUsageService::restoreFromFill($entry);
             }
             self::replayCards(array_filter([(int) $entry->fuel_card_id]));
         });

@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Spending\Currencies;
+use Modules\Spending\SpendSetting;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -49,6 +51,12 @@ class VehiclesController extends Controller
             'canManage' => $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
             'canCreateFuelCard' => FuelCardAccess::canCreate($request->user()),
             'fuelCards' => $fuelCards,
+            'fuelCardVehicles' => Vehicle::query()->orderBy('make')->orderBy('model')->get()
+                ->map(fn (Vehicle $v) => ['id' => $v->id, 'name' => trim("{$v->make} {$v->model}")])->values(),
+            'canExpense' => app(ModuleRegistry::class)->isEnabled('spending', (int) CurrentFamily::id()),
+            'currencies' => Currencies::ALL,
+            'defaultCurrency' => SpendSetting::defaultCurrency() ?? Currencies::FALLBACK,
+            'today' => FamilyClock::today(),
         ]);
     }
 

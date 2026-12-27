@@ -1,5 +1,42 @@
 [
     {
+        "version": "1.29",
+        "date": "2026-12-27",
+        "items": [
+            {
+                "module": "inventory",
+                "title": "Add a product with quantity and place",
+                "text": "New products start with name, category, quantity, unit, warehouse and location. Tracking stays optional.",
+                "href": "/m/inventory/products"
+            },
+            {
+                "module": "vehicles",
+                "title": "Record fuel-card usage without a car",
+                "text": "Add usage from My Cars or a fuel card, see the remaining allowance as you type, and keep vehicle fill-ups separate.",
+                "href": "/m/vehicles"
+            },
+            {
+                "module": "shopping",
+                "title": "Select products, then confirm",
+                "text": "Lists keep the usual add, quantity and grouping controls. Select products, confirm once, and mixed lists say what will change.",
+                "href": "/m/shopping"
+            }
+        ],
+        "fixes": [
+            "Shopping quantities keep short labels such as szt. and kg, and use full Polish names such as słoik and torebka.",
+            "Fuel-card amounts, volumes and percentages now follow the language format.",
+            "Location names, fuel volumes and dates now follow the language across inventory and vehicles.",
+            "Admins can add a category while creating or editing a product.",
+            "Receipts, vehicle documents, and photos now save with the app when no cloud storage is set up.",
+            "A missing shop logo no longer hangs or errors; the shop keeps its letter tile.",
+            "Product photos accept the same picture types as other photos.",
+            "Project cards keep cover photos inside the card on phone and desktop.",
+            "Vehicle all-time costs still open when the car has fuel fill-ups.",
+            "Calendar week labels stay inside the phone screen.",
+            "Calendar notes keep their full text, including line breaks."
+        ]
+    },
+    {
         "version": "1.28",
         "date": "2026-12-26",
         "items": [

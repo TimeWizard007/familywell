@@ -50,6 +50,9 @@ export const steppedQuantity = (item: ShoppingCardItem, delta: 1 | -1, units: Cu
 
 const control = 'focus-visible:ring-ring flex size-11 shrink-0 items-center justify-center focus-visible:ring-2 focus-visible:outline-none';
 
+const mark = (on: boolean) =>
+    `flex size-5 items-center justify-center rounded-full border-2 ${on ? 'border-primary bg-primary text-accent-strong' : 'border-primary/70'}`;
+
 export function ItemCard({
     item,
     display,
@@ -75,7 +78,7 @@ export function ItemCard({
     editLabel: string;
     decreaseLabel: string;
     increaseLabel: string;
-    onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
+    onToggle: (event: React.MouseEvent) => void;
     onEdit: () => void;
     onStep: (delta: 1 | -1) => void;
     onRemove?: () => void;
@@ -88,16 +91,22 @@ export function ItemCard({
     const t = useT();
     const done = item.bought;
     const shownQuantity = displayItemQuantity(item, units, t);
-    const checkbox = selecting ? (
+    const toggle = (event: React.MouseEvent) => {
+        event.stopPropagation();
+        onToggle(event);
+    };
+    const leading = selecting ? (
         <button
             type="button"
-            onClick={onToggle}
+            onClick={toggle}
             role="checkbox"
             aria-label={selectLabel ?? boughtLabel}
             aria-checked={selected}
-            className={`${control} rounded-md border-2 ${selected ? 'border-primary bg-primary text-accent-strong' : 'border-primary/70'}`}
+            className={`${control} rounded-full`}
         >
-            {selected && <Check className="size-4" strokeWidth={3} />}
+            <span className={mark(selected)} aria-hidden>
+                {selected && <Check className="size-3" strokeWidth={3} />}
+            </span>
         </button>
     ) : (
         <button
@@ -121,7 +130,7 @@ export function ItemCard({
             >
                 <Minus className="size-4" />
             </button>
-            <span className="text-muted-foreground max-w-16 truncate text-center text-xs tabular-nums">{shownQuantity || '—'}</span>
+            <span className="text-muted-foreground shrink-0 px-0.5 text-center text-xs whitespace-nowrap tabular-nums">{shownQuantity || '—'}</span>
             <button
                 type="button"
                 onClick={() => onStep(1)}
@@ -138,13 +147,17 @@ export function ItemCard({
             <Pencil className="size-4" />
         </button>
     );
+    const selectedClass = selecting && selected ? 'bg-accent-subtle' : '';
 
     if (display === 'tile') {
         return (
-            <article className="bg-surface-card flex min-w-0 flex-col gap-2 rounded-2xl border p-3">
+            <article
+                className={`bg-surface-card flex min-w-0 flex-col gap-2 rounded-2xl border p-3 ${selectedClass} ${selecting ? 'cursor-pointer' : ''}`}
+                onClick={selecting ? onToggle : undefined}
+            >
                 <div className="flex items-start gap-2">
-                    {checkbox}
-                    <button type="button" onClick={selecting ? (event) => onToggle(event) : onEdit} className="min-w-0 flex-1 text-left">
+                    {leading}
+                    <button type="button" onClick={selecting ? toggle : onEdit} className="min-w-0 flex-1 text-left">
                         <span className={`block truncate text-base font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>
                             {item.name}
                         </span>
@@ -158,9 +171,12 @@ export function ItemCard({
     }
 
     return (
-        <div className="flex min-w-0 items-center gap-1 py-0.5 pr-2 pl-2">
-            {checkbox}
-            <button type="button" onClick={selecting ? (event) => onToggle(event) : onEdit} className="min-w-0 flex-1 text-left">
+        <div
+            className={`flex min-w-0 items-center gap-1 py-0.5 pr-2 pl-2 ${selectedClass} ${selecting ? 'cursor-pointer' : ''}`}
+            onClick={selecting ? onToggle : undefined}
+        >
+            {leading}
+            <button type="button" onClick={selecting ? toggle : onEdit} className="min-w-0 flex-1 text-left">
                 <span className={`block truncate text-[15px] font-semibold ${done ? 'text-muted-foreground line-through' : 'text-primary'}`}>
                     {item.name}
                 </span>

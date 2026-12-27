@@ -4,6 +4,7 @@ import { type ReactNode } from 'react';
 
 import { FormActions } from '@/components/form-actions';
 import InputError from '@/components/input-error';
+import { LocaleDateHint } from '@/components/locale-date-hint';
 import { Picker, type PickerIcon, type PickerOption } from '@/components/picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -232,6 +233,7 @@ export default function VehicleForm({ vehicle, members, fuelTypes, transmissions
                                     onChange={(e) => setData('purchase_date', e.target.value)}
                                     className="text-base"
                                 />
+                                <LocaleDateHint value={data.purchase_date} />
                             </Field>
                             <Field label={t('vehicles.purchase_price_label')} error={errors.purchase_price}>
                                 <Input
@@ -280,7 +282,7 @@ export default function VehicleForm({ vehicle, members, fuelTypes, transmissions
                         />
                     </Field>
 
-                    <FormActions>
+                    <FormActions sticky={false}>
                         <Button type="submit" disabled={processing || !data.make.trim() || !data.model.trim()} className="flex-1">
                             {editing ? t('vehicles.save') : t('vehicles.add_vehicle')}
                         </Button>
