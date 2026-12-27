@@ -3,6 +3,7 @@ import { Droplet, Fuel, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import InputError from '@/components/input-error';
+import { LocaleDateHint } from '@/components/locale-date-hint';
 import { Picker } from '@/components/picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -216,7 +217,7 @@ function FuelCard({
                 <div className="min-w-0">
                     <h3 className="text-primary flex items-center gap-2 font-medium tabular-nums">
                         <Droplet className="text-muted-foreground size-4 shrink-0" />
-                        {volumeText(entry.liters, unitSystem)}
+                        {volumeText(entry.liters, unitSystem, t)}
                         {!entry.isFullTank && (
                             <span className="text-muted-foreground rounded-full border px-1.5 py-0.5 text-[11px] font-medium">
                                 {t('vehicles.fuel_partial')}
@@ -445,12 +446,13 @@ function FuelFormModal({
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label={t('vehicles.completed_date')} error={errors.filled_on}>
                         <Input type="date" value={form.filled_on} onChange={(e) => set('filled_on', e.target.value)} className="text-base" />
+                        <LocaleDateHint value={form.filled_on} />
                     </Field>
                     <Field
                         label={
                             selectedCard
                                 ? t('vehicles.fuel_liters', { unit: unitLabel(form.volume_unit, t) })
-                                : t('vehicles.fuel_liters', { unit: volumeUnitLabel(unitSystem) })
+                                : t('vehicles.fuel_liters', { unit: volumeUnitLabel(unitSystem, t) })
                         }
                         error={errors.liters || errors.volume_quantity}
                     >
@@ -458,7 +460,7 @@ function FuelFormModal({
                             value={form.liters}
                             onChange={(e) => set('liters', e.target.value)}
                             inputMode="decimal"
-                            placeholder="0.0"
+                            placeholder=""
                             className="text-base"
                         />
                     </Field>
@@ -490,7 +492,7 @@ function FuelFormModal({
                             value={form.cost}
                             onChange={(e) => set('cost', e.target.value)}
                             inputMode="decimal"
-                            placeholder="0.00"
+                            placeholder=""
                             className="text-base"
                         />
                     </Field>

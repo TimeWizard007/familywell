@@ -76,7 +76,7 @@ class Spend extends Model
                 StoredImage::delete($r->path); // removes the original + its thumb
             }
             if ($spend->receipt_path) {
-                Storage::disk('r2')->delete($spend->receipt_path); // legacy single receipt, if present
+                Storage::disk(StoredImage::disk())->delete($spend->receipt_path); // legacy single receipt, if present
             }
         });
     }

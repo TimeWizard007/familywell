@@ -1,4 +1,5 @@
 import type { TFn } from '@/lib/i18n';
+import { unitShortSuffix } from '@/lib/shopping';
 
 // The item shape the server sends (InventoryItem::toPayload). `quantity` null is the "unknown" state;
 // `state` and `bar` are derived server-side so the client never re-implements the rules.
@@ -44,7 +45,10 @@ export type InvLocation = {
     depth?: number;
     archived?: boolean;
     warehouseId?: number | null;
-    breadcrumb?: { warehouse?: { name?: string } | null; locations?: { name: string }[] };
+    breadcrumb?: {
+        warehouse?: { key?: string | null; name?: string; isDefault?: boolean } | null;
+        locations?: { key?: string; name: string; isDefault?: boolean }[];
+    };
 };
 
 // Colour per state, drawn from the theme tokens so it tracks the active skin: green = healthy,
@@ -88,10 +92,20 @@ export const locLabel = (t: TFn, key: string | null, map: Record<string, InvLoca
     return t(`inventory.location_${key}`);
 };
 
+const crumbPartLabel = (t: TFn, part: { key?: string; name: string; isDefault?: boolean }, map: Record<string, InvLocation>): string => {
+    if (part.key && map[part.key]) return locLabel(t, part.key, map);
+    if (part.key && part.isDefault !== false) {
+        const translated = t(`inventory.location_${part.key}`);
+        if (translated !== `inventory.location_${part.key}`) return translated;
+    }
+    return part.name;
+};
+
 export const locationCrumb = (t: TFn, location: InvLocation, map: Record<string, InvLocation>): string => {
-    const warehouse = location.breadcrumb?.warehouse?.name;
-    const parts = (location.breadcrumb?.locations ?? []).map((part) => part.name);
-    const path = [warehouse, ...(parts.length ? parts : [locLabel(t, location.key, map)])].filter(Boolean).join(' / ');
+    const warehouse = location.breadcrumb?.warehouse;
+    const warehouseName = warehouse?.name ? warehouseLabel(t, { key: warehouse.key, name: warehouse.name }) : null;
+    const parts = (location.breadcrumb?.locations ?? []).map((part) => crumbPartLabel(t, part, map));
+    const path = [warehouseName, ...(parts.length ? parts : [locLabel(t, location.key, map)])].filter(Boolean).join(' / ');
     return path || locLabel(t, location.key, map);
 };
 
@@ -132,6 +146,25 @@ export const unitLabel = (t: TFn, unit: string): string => {
 };
 
 export const CANONICAL_STOCK_UNITS = ['pieces', 'g', 'kg', 'ml', 'L', 'packs', 'bottles', 'boxes'] as const;
+
+const SHOPPING_FROM_INVENTORY: Record<string, string> = {
+    pieces: 'pcs',
+    packs: 'pkg',
+    bottles: 'bottle',
+    g: 'g',
+    kg: 'kg',
+    ml: 'ml',
+    L: 'l',
+};
+
+/** P1 unit label: conventional shorts stay, other units use the full plural form. */
+export const createUnitLabel = (t: TFn, unit: string, quantity?: string | null): string => {
+    const shopping = SHOPPING_FROM_INVENTORY[canonicalUnit(unit)];
+    if (shopping) {
+        return unitShortSuffix(shopping, [], t, quantity) ?? unitLabel(t, unit);
+    }
+    return unitLabel(t, unit);
+};
 
 /** Picker label: localised canonical units, otherwise the stored custom name or key. */
 export const unitOptionLabel = (t: TFn, unit: { key: string; name?: string | null }): string => {

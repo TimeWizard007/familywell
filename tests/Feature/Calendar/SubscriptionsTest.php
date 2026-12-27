@@ -99,6 +99,17 @@ it('rejects something that is not a calendar', function () {
     IcsImport::occurrences('<html>Please sign in</html>', 'UTC', '2026-10-01', '2026-10-31');
 })->throws(RuntimeException::class, 'not_calendar');
 
+it('drops NUL and unsupported controls from imported text and keeps line breaks on a repeat sync', function () {
+    $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:ctrl\r\nSUMMARY:Meet\x00ing\r\nDESCRIPTION:line one\\nline two\x00\x07\tend\r\nDTSTART;VALUE=DATE:20261016\r\nDTEND;VALUE=DATE:20261017\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    $first = IcsImport::occurrences($ics, 'UTC', '2026-10-01', '2026-10-31');
+    $again = IcsImport::occurrences($ics, 'UTC', '2026-10-01', '2026-10-31');
+
+    expect($first)->toHaveCount(1)
+        ->and($first[0]['title'])->toBe('Meeting')
+        ->and($first[0]['notes'])->toBe("line one\nline two\tend")
+        ->and($again)->toBe($first);
+});
+
 it('refuses internal addresses and non-http schemes', function (string $url, ?array $ips) {
     if ($ips !== null) {
         IcsFetcher::$resolveUsing = fn () => $ips;

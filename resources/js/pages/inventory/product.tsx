@@ -6,6 +6,7 @@ import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventor
 import { ScanLink } from '@/components/scan-link';
 
 import InputError from '@/components/input-error';
+import { LocaleDateHint } from '@/components/locale-date-hint';
 import { Picker } from '@/components/picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,7 +15,18 @@ import AppLayout from '@/layouts/app-layout';
 import { compressImage, makeThumbnail } from '@/lib/compress-image';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { invDate, qtyWithUnit, signedQtyWithUnit, unitOptionLabel } from '@/lib/inventory';
+import {
+    byKey,
+    catLabel,
+    invDate,
+    locLabel,
+    locationCrumb,
+    qtyWithUnit,
+    signedQtyWithUnit,
+    unitOptionLabel,
+    type InvCategory,
+    type InvLocation,
+} from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { backClick } from '@/lib/nav-origin';
 import { clearScanDraft, readScanDraft } from '@/lib/scan-draft';
@@ -59,6 +71,7 @@ type StockBalance = {
     id: number;
     locationId: number;
     location: string | null;
+    locationKey?: string | null;
     batchId: number;
     kind: string | null;
     expiresOn: string | null;
@@ -90,6 +103,7 @@ type AssetRow = {
     serialNumber: string | null;
     status: string;
     location: string | null;
+    locationKey?: string | null;
     warehouse?: string | null;
     possessed?: boolean;
     warrantyStatus?: string;
@@ -105,8 +119,8 @@ type Props = {
     movementPage?: InventoryPageMeta;
     familyId?: number;
     units: Unit[];
-    categories: { key: string; name: string }[];
-    locations: (Loc & { id?: number; breadcrumb?: { warehouse?: { name?: string } | null; locations?: { name: string }[] } })[];
+    categories: InvCategory[];
+    locations: (Loc & InvLocation & { id?: number })[];
     canManage?: boolean;
 };
 
@@ -125,6 +139,9 @@ export default function InventoryProductPage({
     canManage = false,
 }: Props) {
     const t = useT();
+    const catMap = byKey(categories);
+    const locMap = byKey(locations);
+    const [categoryError, setCategoryError] = useState<string | null>(null);
     useInventoryRealtime(familyId);
     const file = useRef<HTMLInputElement>(null);
     const form = useForm({
@@ -257,7 +274,13 @@ export default function InventoryProductPage({
                             <Link key={asset.id} href={`/m/inventory/assets/${asset.id}`} className="rounded-lg border px-3 py-2">
                                 <span className="text-primary block truncate text-sm font-medium">{asset.name || asset.product}</span>
                                 <span className="text-muted-foreground block truncate text-xs">
-                                    {[asset.serialNumber, t(`inventory.asset_status_${asset.status}`), asset.location].filter(Boolean).join(' · ')}
+                                    {[
+                                        asset.serialNumber,
+                                        t(`inventory.asset_status_${asset.status}`),
+                                        asset.locationKey ? locLabel(t, asset.locationKey, locMap) : asset.location,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
                                 </span>
                             </Link>
                         ))}
@@ -302,13 +325,47 @@ export default function InventoryProductPage({
                             className="text-base md:text-sm"
                         />
                     </Field>
-                    <Field label={t('inventory.category_label')} error={form.errors.category}>
+                    <Field label={t('inventory.category_label')} error={form.errors.category || categoryError || undefined}>
                         <Picker
-                            searchable={false}
+                            searchable
                             fallbackIcon={Tag}
-                            options={[{ value: '', label: t('inventory.no_category') }, ...categories.map((c) => ({ value: c.key, label: c.name }))]}
+                            options={[
+                                { value: '', label: t('inventory.no_category') },
+                                ...categories.map((c) => ({ value: c.key, label: catLabel(t, c.key, catMap) })),
+                            ]}
                             selected={[form.data.category]}
                             onChange={(v) => form.setData('category', v[0] ?? '')}
+                            createActionLabel={canManage ? t('inventory.add_category') : undefined}
+                            onCreate={
+                                canManage
+                                    ? (name) =>
+                                          new Promise<string | null>((resolve) => {
+                                              setCategoryError(null);
+                                              router.post(
+                                                  route('inventory.categories.store'),
+                                                  { name },
+                                                  {
+                                                      preserveScroll: true,
+                                                      preserveState: true,
+                                                      onSuccess: (page) => {
+                                                          const next = ((page.props as { categories?: InvCategory[] }).categories ??
+                                                              []) as InvCategory[];
+                                                          const match =
+                                                              next.find((c) => c.name === name) ??
+                                                              next.find((c) => catLabel(t, c.key, byKey(next)) === name);
+                                                          resolve(match?.key ?? null);
+                                                      },
+                                                      onError: (errors) => {
+                                                          setCategoryError(
+                                                              typeof errors.name === 'string' ? errors.name : t('inventory.add_category'),
+                                                          );
+                                                          resolve(null);
+                                                      },
+                                                  },
+                                              );
+                                          })
+                                    : undefined
+                            }
                         />
                     </Field>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -346,10 +403,7 @@ export default function InventoryProductPage({
                                 { value: '', label: t('inventory.no_location') },
                                 ...locations.map((l) => ({
                                     value: String((l as { id?: number }).id ?? ''),
-                                    label:
-                                        [l.breadcrumb?.warehouse?.name, ...(l.breadcrumb?.locations ?? []).map((p) => p.name)]
-                                            .filter(Boolean)
-                                            .join(' / ') || l.name,
+                                    label: locationCrumb(t, l, locMap),
                                 })),
                             ]}
                             selected={[form.data.default_location_id]}
@@ -557,8 +611,9 @@ export default function InventoryProductPage({
     );
 }
 
-function StockPanel({ product, stock, locations }: { product: Product; stock: Stock; locations: (Loc & { id?: number })[] }) {
+function StockPanel({ product, stock, locations }: { product: Product; stock: Stock; locations: (Loc & InvLocation & { id?: number })[] }) {
     const t = useT();
+    const locMap = byKey(locations);
     const [action, setAction] = useState<'receipt' | 'consume' | 'transfer' | 'waste' | 'correct' | 'reconcile'>('receipt');
     const [preview, setPreview] = useState<{
         allocation: { locationId: number; batchId: number; quantity: string; expiresOn: string | null; expired: boolean }[];
@@ -585,7 +640,7 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
         .filter((l) => l.id)
         .map((l) => ({
             value: String(l.id),
-            label: [l.breadcrumb?.warehouse?.name, ...(l.breadcrumb?.locations ?? []).map((p) => p.name)].filter(Boolean).join(' / ') || l.name,
+            label: locationCrumb(t, l, locMap),
         }));
 
     useEffect(() => {
@@ -694,7 +749,7 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
             </div>
             {stock.balances.map((b) => (
                 <p key={b.id} className="text-muted-foreground truncate text-xs">
-                    {b.location ?? '—'} · {qtyWithUnit(t, b.quantity, product.stockUnit?.key)}
+                    {b.locationKey ? locLabel(t, b.locationKey, locMap) : (b.location ?? '—')} · {qtyWithUnit(t, b.quantity, product.stockUnit?.key)}
                     {b.expiresOn ? ` · ${invDate(b.expiresOn)}` : ` · ${t('inventory.undated')}`}
                     {b.expired ? ` · ${t('inventory.state_expired')}` : ''}
                 </p>
@@ -754,7 +809,7 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
                                 fallbackIcon={Package}
                                 options={stock.balances.map((b) => ({
                                     value: String(b.batchId),
-                                    label: `${b.location ?? ''} ${b.expiresOn ? invDate(b.expiresOn) : t('inventory.undated')}`,
+                                    label: `${b.locationKey ? locLabel(t, b.locationKey, locMap) : (b.location ?? '')} ${b.expiresOn ? invDate(b.expiresOn) : t('inventory.undated')}`,
                                 }))}
                                 selected={[form.data.batch_id]}
                                 onChange={(v) => form.setData('batch_id', v[0] ?? '')}
@@ -785,6 +840,7 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
                                 onChange={(e) => form.setData('expires_on', e.target.value)}
                                 className="text-base md:text-sm"
                             />
+                            <LocaleDateHint value={form.data.expires_on} />
                             <Input
                                 value={form.data.lot_code}
                                 onChange={(e) => form.setData('lot_code', e.target.value)}
@@ -831,7 +887,8 @@ function StockPanel({ product, stock, locations }: { product: Product; stock: St
                                 ? stock.balances.map((b) => (
                                       <div key={b.id} className="flex items-center gap-2">
                                           <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
-                                              {b.location ?? '—'} · {qtyWithUnit(t, b.quantity, product.stockUnit?.key)}
+                                              {b.locationKey ? locLabel(t, b.locationKey, locMap) : (b.location ?? '—')} ·{' '}
+                                              {qtyWithUnit(t, b.quantity, product.stockUnit?.key)}
                                               {b.expiresOn ? ` · ${invDate(b.expiresOn)}` : ` · ${t('inventory.undated')}`}
                                           </span>
                                           <Input

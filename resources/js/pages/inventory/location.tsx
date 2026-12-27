@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { invDate, unitLabel } from '@/lib/inventory';
+import { byKey, invDate, locLabel, locationCrumb, unitLabel, type InvLocation } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -38,8 +38,10 @@ export default function InventoryLocationPage({
         archived: boolean;
         publicId: string;
         depth: number;
-        warehouse?: { name?: string } | null;
-        breadcrumb?: { locations?: { name: string }[] };
+        key?: string;
+        isDefault?: boolean;
+        warehouse?: { key?: string | null; name?: string } | null;
+        breadcrumb?: InvLocation['breadcrumb'];
     };
     stock: StockRow[];
     descendantStock?: (StockRow & { locationId?: number })[];
@@ -54,23 +56,56 @@ export default function InventoryLocationPage({
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('inventory.title'), href: '/m/inventory' },
         { title: t('inventory.locations_title'), href: '/m/inventory/locations' },
-        { title: location.name, href: `/m/inventory/l/${location.publicId}` },
+        {
+            title: location.key
+                ? locLabel(t, location.key, byKey([{ key: location.key, name: location.name, icon: '', isDefault: Boolean(location.isDefault) }]))
+                : location.name,
+            href: `/m/inventory/l/${location.publicId}`,
+        },
     ];
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={location.name} />
+            <Head
+                title={
+                    location.key
+                        ? locLabel(
+                              t,
+                              location.key,
+                              byKey([{ key: location.key, name: location.name, icon: '', isDefault: Boolean(location.isDefault) }]),
+                          )
+                        : location.name
+                }
+            />
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-24">
                 <Link href="/m/inventory/locations" className="text-muted-foreground flex items-center gap-1.5 text-sm">
                     <ArrowLeft className="size-4" /> {t('inventory.locations_title')}
                 </Link>
                 <header className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                        <h1 className="font-heading text-primary truncate text-2xl">{location.name}</h1>
+                        <h1 className="font-heading text-primary truncate text-2xl">
+                            {location.key
+                                ? locLabel(
+                                      t,
+                                      location.key,
+                                      byKey([{ key: location.key, name: location.name, icon: '', isDefault: Boolean(location.isDefault) }]),
+                                  )
+                                : location.name}
+                        </h1>
                         {location.parentName ? <p className="text-muted-foreground text-sm">{location.parentName}</p> : null}
                         {location.breadcrumb?.locations ? (
                             <p className="text-muted-foreground truncate text-xs">
-                                {[location.warehouse?.name, ...location.breadcrumb.locations.map((p) => p.name)].filter(Boolean).join(' / ')}
+                                {locationCrumb(
+                                    t,
+                                    {
+                                        key: location.key ?? '',
+                                        name: location.name,
+                                        icon: '',
+                                        isDefault: Boolean(location.isDefault),
+                                        breadcrumb: { warehouse: location.warehouse, locations: location.breadcrumb.locations },
+                                    },
+                                    {},
+                                )}
                             </p>
                         ) : null}
                         {location.archived ? <p className="text-destructive text-sm">{t('inventory.scan_archived_location')}</p> : null}

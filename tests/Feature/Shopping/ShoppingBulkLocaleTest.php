@@ -11,8 +11,12 @@ it('translates bulk selection strings in every locale with matching placeholders
         'shopping.clear_selection',
         'shopping.buy_selected',
         'shopping.restore_selected',
+        'shopping.confirm_selection',
+        'shopping.mixed_bulk_title',
         'shopping.confirm_buy_selected_title',
         'shopping.confirm_restore_selected_title',
+        'shopping.confirm_buy_selected_mixed',
+        'shopping.confirm_restore_selected_mixed',
         'shopping.bulk_failed',
         'shopping.bulk_stale',
         'shopping.bulk_wrong_list',
@@ -29,8 +33,11 @@ it('translates bulk selection strings in every locale with matching placeholders
         foreach ($plain as $key) {
             $shown = Translations::get($key, $locale);
             expect($shown)->not->toBe($key)->and($shown)->not->toStartWith('shopping.');
-            if ($key === 'shopping.bulk_limit') {
+            if ($key === 'shopping.bulk_limit' || $key === 'shopping.confirm_selection') {
                 expect($shown)->toContain(':count');
+            }
+            if (str_ends_with($key, '_mixed')) {
+                expect($shown)->toContain(':changing')->and($shown)->toContain(':unchanged');
             }
         }
         foreach ([1, 2, 5, 22] as $count) {
@@ -50,5 +57,6 @@ it('translates bulk selection strings in every locale with matching placeholders
         ->and(Translations::get('shopping.clear_selection', 'pl'))->toBe('Wyczyść zaznaczenie')
         ->and(Translations::get('shopping.buy_selected', 'pl'))->toBe('Kup zaznaczone')
         ->and(Translations::get('shopping.restore_selected', 'pl'))->toBe('Przywróć zaznaczone')
+        ->and(Translations::get('shopping.confirm_selection', 'pl'))->toBe('Zatwierdź zaznaczenie (:count)')
         ->and(Translations::get('shopping.bulk_limit', 'pl'))->toBe('Można zaznaczyć najwyżej :count produktów naraz.');
 });

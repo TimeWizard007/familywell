@@ -18,6 +18,7 @@ const PAGES: [string, string][] = [
     ['inventory-warehouses', '/m/inventory/warehouses'],
     ['inventory-locations', '/m/inventory/locations'],
     ['inventory-products', '/m/inventory/products'],
+    ['inventory-products-new', '/m/inventory/products?new=1'],
     ['inventory-assets', '/m/inventory/assets'],
     ['inventory-asset-register', '/m/inventory/assets/register'],
     ['inventory-warranties', '/m/inventory/assets/warranties'],

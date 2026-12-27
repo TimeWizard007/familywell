@@ -80,9 +80,40 @@ export const volumeLimitInput = (nl: number, unit: string): string => {
     return String(Math.round(n * 1000) / 1000);
 };
 
+export const parseLocaleDecimal = (value: string): number | null => {
+    const normalized = value.trim().replace(/\s/g, '').replace(',', '.');
+    if (normalized === '') return null;
+    const n = Number(normalized);
+    return Number.isFinite(n) ? n : null;
+};
+
+export const formatLocaleNumber = (value: number, digits = 2): string =>
+    new Intl.NumberFormat(appLocale(), { maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(value);
+
+export const localeDecimalInput = (value: number, digits = 2, minDigits = 0): string =>
+    new Intl.NumberFormat(appLocale(), { maximumFractionDigits: digits, minimumFractionDigits: minDigits, useGrouping: false }).format(value);
+
+export const formatLocalePercent = (value: number): string =>
+    `${new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 1, minimumFractionDigits: 0 }).format(value)}%`;
+
+const countedUnitKey = (unit: string, n: number): string => {
+    const base = unit === 'us_gal' ? 'vehicles.fuel_card_unit_us' : unit === 'imp_gal' ? 'vehicles.fuel_card_unit_imp' : 'vehicles.fuel_card_unit_l';
+    const rule = new Intl.PluralRules(appLocale()).select(n);
+    return `${base}_${rule}`;
+};
+
+export const unitLabelCounted = (unit: string, quantity: number, t?: TFn): string => {
+    if (t) {
+        const counted = t(countedUnitKey(unit, quantity));
+        if (counted && counted !== countedUnitKey(unit, quantity)) return counted;
+        return unitLabel(unit, t);
+    }
+    return unitLabel(unit);
+};
+
 export const volumeTextCard = (nl: number, unit: string, t?: TFn): string => {
     const n = volumeFromNl(nl, unit);
-    return `${new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 2 }).format(n)} ${unitLabel(unit, t)}`;
+    return `${formatLocaleNumber(n)} ${unitLabelCounted(unit, n, t)}`;
 };
 
 export const unitLabel = (unit: string, t?: TFn): string => {
@@ -93,6 +124,12 @@ export const unitLabel = (unit: string, t?: TFn): string => {
     }
     return unit === 'us_gal' ? 'US gal' : unit === 'imp_gal' ? 'imp gal' : 'L';
 };
+
+export const cardRequiresMoney = (card: Pick<FuelCard, 'moneyLimitMinor' | 'currentPeriod'>): boolean =>
+    (card.currentPeriod?.moneyLimitMinor ?? card.moneyLimitMinor) != null;
+
+export const cardRequiresVolume = (card: Pick<FuelCard, 'volumeLimitNl' | 'currentPeriod'>): boolean =>
+    (card.currentPeriod?.volumeLimitNl ?? card.volumeLimitNl) != null;
 
 export const moneyMinor = (minor: number, currency: string): string => money(minor, currency);
 

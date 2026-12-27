@@ -4,12 +4,14 @@ namespace Modules\Vehicles;
 
 use App\Http\Controllers\Controller;
 use App\Models\Family;
+use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
 use App\Support\Tenancy\FamilyClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -92,8 +94,10 @@ class FuelCardsController extends Controller
             'adjustments' => $card->adjustments()->limit(50)->get()->map->toPayload()->values(),
             'fills' => $card->fills()->with('vehicle')->orderByDesc('filled_on')->orderByDesc('id')->limit(80)->get()
                 ->map(fn (VehicleFuelEntry $e) => $e->toPayload() + [
-                    'vehicleName' => trim(($e->vehicle?->make ?? '').' '.($e->vehicle?->model ?? '')),
+                    'vehicleName' => trim(($e->vehicle?->make ?? '').' '.($e->vehicle?->model ?? '')) ?: null,
+                    'kind' => 'fill',
                 ])->values(),
+            'history' => self::history($card),
             'canManage' => FuelCardAccess::canManage($request->user(), $card),
             'canChangeVisibility' => FuelCardAccess::canChangeVisibility($request->user(), $card),
             'configEffectiveOn' => $period ? $period->ends_on->copy()->addDay()->toDateString() : null,
@@ -226,7 +230,28 @@ class FuelCardsController extends Controller
             'defaultCurrency' => SpendSetting::defaultCurrency() ?? Currencies::FALLBACK,
             'currentUserId' => (int) request()->user()->id,
             'today' => FamilyClock::today(),
+            'canExpense' => app(ModuleRegistry::class)->isEnabled('spending', (int) CurrentFamily::id()),
         ];
+    }
+
+    /** @return Collection<int, array<string, mixed>> */
+    private static function history(FuelCard $card)
+    {
+        $usages = $card->usages()->with(['vehicle', 'fuelEntry'])->orderByDesc('used_on')->orderByDesc('id')->limit(80)->get()
+            ->map(fn (FuelCardUsageEntry $usage) => $usage->toPayload());
+        $linkedFillIds = $usages->pluck('fuelEntryId')->filter()->all();
+        $fills = $card->fills()->with('vehicle')->orderByDesc('filled_on')->orderByDesc('id')->limit(80)->get()
+            ->reject(fn (VehicleFuelEntry $e) => in_array($e->id, $linkedFillIds, true))
+            ->map(fn (VehicleFuelEntry $e) => $e->toPayload() + [
+                'kind' => 'fill',
+                'usedOn' => optional($e->filled_on)->toDateString(),
+                'vehicleName' => trim(($e->vehicle?->make ?? '').' '.($e->vehicle?->model ?? '')) ?: null,
+            ]);
+
+        return $usages->concat($fills)
+            ->sortByDesc(fn (array $row) => ($row['usedOn'] ?? $row['filledOn'] ?? '').'-'.str_pad((string) $row['id'], 10, '0', STR_PAD_LEFT))
+            ->values()
+            ->take(80);
     }
 
     /** @return array<string, mixed> */

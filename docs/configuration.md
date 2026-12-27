@@ -51,16 +51,18 @@ Realtime is optional. With `BROADCAST_CONNECTION=log` the app works fully; membe
 
 ## File storage (receipts and uploads)
 
-Receipt photos and other uploads go to an S3-compatible bucket.
+Receipts, vehicle documents and photos use the private local disk in `storage/app/private` by default. That directory is on the Docker `storage` volume, so files survive container recreation. Leave the R2 variables empty for a self-hosted install.
+
+Set `R2_ACCESS_KEY_ID` only when you want Cloudflare R2 (S3-compatible) instead. Uploads then go to that private bucket and are still served through signed-in app routes, never from a public bucket URL.
 
 | Variable | Notes |
 |---|---|
-| `FILESYSTEM_DISK` | `local` for on-disk storage; `s3` for a bucket. |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Bucket credentials (secret). |
-| `AWS_DEFAULT_REGION`, `AWS_BUCKET` | Bucket region and name. |
-| `AWS_USE_PATH_STYLE_ENDPOINT` | `true` for some providers. |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Optional R2 credentials. Empty keeps media on local storage. |
+| `R2_BUCKET` | Bucket name. Defaults to `familywell`. |
+| `R2_ENDPOINT` | R2 S3 API endpoint. |
+| `FILESYSTEM_DISK` | Laravel default disk. Leave `local` unless you have a separate reason to change it. Media does not follow `AWS_*`. |
 
-Any S3-compatible provider works (AWS S3, Cloudflare R2, MinIO, etc.). For local development, `FILESYSTEM_DISK=local` needs no credentials.
+`AWS_*` configures Laravel's unused `s3` disk. It does not turn on FamilyWell media storage.
 
 ## Mail
 

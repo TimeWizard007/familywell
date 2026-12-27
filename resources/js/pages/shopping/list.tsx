@@ -29,7 +29,7 @@ import { Picker } from '@/components/picker';
 import { ScanLink } from '@/components/scan-link';
 import { SettingsSwitch } from '@/components/settings-ui';
 import { ShareSheet, type ShareState } from '@/components/share-sheet';
-import { BuyConfirm } from '@/components/shopping/buy-confirm';
+import { BulkChoice, BuyConfirm } from '@/components/shopping/buy-confirm';
 import { DepartmentChips, type DepartmentOption } from '@/components/shopping/department-chips';
 import { GroupSelect } from '@/components/shopping/group-select';
 import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
@@ -451,12 +451,13 @@ export default function ListDetail({
     const [bulkPending, setBulkPending] = useState(false);
     const [bulkError, setBulkError] = useState<string | null>(null);
     const [pendingBulk, setPendingBulk] = useState<{ bought: boolean; ids: number[] } | null>(null);
-    const requestBuy = (item: Item, boughtValue: boolean, event?: { currentTarget: HTMLElement }) => {
+    const [pendingBulkChoice, setPendingBulkChoice] = useState(false);
+    const requestBuy = (item: Item, boughtValue: boolean, event?: { currentTarget: EventTarget | null }) => {
         if (selecting) {
             setSelected((current) => toggleId(current, item.id));
             return;
         }
-        buyOpener.current = event?.currentTarget ?? null;
+        buyOpener.current = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
         const needsConfirm = boughtValue ? ui.confirmPurchase : ui.confirmRestore;
         if (!needsConfirm) commitBuy(item, boughtValue);
         else setPendingBuy({ item, bought: boughtValue });
@@ -489,6 +490,7 @@ export default function ListDetail({
         setSelected(new Set());
         setBulkError(null);
         setPendingBulk(null);
+        setPendingBulkChoice(false);
     };
     const intendedBulkIds = (boughtValue: boolean, frozen?: number[]) => {
         const live = (boughtValue ? selectedActive : selectedBought).map((item) => item.id);
@@ -530,9 +532,26 @@ export default function ListDetail({
             setBulkError(t('shopping.bulk_limit', { count: BULK_MAX }));
             return;
         }
-        const needsConfirm = boughtValue ? ui.confirmPurchase : ui.confirmRestore;
-        if (!needsConfirm) void runBulk(boughtValue, ids);
-        else setPendingBulk({ bought: boughtValue, ids });
+        setPendingBulk({ bought: boughtValue, ids });
+    };
+    const confirmSelection = () => {
+        if (selected.size === 0) return;
+        if (selectedActive.length > 0 && selectedBought.length > 0) {
+            setPendingBulkChoice(true);
+            return;
+        }
+        requestBulk(selectedActive.length > 0);
+    };
+    const bulkConfirmDescription = (bought: boolean, ids: number[]) => {
+        const counted = t(bought ? 'shopping.confirm_buy_selected_body' : 'shopping.confirm_restore_selected_body', { count: ids.length });
+        const changing = liveItems.filter((item) => ids.includes(item.id)).map((item) => item.name);
+        const unchanged = liveItems.filter((item) => selected.has(item.id) && !ids.includes(item.id)).map((item) => item.name);
+        if (unchanged.length === 0) return counted;
+
+        return `${counted} ${t(bought ? 'shopping.confirm_buy_selected_mixed' : 'shopping.confirm_restore_selected_mixed', {
+            changing: changing.join(', '),
+            unchanged: unchanged.join(', '),
+        })}`;
     };
     const qty = useOptimistic<Partial<Item>>();
     const displayItem = (item: Item): Item => ({ ...item, ...qty.get(item.id, {}) });
@@ -994,7 +1013,7 @@ export default function ListDetail({
                 />
                 {!selecting && (
                     <div className="flex justify-end">
-                        <Button type="button" variant="outline" className="min-h-11" onClick={() => setSelecting(true)}>
+                        <Button type="button" variant="sun" className="min-h-11" onClick={() => setSelecting(true)}>
                             {t('shopping.select_items')}
                         </Button>
                     </div>
@@ -1004,17 +1023,14 @@ export default function ListDetail({
                     <SelectionBar
                         countLabel={t('shopping.selected_count', { count: selected.size })}
                         emptyHint={selected.size === 0 ? t('shopping.bulk_empty') : null}
-                        primaryLabel={t('shopping.buy_selected')}
-                        secondaryLabel={t('shopping.restore_selected')}
-                        primaryDisabled={selectedActive.length === 0}
-                        secondaryDisabled={selectedBought.length === 0}
+                        confirmLabel={t('shopping.confirm_selection', { count: selected.size })}
+                        confirmDisabled={selected.size === 0}
                         clearLabel={t('shopping.clear_selection')}
                         exitLabel={t('shopping.cancel')}
                         selectAllLabel={t('shopping.select_all')}
                         error={bulkError}
                         pending={bulkPending}
-                        onPrimary={() => requestBulk(true)}
-                        onSecondary={() => requestBulk(false)}
+                        onConfirm={confirmSelection}
                         onClear={() => setSelected(new Set())}
                         onExit={exitSelection}
                         onSelectAll={() => setSelected((current) => setIds(current, visibleIds, groupCheck(visibleIds, current) !== 'checked'))}
@@ -1158,76 +1174,78 @@ export default function ListDetail({
                 {/* Composer + Shop where the thumb is (S2): the page has no tab bar (Back is the way out), so it's fixed to the
                     bottom on every width, over the content column (right of the sidebar on desktop, like the
                     other bottom bars); the page's bottom padding keeps the last row clear. The undo toast sits on top. */}
-                <div className="fixed inset-x-0 bottom-0 z-30 md:left-(--sidebar-width)">
-                    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                        {toast && !focus && (
-                            <div
-                                role="status"
-                                className="bg-primary text-primary-foreground flex items-center gap-3 rounded-2xl py-3 pr-3 pl-4 shadow-lg"
-                            >
-                                <span className="bg-accent-strong text-primary flex size-6 shrink-0 items-center justify-center rounded-full">
-                                    <Check className="size-4" strokeWidth={3} />
-                                </span>
-                                <span className="min-w-0 flex-1 truncate text-base font-semibold">
-                                    {t('shopping.in_the_cart', { name: toast.name })}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        const it = toast;
-                                        setToast(null);
-                                        requestBuy(it, false);
-                                    }}
-                                    className="text-accent-strong min-h-10 px-2 text-base font-bold"
+                {!selecting && (
+                    <div className="fixed inset-x-0 bottom-0 z-30 md:left-(--sidebar-width)">
+                        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                            {toast && !focus && (
+                                <div
+                                    role="status"
+                                    className="bg-primary text-primary-foreground flex items-center gap-3 rounded-2xl py-3 pr-3 pl-4 shadow-lg"
                                 >
-                                    {t('shopping.undo')}
-                                </button>
-                            </div>
-                        )}
-                        <div className="flex items-center gap-3">
-                            <div className="bg-surface-card flex min-w-0 flex-1 items-center gap-1 rounded-full border py-1.5 pr-1.5 pl-4 shadow-[var(--shadow-fw-md)]">
-                                <button
-                                    type="button"
-                                    onClick={openNew}
-                                    className="text-muted-foreground flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left text-base"
-                                >
-                                    <Plus className="text-primary size-5 shrink-0" />
-                                    <span className="truncate">{t('shopping.add_item_placeholder')}</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={openPaste}
-                                    aria-label={t('shopping.paste_list')}
-                                    className="bg-surface text-primary flex size-10 shrink-0 items-center justify-center rounded-full"
-                                >
-                                    <ClipboardPaste className="size-5" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => openVoice()}
-                                    aria-label={t('shopping.add_by_voice')}
-                                    className="bg-primary text-accent-strong flex size-10 shrink-0 items-center justify-center rounded-full"
-                                >
-                                    <Mic className="size-5" />
-                                </button>
-                            </div>
-                            {liveItems.some((i) => !isBought(i)) && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        // Shop mode opens on the chip you're on, else the first shop with something to get.
-                                        setFocusStore(filterShop || focusStores[0] || '');
-                                        setFocus(true);
-                                    }}
-                                    aria-label={t('shopping.start_shopping')}
-                                    className="bg-accent-strong text-accent-strong-foreground border-primary flex size-14 shrink-0 items-center justify-center rounded-full border-2 shadow-[var(--shadow-fw-md)]"
-                                >
-                                    <ShoppingBasket className="size-6" />
-                                </button>
+                                    <span className="bg-accent-strong text-primary flex size-6 shrink-0 items-center justify-center rounded-full">
+                                        <Check className="size-4" strokeWidth={3} />
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate text-base font-semibold">
+                                        {t('shopping.in_the_cart', { name: toast.name })}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const it = toast;
+                                            setToast(null);
+                                            requestBuy(it, false);
+                                        }}
+                                        className="text-accent-strong min-h-10 px-2 text-base font-bold"
+                                    >
+                                        {t('shopping.undo')}
+                                    </button>
+                                </div>
                             )}
+                            <div className="flex items-center gap-3">
+                                <div className="bg-surface-card flex min-w-0 flex-1 items-center gap-1 rounded-full border py-1.5 pr-1.5 pl-4 shadow-[var(--shadow-fw-md)]">
+                                    <button
+                                        type="button"
+                                        onClick={openNew}
+                                        className="text-muted-foreground flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left text-base"
+                                    >
+                                        <Plus className="text-primary size-5 shrink-0" />
+                                        <span className="truncate">{t('shopping.add_item_placeholder')}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={openPaste}
+                                        aria-label={t('shopping.paste_list')}
+                                        className="bg-surface text-primary flex size-10 shrink-0 items-center justify-center rounded-full"
+                                    >
+                                        <ClipboardPaste className="size-5" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => openVoice()}
+                                        aria-label={t('shopping.add_by_voice')}
+                                        className="bg-primary text-accent-strong flex size-10 shrink-0 items-center justify-center rounded-full"
+                                    >
+                                        <Mic className="size-5" />
+                                    </button>
+                                </div>
+                                {liveItems.some((i) => !isBought(i)) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            // Shop mode opens on the chip you're on, else the first shop with something to get.
+                                            setFocusStore(filterShop || focusStores[0] || '');
+                                            setFocus(true);
+                                        }}
+                                        aria-label={t('shopping.start_shopping')}
+                                        className="bg-accent-strong text-accent-strong-foreground border-primary flex size-14 shrink-0 items-center justify-center rounded-full border-2 shadow-[var(--shadow-fw-md)]"
+                                    >
+                                        <ShoppingBasket className="size-6" />
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
-                </div>
+                )}
             </div>
 
             {/* Focus / Shopping mode: a distraction-free, big-tap full-screen run through the store.
@@ -1720,12 +1738,27 @@ export default function ListDetail({
                     commitBuy(choice.item, choice.bought);
                 }}
             />
+            <BulkChoice
+                open={pendingBulkChoice}
+                title={t('shopping.mixed_bulk_title')}
+                description={t('shopping.selected_count', { count: selected.size })}
+                buyLabel={t('shopping.buy_selected')}
+                restoreLabel={t('shopping.restore_selected')}
+                cancelLabel={t('shopping.cancel')}
+                onBuy={() => {
+                    setPendingBulkChoice(false);
+                    requestBulk(true);
+                }}
+                onRestore={() => {
+                    setPendingBulkChoice(false);
+                    requestBulk(false);
+                }}
+                onCancel={() => setPendingBulkChoice(false)}
+            />
             <BuyConfirm
                 open={pendingBulk !== null}
                 title={pendingBulk?.bought ? t('shopping.confirm_buy_selected_title') : t('shopping.confirm_restore_selected_title')}
-                description={t(pendingBulk?.bought ? 'shopping.confirm_buy_selected_body' : 'shopping.confirm_restore_selected_body', {
-                    count: pendingBulk?.ids.length ?? 0,
-                })}
+                description={pendingBulk ? bulkConfirmDescription(pendingBulk.bought, pendingBulk.ids) : ''}
                 confirmLabel={t('shopping.confirm')}
                 cancelLabel={t('shopping.cancel')}
                 pending={bulkPending}

@@ -689,13 +689,34 @@ it('defaults an MCP add that omits quantity and keeps an explicit unit choice', 
 it('ships short shopping unit labels for every locale', function () {
     expect(Translations::get('shopping.unit_pcs_short', 'pl'))->toBe('szt.')
         ->and(Translations::get('shopping.unit_pkg_short', 'pl'))->toBe('opak.')
+        ->and(Translations::get('shopping.unit_kg_short', 'pl'))->toBe('kg')
+        ->and(Translations::get('shopping.unit_g_short', 'pl'))->toBe('g')
+        ->and(Translations::get('shopping.unit_l_short', 'pl'))->toBe('l')
+        ->and(Translations::get('shopping.unit_ml_short', 'pl'))->toBe('ml')
+        ->and(Translations::get('shopping.unit_jar_short', 'pl'))->toBe('słoik')
+        ->and(Translations::get('shopping.unit_bag_short', 'pl'))->toBe('torebka')
+        ->and(Translations::choice('shopping.unit_jar_short', 1, 'pl'))->toBe('słoik')
+        ->and(Translations::choice('shopping.unit_jar_short', 2, 'pl'))->toBe('słoiki')
+        ->and(Translations::choice('shopping.unit_jar_short', 5, 'pl'))->toBe('słoików')
+        ->and(Translations::choice('shopping.unit_bag_short', 1, 'pl'))->toBe('torebka')
+        ->and(Translations::choice('shopping.unit_bag_short', 3, 'pl'))->toBe('torebki')
+        ->and(Translations::choice('shopping.unit_bag_short', 5, 'pl'))->toBe('torebek')
         ->and(Translations::get('shopping.unit_pcs_short', 'en'))->toBe('pcs')
-        ->and(Translations::get('shopping.unit_pkg_short', 'en'))->toBe('pkg');
+        ->and(Translations::get('shopping.unit_pkg_short', 'en'))->toBe('pkg')
+        ->and(Translations::get('shopping.unit_jar_short', 'en'))->toBe('jar')
+        ->and(Translations::get('shopping.unit_bag_short', 'en'))->toBe('bag');
 
     foreach (array_keys(Translations::LOCALES) as $locale) {
         foreach (array_keys(Quantity::BUILTIN) as $unit) {
             $short = Translations::get('shopping.unit_'.$unit.'_short', $locale);
             expect($short)->not->toBe('shopping.unit_'.$unit.'_short');
         }
+    }
+
+    foreach (['multipack', 'bottle', 'can', 'jar', 'carton', 'bunch', 'roll', 'pair', 'bag', 'sachet', 'tray', 'tube', 'set', 'portion'] as $unit) {
+        foreach (['one', 'few', 'many', 'other'] as $form) {
+            expect(Translations::get('shopping.unit_'.$unit.'_short_'.$form, 'pl'))->not->toBe('shopping.unit_'.$unit.'_short_'.$form);
+        }
+        expect(Translations::get('shopping.unit_'.$unit.'_short', 'pl'))->not->toMatch('/^(sł|tor|zgrz|but|pusz|kart|pęcz|rol|sasz|kpl|porc)\.$/');
     }
 });

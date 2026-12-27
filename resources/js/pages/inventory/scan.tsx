@@ -10,8 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { qtyLabel, trimQty } from '@/lib/exact-qty';
-import { useT } from '@/lib/i18n';
-import { invDate, unitLabel } from '@/lib/inventory';
+import { useT, type TFn } from '@/lib/i18n';
+import { invDate, locLabel, locationCrumb, unitLabel, warehouseLabel, type InvLocation } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { xsrf } from '@/lib/save';
 import { readScanDraft, safeAppPath, writeScanDraft } from '@/lib/scan-draft';
@@ -640,20 +640,38 @@ function LocationResult({
     onAgain: () => void;
 }) {
     const t = useT();
-    const location = result.location as { id: number; name: string; parentName?: string | null; archived: boolean; href: string; depth?: number };
+    const location = result.location as {
+        id: number;
+        key?: string;
+        name: string;
+        isDefault?: boolean;
+        parentName?: string | null;
+        archived: boolean;
+        href: string;
+        depth?: number;
+    };
     const stock = (result.stock as { product: string; quantity: string; unit: string | null; expiresOn: string | null }[]) ?? [];
     return (
         <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
-            <h2 className="text-primary text-lg font-medium">{location.name}</h2>
+            <h2 className="text-primary text-lg font-medium">{scanLocationLabel(t, location)}</h2>
             {location.parentName ? <p className="text-muted-foreground text-sm">{location.parentName}</p> : null}
             {Array.isArray((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations) ? (
                 <p className="text-muted-foreground truncate text-xs">
-                    {((location as { warehouse?: { name?: string } }).warehouse?.name
-                        ? `${(location as { warehouse?: { name?: string } }).warehouse?.name} / `
-                        : '') +
-                        ((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations ?? [])
-                            .map((p) => p.name)
-                            .join(' / ')}
+                    {locationCrumb(
+                        t,
+                        {
+                            key: (location as { key?: string }).key ?? '',
+                            name: location.name,
+                            icon: '',
+                            isDefault: Boolean((location as { isDefault?: boolean }).isDefault),
+                            breadcrumb: {
+                                warehouse: (location as { warehouse?: InvLocation['breadcrumb'] extends { warehouse?: infer W } ? W : never })
+                                    .warehouse,
+                                locations: (location as { breadcrumb?: InvLocation['breadcrumb'] }).breadcrumb?.locations,
+                            },
+                        },
+                        {},
+                    )}
                 </p>
             ) : null}
             {location.archived ? <p className="text-destructive text-sm">{t('inventory.scan_archived_location')}</p> : null}
@@ -672,12 +690,21 @@ function LocationResult({
                         onUse(
                             location.id,
                             location.archived,
-                            [
-                                (location as { warehouse?: { name?: string } }).warehouse?.name,
-                                ...((location as { breadcrumb?: { locations?: { name: string }[] } }).breadcrumb?.locations ?? []).map((p) => p.name),
-                            ]
-                                .filter(Boolean)
-                                .join(' / ') || location.name,
+                            locationCrumb(
+                                t,
+                                {
+                                    key: (location as { key?: string }).key ?? '',
+                                    name: location.name,
+                                    icon: '',
+                                    isDefault: Boolean((location as { isDefault?: boolean }).isDefault),
+                                    breadcrumb: {
+                                        warehouse: (location as { warehouse?: { key?: string | null; name?: string } }).warehouse,
+                                        locations: (location as { breadcrumb?: { locations?: { key?: string; name: string }[] } }).breadcrumb
+                                            ?.locations,
+                                    },
+                                },
+                                {},
+                            ) || location.name,
                         )
                     }
                 >
@@ -694,6 +721,13 @@ function LocationResult({
     );
 }
 
+function scanLocationLabel(t: TFn, location: { key?: string; name: string; isDefault?: boolean }): string {
+    if (!location.key) return location.name;
+    return locLabel(t, location.key, {
+        [location.key]: { key: location.key, name: location.name, icon: '', isDefault: Boolean(location.isDefault) },
+    });
+}
+
 function WarehouseResult({
     result,
     intent,
@@ -706,18 +740,20 @@ function WarehouseResult({
     onAgain: () => void;
 }) {
     const t = useT();
-    const warehouse = result.warehouse as { name: string; href: string; archived?: boolean };
+    const warehouse = result.warehouse as { name: string; key?: string | null; href: string; archived?: boolean };
     const locations =
         (result.locations as {
             id: number;
+            key?: string;
             name: string;
+            isDefault?: boolean;
             archived: boolean;
-            breadcrumb?: { warehouse?: { name?: string }; locations?: { name: string }[] };
+            breadcrumb?: InvLocation['breadcrumb'];
         }[]) ?? [];
     const needsLocation = Boolean(intent && intent !== 'lookup' && intent !== 'shopping');
     return (
         <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
-            <h2 className="text-primary text-lg font-medium">{warehouse.name}</h2>
+            <h2 className="text-primary text-lg font-medium">{warehouseLabel(t, warehouse)}</h2>
             <p className="text-muted-foreground text-sm">{t('inventory.scan_warehouse_pick_location')}</p>
             {result.locationsHasMore ? <p className="text-muted-foreground text-sm">{t('inventory.scan_more_on_page')}</p> : null}
             {needsLocation
@@ -731,15 +767,31 @@ function WarehouseResult({
                               onUse(
                                   location.id,
                                   location.archived,
-                                  [location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)]
-                                      .filter(Boolean)
-                                      .join(' / ') || location.name,
+                                  locationCrumb(
+                                      t,
+                                      {
+                                          key: location.key ?? '',
+                                          name: location.name,
+                                          icon: '',
+                                          isDefault: Boolean(location.isDefault),
+                                          breadcrumb: location.breadcrumb,
+                                      },
+                                      {},
+                                  ) || scanLocationLabel(t, location),
                               )
                           }
                       >
-                          {[location.breadcrumb?.warehouse?.name, ...(location.breadcrumb?.locations ?? []).map((p) => p.name)]
-                              .filter(Boolean)
-                              .join(' / ') || location.name}
+                          {locationCrumb(
+                              t,
+                              {
+                                  key: location.key ?? '',
+                                  name: location.name,
+                                  icon: '',
+                                  isDefault: Boolean(location.isDefault),
+                                  breadcrumb: location.breadcrumb,
+                              },
+                              {},
+                          ) || scanLocationLabel(t, location)}
                       </Button>
                   ))
                 : null}

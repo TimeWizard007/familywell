@@ -367,11 +367,14 @@ class Quantity
         }
 
         $found = [];
-        $labels = array_merge(
-            ['unit_none'],
-            array_map(fn (string $symbol) => 'unit_'.$symbol, array_keys(self::BUILTIN)),
-            array_map(fn (string $symbol) => 'unit_'.$symbol.'_short', array_keys(self::BUILTIN)),
-        );
+        $labels = ['unit_none'];
+        foreach (array_keys(self::BUILTIN) as $symbol) {
+            $labels[] = 'unit_'.$symbol;
+            $labels[] = 'unit_'.$symbol.'_short';
+            foreach (['one', 'few', 'many', 'other'] as $form) {
+                $labels[] = 'unit_'.$symbol.'_short_'.$form;
+            }
+        }
         foreach (array_keys(Translations::LOCALES) as $locale) {
             foreach ($labels as $label) {
                 $text = Translations::get('shopping.'.$label, $locale);

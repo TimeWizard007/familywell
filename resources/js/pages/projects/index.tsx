@@ -51,29 +51,31 @@ function Card({ p, t }: { p: Project; t: TFn }) {
         <Link
             href={route('projects.show', p.id)}
             prefetch
-            className="bg-surface-card hover:border-accent block overflow-hidden rounded-2xl border p-4 text-left transition-colors"
+            className="bg-surface-card hover:border-accent block overflow-hidden rounded-2xl border text-left transition-colors"
         >
-            {/* Full-bleed banner: the card is p-4, so pull out by 1rem each side and widen by 2rem so it
-                spans edge-to-edge (w-full would stop short because the negative margins only shift it). */}
-            {p.coverUrl && <img src={p.coverUrl} alt="" className="-mt-4 mb-3 -ml-4 block h-28 w-[calc(100%+2rem)] max-w-none object-cover" />}
-            <div className="flex items-start justify-between gap-2.5">
-                <div className="font-heading text-primary text-lg leading-tight font-semibold">{p.name}</div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.chip}`}>{t(`projects.status_${p.status}`)}</span>
-            </div>
-            {p.description && <div className="text-muted-foreground mt-1.5 line-clamp-2 text-sm">{p.description}</div>}
-            {p.status === 'blocked' && p.waitingOn && (
-                <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                    <Link2 className="size-3.5 shrink-0" /> {p.waitingOn}
+            {p.coverUrl && <img src={p.coverUrl} alt="" className="block h-28 w-full object-cover" />}
+            <div className="p-4">
+                <div className="flex items-start justify-between gap-2.5">
+                    <div className="font-heading text-primary text-lg leading-tight font-semibold">{p.name}</div>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.chip}`}>
+                        {t(`projects.status_${p.status}`)}
+                    </span>
                 </div>
-            )}
-            <div className="mt-3 text-xs">
-                <span className="text-muted-foreground">
-                    {p.total ? t('projects.tasks_done', { done: p.done, total: p.total }) : t('projects.no_tasks_yet')}
-                </span>
-            </div>
-            <div className="mt-3 flex items-center justify-between border-t pt-3">
-                <Avatars members={p.members} />
-                {p.updated && <span className="text-text-muted font-mono text-[11px]">{p.updated}</span>}
+                {p.description && <div className="text-muted-foreground mt-1.5 line-clamp-2 text-sm">{p.description}</div>}
+                {p.status === 'blocked' && p.waitingOn && (
+                    <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                        <Link2 className="size-3.5 shrink-0" /> {p.waitingOn}
+                    </div>
+                )}
+                <div className="mt-3 text-xs">
+                    <span className="text-muted-foreground">
+                        {p.total ? t('projects.tasks_done', { done: p.done, total: p.total }) : t('projects.no_tasks_yet')}
+                    </span>
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t pt-3">
+                    <Avatars members={p.members} />
+                    {p.updated && <span className="text-text-muted font-mono text-[11px]">{p.updated}</span>}
+                </div>
             </div>
         </Link>
     );

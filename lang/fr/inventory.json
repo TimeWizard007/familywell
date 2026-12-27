@@ -729,5 +729,8 @@
     "unit_boxes_full": "Boîtes",
     "maintenance_empty_upcoming": "Aucun entretien à venir.",
     "maintenance_empty_recent": "Aucun entretien terminé pour le moment.",
-    "maintenance_empty_repair": "Rien n’est en réparation."
+    "maintenance_empty_repair": "Rien n’est en réparation.",
+    "save_product": "Enregistrer le produit",
+    "warehouse_label": "Entrepôt",
+    "tracking_advanced": "Suivi"
 }

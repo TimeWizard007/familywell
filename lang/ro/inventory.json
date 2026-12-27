@@ -738,5 +738,8 @@
     "unit_boxes_full": "Cutii",
     "maintenance_empty_upcoming": "Niciun service programat.",
     "maintenance_empty_recent": "Niciun service efectuat încă.",
-    "maintenance_empty_repair": "Nimic nu este în reparație."
+    "maintenance_empty_repair": "Nimic nu este în reparație.",
+    "save_product": "Salvează produsul",
+    "warehouse_label": "Depozit",
+    "tracking_advanced": "Urmărire"
 }

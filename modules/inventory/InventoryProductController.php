@@ -56,7 +56,9 @@ class InventoryProductController extends Controller
             'categories' => InventoryCategory::payloadFor(),
             'warehouses' => InventoryWarehouse::payloadFor(),
             'warehouseId' => $warehouseId,
+            'locations' => InventoryLocation::payloadFor(),
             'units' => InventoryUnit::query()->orderBy('id')->get()->map->toPayload()->values(),
+            'canManage' => $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
         ]);
     }
 
@@ -120,13 +122,18 @@ class InventoryProductController extends Controller
             $data['stock_unit'] = 'pieces';
         }
         InventoryUnit::ensureDefaults();
+        InventoryLocation::ensureDefaults();
         $unit = InventoryUnit::forKey($data['stock_unit']);
+        $locationId = $this->resolvedCreateLocationId($data);
+        $data['default_location_id'] = $locationId;
+        $quantity = $this->openingQuantity($data, $unit);
         $item = InventoryItem::createFrom([
             'name' => $data['name'],
-            'quantity' => null,
+            'quantity' => $quantity,
             'unit' => in_array($unit->key, InventoryItem::UNITS, true) ? $unit->key : 'pieces',
             'category' => $data['category'] ?? null,
-            'location' => $this->locationKey($data['default_location_id'] ?? null),
+            'category_contract' => $data['category_contract'] ?? null,
+            'location' => $this->locationKey($locationId),
             'shop' => $data['shop'] ?? null,
             'min_quantity' => $data['min_quantity'] ?? 0,
             'target_quantity' => $data['target_quantity'] ?? null,
@@ -137,6 +144,10 @@ class InventoryProductController extends Controller
         $product = InventoryProduct::query()->where('legacy_item_id', $item->id)->firstOrFail();
         $this->fillCatalog($product, $data, $unit);
         InventoryCatalog::applyProductToLegacy($product);
+
+        if ($data['tracking_mode'] === 'asset') {
+            return redirect()->route('inventory.assets.create', ['product' => $product->public_id]);
+        }
 
         return redirect()->route('inventory.products.show', $product);
     }
@@ -283,8 +294,8 @@ class InventoryProductController extends Controller
     {
         $model = $this->product($product);
         $request->validate([
-            'photo' => ['required', 'image', 'max:12288'],
-            'photo_thumb' => ['nullable', 'image', 'max:4096'],
+            'photo' => StoredImage::rasterRules(12288, required: true),
+            'photo_thumb' => StoredImage::rasterRules(4096),
         ]);
         StoredImage::delete($model->image_path);
         $model->update(['image_path' => StoredImage::store($request->file('photo'), $request->file('photo_thumb'), 'inventory')]);
@@ -331,6 +342,8 @@ class InventoryProductController extends Controller
             'purchase_unit' => ['nullable', 'string', Rule::in(InventoryItem::UNITS)],
             'purchase_to_stock' => ['nullable', 'string', 'max:32'],
             'default_location_id' => ['nullable', 'integer'],
+            'warehouse_id' => ['nullable', 'integer'],
+            'quantity' => ['nullable', 'string', 'max:32'],
             'min_quantity' => ['nullable', 'string', 'max:32'],
             'target_quantity' => ['nullable', 'string', 'max:32'],
             'auto_replenish' => ['sometimes', 'boolean'],
@@ -397,6 +410,47 @@ class InventoryProductController extends Controller
             }
         }
         $product->update($updates);
+    }
+
+    private function resolvedCreateLocationId(array $data): ?int
+    {
+        $locationId = $this->locationId($data['default_location_id'] ?? null);
+        $warehouseId = isset($data['warehouse_id']) && $data['warehouse_id'] !== '' && $data['warehouse_id'] !== null
+            ? (int) $data['warehouse_id']
+            : null;
+        if ($warehouseId) {
+            $warehouse = InventoryWarehouse::query()->find($warehouseId);
+            abort_unless($warehouse, 404);
+            if ($warehouse->archived_at) {
+                throw ValidationException::withMessages(['warehouse_id' => Translations::get('inventory.warehouse_archived')]);
+            }
+            if (! $locationId) {
+                throw ValidationException::withMessages(['default_location_id' => Translations::get('inventory.location_parent_invalid')]);
+            }
+        }
+        if ($locationId && $warehouseId) {
+            $location = InventoryLocation::query()->find($locationId);
+            if (! $location || (int) $location->warehouse_id !== $warehouseId) {
+                throw ValidationException::withMessages(['default_location_id' => Translations::get('inventory.location_warehouse_mismatch')]);
+            }
+        }
+
+        return $locationId;
+    }
+
+    private function openingQuantity(array $data, InventoryUnit $unit): ?string
+    {
+        if (($data['tracking_mode'] ?? 'consumable') === 'asset') {
+            return null;
+        }
+        if (! array_key_exists('quantity', $data) || $data['quantity'] === null || $data['quantity'] === '') {
+            return null;
+        }
+        try {
+            return ExactQty::parseStock((string) $data['quantity'], (int) $unit->scale);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
+        }
     }
 
     private function locationId(mixed $id): ?int

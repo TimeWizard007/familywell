@@ -729,5 +729,8 @@
     "unit_boxes_full": "Lådor",
     "maintenance_empty_upcoming": "Ingen kommande service.",
     "maintenance_empty_recent": "Ingen utförd service ännu.",
-    "maintenance_empty_repair": "Inget är under reparation."
+    "maintenance_empty_repair": "Inget är under reparation.",
+    "save_product": "Spara produkt",
+    "warehouse_label": "Lager",
+    "tracking_advanced": "Spårning"
 }

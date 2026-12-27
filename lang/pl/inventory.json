@@ -747,5 +747,8 @@
     "unit_boxes_full": "Pudełka",
     "maintenance_empty_upcoming": "Nie ma nadchodzącego serwisu.",
     "maintenance_empty_recent": "Nie ma jeszcze wykonanego serwisu.",
-    "maintenance_empty_repair": "Nic nie jest w naprawie."
+    "maintenance_empty_repair": "Nic nie jest w naprawie.",
+    "save_product": "Zapisz produkt",
+    "warehouse_label": "Magazyn",
+    "tracking_advanced": "Sposób ewidencji"
 }

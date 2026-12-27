@@ -5,6 +5,7 @@ import { type ReactNode } from 'react';
 
 import { Bar, TrendCurve, useCountUp } from '@/components/charts';
 import AppLayout from '@/layouts/app-layout';
+import { formatLocalePercent } from '@/lib/fuel-cards';
 import { appLocale, useT, type TFn } from '@/lib/i18n';
 import { money } from '@/lib/money';
 import {
@@ -15,9 +16,10 @@ import {
     costTypeLabel,
     distanceText,
     distanceUnitLabel,
-    maintStatusLabel,
     MAINT_STATUS_META,
+    maintStatusLabel,
     mileageText,
+    useCarMoney,
     vehicleTitle,
     type ConsumptionPoint,
     type FuelStats,
@@ -25,7 +27,6 @@ import {
     type VehicleAnalyticsData,
     type VehicleEstimates,
     type VehicleHeader,
-    useCarMoney,
 } from '@/lib/vehicles';
 import type { BreadcrumbItem } from '@/types';
 
@@ -63,7 +64,11 @@ export default function VehicleAnalyticsPage({ vehicle, unitSystem, period, rang
 
     // Navigating reloads with new query params; Inertia keeps scroll and swaps the props (same as Spending).
     const reload = (params: Record<string, string>) =>
-        router.get(`/m/vehicles/${vehicle.id}/analytics`, { period, from: range.from, to: range.to, ...params }, { preserveScroll: true, preserveState: true });
+        router.get(
+            `/m/vehicles/${vehicle.id}/analytics`,
+            { period, from: range.from, to: range.to, ...params },
+            { preserveScroll: true, preserveState: true },
+        );
 
     const periodLabel: Record<string, string> = {
         mtd: t('vehicles.period_mtd'),
@@ -167,7 +172,9 @@ export default function VehicleAnalyticsPage({ vehicle, unitSystem, period, rang
 
                 {/* Spending trend over the period — the shared smooth curve, per bucket (day / month). */}
                 <div className="bg-surface-card flex flex-col gap-3 rounded-xl border p-5">
-                    <h3 className="font-heading text-primary text-lg">{analytics.granularity === 'month' ? t('vehicles.by_month') : t('vehicles.by_day')}</h3>
+                    <h3 className="font-heading text-primary text-lg">
+                        {analytics.granularity === 'month' ? t('vehicles.by_month') : t('vehicles.by_day')}
+                    </h3>
                     <TrendCurve
                         points={analytics.daily.map((d) => ({ date: d.date, value: d.amount }))}
                         formatDate={analytics.granularity === 'month' ? monthDate : shortDate}
@@ -192,7 +199,7 @@ export default function VehicleAnalyticsPage({ vehicle, unitSystem, period, rang
                                 <div className="flex items-baseline justify-between gap-3 text-sm">
                                     <span className="text-primary">{costTypeLabel(t, c.key)}</span>
                                     <span className="text-muted-foreground font-mono tabular-nums">
-                                        {money(c.amount, analytics.currency)} · {c.pct}%
+                                        {money(c.amount, analytics.currency)} · {formatLocalePercent(c.pct)}
                                     </span>
                                 </div>
                                 <Bar pct={c.pct} color={costTypeColor(c.key)} index={i} />
@@ -220,7 +227,10 @@ function FuelConsumption({ fuel, trend, unitSystem, t }: { fuel: FuelStats; tren
     const cells: { label: string; value: string }[] = [
         { label: t('vehicles.fuel_consumption_avg'), value: consumptionText(fuel.avgConsumption, unitSystem) },
         { label: t('vehicles.fuel_consumption_latest'), value: consumptionText(fuel.latestConsumption, unitSystem) },
-        { label: t('vehicles.fuel_cost_per_km', { unit: distanceUnitLabel(unitSystem) }), value: costPerDistanceText(fuel.costPerKm, unitSystem, carMoney) },
+        {
+            label: t('vehicles.fuel_cost_per_km', { unit: distanceUnitLabel(unitSystem) }),
+            value: costPerDistanceText(fuel.costPerKm, unitSystem, carMoney),
+        },
     ];
 
     return (

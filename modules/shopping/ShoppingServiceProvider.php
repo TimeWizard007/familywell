@@ -11,6 +11,7 @@ use App\Support\Dashboard\DashboardItems;
 use App\Support\Dashboard\DashboardSummaries;
 use App\Support\Engagement;
 use App\Support\Mcp\McpTools;
+use App\Support\Media\StoredImage;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Search\SearchSources;
 use App\Support\Sharing\ShareableRegistry;
@@ -249,11 +250,11 @@ class ShoppingServiceProvider extends ServiceProvider
             return array_slice($rows, 0, 20);
         });
 
-        // Shop logos the weekly sweep found (ShopBrands, FindShopLogos): stored on R2, served with a year's cache so
-        // a browser asks once. Not behind auth: a brand's public logo, nothing about a family.
+        // Shop logos the weekly sweep found (ShopBrands, FindShopLogos): stored on the media disk, served with a year's cache so
+        // a browser asks once. Not behind auth: a brand's public logo, nothing about a family. Missing logos 404 without touching R2 when it is unconfigured.
         Route::get('brands/x/{slug}.png', function (string $slug) {
             abort_unless(preg_match('/^x-[a-z0-9-]+$/', $slug), 404);
-            $disk = Storage::disk('r2');
+            $disk = Storage::disk(StoredImage::disk());
             abort_unless($disk->exists("brands/{$slug}.png"), 404);
 
             return response($disk->get("brands/{$slug}.png"), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=31536000, immutable']);

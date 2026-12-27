@@ -729,5 +729,8 @@
     "unit_boxes_full": "Kartons",
     "maintenance_empty_upcoming": "Kein anstehender Service.",
     "maintenance_empty_recent": "Noch kein erledigter Service.",
-    "maintenance_empty_repair": "Nichts ist in Reparatur."
+    "maintenance_empty_repair": "Nichts ist in Reparatur.",
+    "save_product": "Produkt speichern",
+    "warehouse_label": "Lager",
+    "tracking_advanced": "Erfassung"
 }

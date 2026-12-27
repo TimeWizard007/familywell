@@ -29,7 +29,9 @@ class InventoryLabelController extends Controller
             ->when($q !== '', fn ($rows) => $rows->filter(fn (InventoryLocation $location) => str_contains(mb_strtolower($location->name), mb_strtolower($q))))
             ->map(fn (InventoryLocation $location) => [
                 'id' => $location->public_id,
+                'key' => $location->key,
                 'name' => $location->name,
+                'isDefault' => (bool) $location->is_default,
                 'qrUrl' => InventoryQr::locationUrl((string) $location->public_id),
             ])
             ->values();
@@ -40,6 +42,7 @@ class InventoryLabelController extends Controller
                 ->when($q !== '', fn ($rows) => $rows->filter(fn (InventoryWarehouse $warehouse) => str_contains(mb_strtolower($warehouse->name), mb_strtolower($q))))
                 ->map(fn (InventoryWarehouse $warehouse) => [
                     'id' => $warehouse->public_id,
+                    'key' => $warehouse->key,
                     'name' => $warehouse->name,
                     'qrUrl' => InventoryQr::warehouseUrl((string) $warehouse->public_id),
                 ])->values()

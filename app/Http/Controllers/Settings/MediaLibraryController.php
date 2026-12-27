@@ -13,7 +13,6 @@ use App\Support\Sharing\ShareAccess;
 use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Projects\Project;
@@ -95,7 +94,7 @@ class MediaLibraryController extends Controller
             $spend = Spend::includingExcluded()->findOrFail($receipt->spend_id); // family-scoped: 404s if not our family
             $event = SpendEvent::findOrFail($spend->spend_event_id);
             abort_unless($this->access->roleFor($request->user(), $event) !== null, 403);
-            Storage::disk('r2')->delete($receipt->path);
+            StoredImage::delete($receipt->path);
             $receipt->delete();
             Realtime::broadcast(new SpendingChanged((int) CurrentFamily::id()));
 

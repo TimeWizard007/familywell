@@ -45,5 +45,8 @@
         <server name="GEMINI_API_KEY" value="" force="true"/>
         <env name="TYPESAFE_API_KEY" value="" force="true"/>
         <server name="TYPESAFE_API_KEY" value="" force="true"/>
+        <!-- Existing media tests fake the r2 disk. A dummy key keeps that fixture; local-fallback tests clear it. -->
+        <env name="R2_ACCESS_KEY_ID" value="testing" force="true"/>
+        <server name="R2_ACCESS_KEY_ID" value="testing" force="true"/>
     </php>
 </phpunit>

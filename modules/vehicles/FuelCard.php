@@ -68,6 +68,11 @@ class FuelCard extends Model
         return $this->hasMany(VehicleFuelEntry::class, 'fuel_card_id');
     }
 
+    public function usages(): HasMany
+    {
+        return $this->hasMany(FuelCardUsageEntry::class, 'fuel_card_id');
+    }
+
     public function isArchived(): bool
     {
         return $this->archived_at !== null;

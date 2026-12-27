@@ -68,11 +68,25 @@ final class Ics
         return implode("\r\n", array_map([self::class, 'fold'], $lines))."\r\n";
     }
 
+    /**
+     * Drop NUL and other unsupported controls before calendar text is stored or exported.
+     * Tab, CR and LF stay so multiline notes and legitimate spacing survive. Valid Unicode is unchanged.
+     */
+    public static function storedText(?string $s): ?string
+    {
+        if ($s === null) {
+            return null;
+        }
+
+        return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $s) ?? '';
+    }
+
     private static function text(string $s): string
     {
         // Any line break (CRLF, lone CR from an MCP client, LF) becomes an escaped \n; other control chars
         // (except tab, which TEXT allows) are dropped, since a raw CR or NUL would break the content line.
-        $s = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', str_replace(["\r\n", "\r"], "\n", $s));
+        $s = self::storedText($s) ?? '';
+        $s = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', str_replace(["\r\n", "\r"], "\n", $s)) ?? '';
 
         return str_replace(['\\', ';', ',', "\n"], ['\\\\', '\\;', '\\,', '\\n'], $s);
     }

@@ -729,5 +729,8 @@
     "unit_boxes_full": "Caixas",
     "maintenance_empty_upcoming": "Nenhum serviço próximo.",
     "maintenance_empty_recent": "Nenhum serviço concluído ainda.",
-    "maintenance_empty_repair": "Nada está em reparo."
+    "maintenance_empty_repair": "Nada está em reparo.",
+    "save_product": "Guardar produto",
+    "warehouse_label": "Armazém",
+    "tracking_advanced": "Rastreio"
 }

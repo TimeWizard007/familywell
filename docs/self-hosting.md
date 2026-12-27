@@ -20,7 +20,7 @@ docker compose logs app | grep "FamilyWell code"
 
 The first account creates a family. Then turn features on in **Settings → Modules**.
 
-**Settings** go in a `.env` file next to `docker-compose.yml` (all optional, see the [configuration reference](configuration.md)): your domain in `APP_URL`, mail, S3-compatible storage, and so on. Run `docker compose up -d` again after changing it. Realtime updates are optional and off by default, see [Realtime updates](#realtime-updates).
+**Settings** go in a `.env` file next to `docker-compose.yml` (all optional, see the [configuration reference](configuration.md)): your domain in `APP_URL`, mail, optional Cloudflare R2, and so on. Run `docker compose up -d` again after changing it. Realtime updates are optional and off by default, see [Realtime updates](#realtime-updates). Receipts, vehicle documents and photos are stored in the `storage` volume unless you set `R2_ACCESS_KEY_ID`.
 
 ### On ARM, or running your own changes
 
@@ -41,7 +41,7 @@ The compose file ships with defaults meant for trying it out. For a real deploym
 - Put a reverse proxy (Caddy, nginx, Traefik) in front for TLS, and point it at the app (`8000`), plus Reverb (`8080`) if you turned on realtime.
 - **Keep Postgres and Redis off the network.** The compose file binds them to `127.0.0.1` (since v1.1.0). If your copy still says `"5432:5432"` or `"6379:6379"`, change it: Docker's published ports bypass host firewalls like ufw, so those lines expose your database to the internet.
 - Set up [mail](configuration.md#mail) so sign-in codes and invites reach people.
-- **Back up two volumes:** `dbdata` (the database) and `storage` (uploaded photos and the encryption key). Losing the key makes encrypted data unreadable. To keep uploads somewhere else, configure [S3-compatible storage](configuration.md#file-storage-receipts-and-uploads).
+- **Back up two volumes:** `dbdata` (the database) and `storage` (uploaded receipts, documents, photos and the encryption key). Losing the key makes encrypted data unreadable. Recreating the app container keeps those files because they live on the `storage` volume. Cloudflare R2 remains optional; see [file storage](configuration.md#file-storage-receipts-and-uploads).
 
 ## Image tags
 
