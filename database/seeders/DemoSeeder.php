@@ -31,8 +31,11 @@ use Modules\Inventory\InventoryBarcodes;
 use Modules\Inventory\InventoryCategory;
 use Modules\Inventory\InventoryItem;
 use Modules\Inventory\InventoryLocation;
+use Modules\Inventory\InventoryMovement;
 use Modules\Inventory\InventoryProduct;
 use Modules\Inventory\InventorySetting;
+use Modules\Inventory\InventoryStock;
+use Modules\Inventory\ProductCategoryMemory;
 use Modules\Notes\Folder;
 use Modules\Notes\Note;
 use Modules\Notifications\NotificationCategories;
@@ -490,7 +493,101 @@ class DemoSeeder extends Seeder
         $ssdProduct = InventoryProduct::query()->where('legacy_item_id', $ssd->id)->first();
         $ssdProduct?->update(['tracking_mode' => 'asset', 'brand' => 'Samsung', 'model' => 'T7', 'auto_replenish' => false, 'stock_unit_id' => $ssdProduct->stock_unit_id]);
 
+        $office = InventoryLocation::query()->where('key', 'office')->first() ?? InventoryLocation::query()->where('key', 'other')->first();
+        $garage = InventoryLocation::query()->where('key', 'garage')->first() ?? InventoryLocation::query()->where('key', 'other')->first();
+        $seedAssetProduct = function (string $name, string $brand, string $model) {
+            $item = InventoryItem::create([
+                'name' => $this->t($name), 'quantity' => null, 'unit' => 'pieces', 'category' => 'electronics', 'location' => 'office',
+                'min_quantity' => 0, 'auto_replenish' => false, 'created_by' => $this->u['Sarah']->id,
+            ]);
+            $product = InventoryProduct::query()->where('legacy_item_id', $item->id)->first();
+            $product?->update(['tracking_mode' => 'asset', 'brand' => $brand, 'model' => $model, 'auto_replenish' => false, 'stock_unit_id' => $product->stock_unit_id]);
+
+            return $product?->fresh();
+        };
+        if ($office) {
+            $phone = $seedAssetProduct('P1 correction phone', 'Google', 'Pixel');
+            if ($phone) {
+                InventoryAssets::register($phone, [
+                    'location_id' => $office->id,
+                    'count' => 1,
+                    'name' => $this->t('P1 correction handset'),
+                    'serial_number' => 'FW-P1-PHONE',
+                    'condition' => 'good',
+                    'idempotency_key' => 'demo-p1-phone',
+                ], $this->u['Sarah']->id);
+            }
+            $tablet = $seedAssetProduct('P1 moved tablet', 'Apple', 'iPad');
+            if ($tablet && $garage) {
+                InventoryAssets::register($tablet, [
+                    'location_id' => $office->id,
+                    'count' => 1,
+                    'name' => $this->t('P1 moved tablet unit'),
+                    'serial_number' => 'FW-P1-TABLET',
+                    'condition' => 'good',
+                    'idempotency_key' => 'demo-p1-tablet',
+                ], $this->u['Sarah']->id);
+                $tabletAsset = InventoryAsset::query()->where('serial_number', 'FW-P1-TABLET')->first();
+                if ($tabletAsset) {
+                    InventoryAssets::transfer($tablet->fresh(), [
+                        'asset_ids' => [$tabletAsset->id],
+                        'to_location_id' => $garage->id,
+                        'idempotency_key' => 'demo-p1-tablet-move',
+                    ], $this->u['Sarah']->id);
+                }
+            }
+            $camera = $seedAssetProduct('P1 historical camera', 'Sony', 'A7');
+            if ($camera) {
+                InventoryAssets::register($camera, [
+                    'location_id' => $office->id,
+                    'count' => 1,
+                    'name' => $this->t('P1 historical camera unit'),
+                    'serial_number' => 'FW-P1-CAMERA',
+                    'condition' => 'good',
+                    'idempotency_key' => 'demo-p1-camera',
+                ], $this->u['Sarah']->id);
+                $receiptId = InventoryMovement::query()->where('product_id', $camera->id)->where('type', 'receipt')->orderByDesc('id')->value('id');
+                if ($receiptId) {
+                    InventoryStock::operate($camera->fresh(), 'reverse', [
+                        'movement_id' => $receiptId,
+                        'idempotency_key' => 'demo-p1-camera-rev',
+                    ], $this->u['Sarah']->id);
+                    InventoryAsset::query()->where('serial_number', 'FW-P1-CAMERA')->update([
+                        'archived_at' => $this->today->copy()->startOfDay(),
+                    ]);
+                }
+            }
+        }
+
+        $pantry = DepartmentCatalog::provision($family->id, $this->t('P2 special pantry'), 'package', true);
+        $pantry->renameTo($this->t('P2 family pantry'));
+        $carrot = InventoryItem::create([
+            'name' => $this->t('P2 known carrot'), 'quantity' => 4, 'unit' => 'pieces', 'category' => 'produce', 'location' => 'fridge',
+            'min_quantity' => 1, 'auto_replenish' => true, 'created_by' => $this->u['Sarah']->id,
+        ]);
+        $carrotProduct = InventoryProduct::query()->where('legacy_item_id', $carrot->id)->first();
+        if ($carrotProduct) {
+            ProductCategoryMemory::confirm($carrotProduct->name, 'produce', $carrotProduct->id, false, $this->u['Sarah']);
+        }
+        $buckwheat = InventoryItem::create([
+            'name' => $this->t('P2 buckwheat'), 'quantity' => 1, 'unit' => 'packs', 'category' => $pantry->slug, 'location' => 'pantry',
+            'min_quantity' => 0, 'auto_replenish' => false, 'created_by' => $this->u['Sarah']->id,
+        ]);
+        $buckwheatProduct = InventoryProduct::query()->where('legacy_item_id', $buckwheat->id)->first();
+        if ($buckwheatProduct) {
+            ProductCategoryMemory::confirm($buckwheatProduct->name, $pantry->slug, $buckwheatProduct->id, false, $this->u['Sarah']);
+        }
+
         $list = ShoppingList::query()->orderBy('id')->first();
+        if ($carrotProduct && $list) {
+            ShoppingItem::create([
+                'shopping_list_id' => $list->id,
+                'name' => $carrotProduct->name,
+                'department' => 'produce',
+                'created_by' => $this->u['Sarah']->id,
+                'inventory_product_id' => $carrotProduct->id,
+            ]);
+        }
         if ($product && $list) {
             $row = ShoppingItem::create([
                 'shopping_list_id' => $list->id,
@@ -523,6 +620,24 @@ class DemoSeeder extends Seeder
             $pending->save();
             $pending->update(['bought' => true]);
         }
+
+        $unused = DepartmentCatalog::provision($family->id, $this->t('P4 unused pantry') ?? 'P4 unused pantry', 'package', true);
+        $archived = DepartmentCatalog::provision($family->id, $this->t('P4 archived unused') ?? 'P4 archived unused', 'box', true);
+        $archived->archive();
+        $archivedAt = $this->today->copy()->startOfDay();
+        $archived->forceFill(['archived_at' => $archivedAt])->save();
+        InventoryCategory::query()->where('key', $archived->slug)->update(['archived_at' => $archivedAt]);
+        $referenced = DepartmentCatalog::provision($family->id, $this->t('P4 referenced sweets') ?? 'P4 referenced sweets', 'candy', true);
+        ProductCategoryMemory::confirm($this->t('P4 candy') ?? 'P4 candy', $referenced->slug, null, false, $this->u['Sarah']);
+        if ($list) {
+            ShoppingItem::create([
+                'shopping_list_id' => $list->id,
+                'name' => $this->t('P4 candy') ?? 'P4 candy',
+                'department' => $referenced->slug,
+                'created_by' => $this->u['Sarah']->id,
+            ]);
+        }
+        unset($unused);
     }
 
     // ---- Vehicles ------------------------------------------------------------------------------------

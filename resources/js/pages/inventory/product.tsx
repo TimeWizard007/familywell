@@ -2,6 +2,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Camera, MapPin, Package, Tag } from 'lucide-react';
 import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { ScanLink } from '@/components/scan-link';
 
@@ -16,6 +17,7 @@ import { compressImage, makeThumbnail } from '@/lib/compress-image';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
 import {
+    assetStatusLabel,
     byKey,
     catLabel,
     invDate,
@@ -58,6 +60,7 @@ type Product = {
     quantity: string | null;
     archived: boolean;
     photoUrl: string | null;
+    legacyItemId?: number | null;
     trackingMode?: 'consumable' | 'durable' | 'asset';
     model?: string | null;
     offAttribution?: string | null;
@@ -102,6 +105,7 @@ type AssetRow = {
     product: string | null;
     serialNumber: string | null;
     status: string;
+    presentationStatus?: string | null;
     location: string | null;
     locationKey?: string | null;
     warehouse?: string | null;
@@ -145,6 +149,10 @@ export default function InventoryProductPage({
     const catMap = byKey(categories);
     const locMap = byKey(locations);
     const [categoryError, setCategoryError] = useState<string | null>(null);
+    const [confirm, setConfirm] = useState<'archive' | 'restore' | 'delete' | 'reverse' | null>(null);
+    const [pending, setPending] = useState(false);
+    const [reverseId, setReverseId] = useState<number | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
     useInventoryRealtime(familyId);
     const file = useRef<HTMLInputElement>(null);
     const form = useForm({
@@ -243,6 +251,23 @@ export default function InventoryProductPage({
                 />
 
                 <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" onClick={() => document.getElementById('product-edit')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                        {t('inventory.edit')}
+                    </Button>
+                    {product.archived ? (
+                        <Button type="button" variant="outline" onClick={() => setConfirm('restore')}>
+                            {t('inventory.restore_product')}
+                        </Button>
+                    ) : (
+                        <Button type="button" variant="outline" onClick={() => setConfirm('archive')}>
+                            {t('inventory.archive_product')}
+                        </Button>
+                    )}
+                    {product.legacyItemId ? (
+                        <Button type="button" variant="outline" onClick={() => setConfirm('delete')}>
+                            {t('inventory.delete_item')}
+                        </Button>
+                    ) : null}
                     <ScanLink intent="lookup" returnTo={`/m/inventory/products/${product.id}`} label={t('inventory.scan_action')} />
                     <Link
                         href="/m/inventory/labels"
@@ -279,7 +304,7 @@ export default function InventoryProductPage({
                                 <span className="text-muted-foreground block truncate text-xs">
                                     {[
                                         asset.serialNumber,
-                                        t(`inventory.asset_status_${asset.status}`),
+                                        assetStatusLabel(t, asset),
                                         asset.locationKey ? locLabel(t, asset.locationKey, locMap) : asset.location,
                                     ]
                                         .filter(Boolean)
@@ -298,7 +323,7 @@ export default function InventoryProductPage({
                     <StockPanel product={product} stock={stock} locations={locations} />
                 )}
 
-                <form onSubmit={save} className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
+                <form id="product-edit" onSubmit={save} className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
                     <Field label={t('inventory.name_label')} error={form.errors.name}>
                         <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} className="text-base md:text-sm" />
                     </Field>
@@ -584,7 +609,10 @@ export default function InventoryProductPage({
                                 <button
                                     type="button"
                                     className="text-muted-foreground text-xs"
-                                    onClick={() => router.post(route('inventory.movements.reverse', m.id))}
+                                    onClick={() => {
+                                        setReverseId(m.id);
+                                        setConfirm('reverse');
+                                    }}
                                 >
                                     {t('inventory.reverse_movement')}
                                 </button>
@@ -601,21 +629,97 @@ export default function InventoryProductPage({
 
                 <div className="flex flex-wrap gap-2">
                     {product.archived ? (
-                        <Button type="button" variant="outline" onClick={() => router.post(route('inventory.products.restore', product.id))}>
+                        <Button type="button" variant="outline" onClick={() => setConfirm('restore')}>
                             {t('inventory.restore_product')}
                         </Button>
                     ) : (
-                        <Button type="button" variant="outline" onClick={() => router.post(route('inventory.products.archive', product.id))}>
+                        <Button type="button" variant="outline" onClick={() => setConfirm('archive')}>
                             {t('inventory.archive_product')}
                         </Button>
                     )}
-                    <InputError message={pageErrors.product} className="w-full" />
+                    {product.legacyItemId ? (
+                        <Button type="button" variant="outline" onClick={() => setConfirm('delete')}>
+                            {t('inventory.delete_item')}
+                        </Button>
+                    ) : null}
+                    <InputError message={actionError || pageErrors.product || pageErrors.movement_id} className="w-full" />
+                    {product.trackingMode === 'asset' && (assetCounts?.possessed ?? 0) > 0 ? (
+                        <p className="text-muted-foreground w-full text-xs">{t('inventory.product_has_assets')}</p>
+                    ) : null}
                     {product.photoUrl ? (
                         <Button type="button" variant="ghost" onClick={() => file.current?.click()}>
                             {t('inventory.change_photo')}
                         </Button>
                     ) : null}
                 </div>
+                <ConfirmDialog
+                    open={confirm !== null}
+                    title={
+                        confirm === 'delete'
+                            ? t('inventory.delete_item')
+                            : confirm === 'archive'
+                              ? t('inventory.archive_product')
+                              : confirm === 'restore'
+                                ? t('inventory.restore_product')
+                                : t('inventory.reverse_movement')
+                    }
+                    description={
+                        confirm === 'delete'
+                            ? t('inventory.delete_product_confirm')
+                            : confirm === 'archive'
+                              ? t('inventory.archive_product_confirm')
+                              : confirm === 'restore'
+                                ? t('inventory.restore_product_confirm')
+                                : t('inventory.reverse_movement_confirm')
+                    }
+                    confirmLabel={
+                        confirm === 'delete'
+                            ? t('inventory.confirm_delete')
+                            : confirm === 'archive'
+                              ? t('inventory.archive_product')
+                              : confirm === 'restore'
+                                ? t('inventory.restore_product')
+                                : t('inventory.reverse_movement')
+                    }
+                    cancelLabel={t('inventory.cancel')}
+                    pending={pending}
+                    destructive={confirm === 'delete'}
+                    onCancel={() => {
+                        if (!pending) {
+                            setConfirm(null);
+                            setReverseId(null);
+                        }
+                    }}
+                    onConfirm={() => {
+                        setPending(true);
+                        setActionError(null);
+                        const done = {
+                            onFinish: () => {
+                                setPending(false);
+                                setConfirm(null);
+                                setReverseId(null);
+                            },
+                            onError: (errors: Record<string, string>) => {
+                                setActionError(errors.product || errors.movement_id || errors.correction || t('inventory.delete_failed'));
+                            },
+                        };
+                        if (confirm === 'delete' && product.legacyItemId) {
+                            router.delete(`${route('inventory.items.destroy', product.legacyItemId)}?return_to=products`, done);
+                            return;
+                        }
+                        if (confirm === 'archive') {
+                            router.post(route('inventory.products.archive', product.id), {}, done);
+                            return;
+                        }
+                        if (confirm === 'restore') {
+                            router.post(route('inventory.products.restore', product.id), {}, done);
+                            return;
+                        }
+                        if (confirm === 'reverse' && reverseId) {
+                            router.post(route('inventory.movements.reverse', reverseId), {}, done);
+                        }
+                    }}
+                />
             </div>
         </AppLayout>
     );

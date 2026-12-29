@@ -1,3 +1,4 @@
+import { ShoppingTabs } from '@/components/shopping/shopping-tabs';
 import { ShopLogo } from '@/components/shopping/shop-logo';
 import { useAddAction } from '@/lib/add-action';
 import { openNewOnArrival } from '@/lib/create-intent';
@@ -202,21 +203,7 @@ export default function Lists({
                     </div>
                 </div>
 
-                {/* Client-side Lists / Shops tab — no page load, same bar in both. */}
-                <div className="border-border bg-surface flex rounded-full border p-1">
-                    {(['lists', 'shops'] as const).map((v) => (
-                        <button
-                            key={v}
-                            type="button"
-                            onClick={() => setView(v)}
-                            className={`flex-1 rounded-full px-4 py-1.5 text-sm font-medium capitalize transition-colors ${
-                                view === v ? 'bg-accent-strong text-accent-strong-foreground' : 'text-primary'
-                            }`}
-                        >
-                            {t(v === 'lists' ? 'shopping.tab_lists' : 'shopping.tab_shops')}
-                        </button>
-                    ))}
-                </div>
+                <ShoppingTabs view={view} onChange={(next) => next !== 'dictionary' && setView(next)} />
 
                 <ResponsiveModal
                     open={creating}

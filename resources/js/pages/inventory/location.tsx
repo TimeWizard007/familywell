@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { byKey, invDate, locLabel, locationCrumb, unitLabel, type InvLocation } from '@/lib/inventory';
+import { assetStatusLabel, byKey, invDate, locLabel, locationCrumb, unitLabel, type InvLocation } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -45,7 +45,7 @@ export default function InventoryLocationPage({
     };
     stock: StockRow[];
     descendantStock?: (StockRow & { locationId?: number })[];
-    assets?: { id: string; name: string | null; product: string | null; serialNumber: string | null; status: string }[];
+    assets?: { id: string; name: string | null; product: string | null; serialNumber: string | null; status: string; presentationStatus?: string | null }[];
     stockPage?: InventoryPageMeta;
     assetPage?: InventoryPageMeta;
     descendantPage?: InventoryPageMeta;
@@ -178,7 +178,7 @@ export default function InventoryLocationPage({
                                 {asset.name || asset.product}
                             </Link>
                             <p className="text-muted-foreground truncate text-xs">
-                                {[asset.product, asset.serialNumber, t(`inventory.asset_status_${asset.status}`)].filter(Boolean).join(' · ')}
+                                {[asset.product, asset.serialNumber, assetStatusLabel(t, asset)].filter(Boolean).join(' · ')}
                             </p>
                         </li>
                     ))}

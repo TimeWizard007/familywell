@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { locLabel, warehouseLabel } from '@/lib/inventory';
+import { assetStatusLabel, locLabel, warehouseLabel } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -20,6 +20,7 @@ type AssetRow = {
     serialNumber: string | null;
     assetTag: string | null;
     status: string;
+    presentationStatus?: string | null;
     condition: string | null;
     location: string | null;
     locationKey?: string | null;
@@ -255,7 +256,7 @@ export default function InventoryAssets({
                                         asset.brand,
                                         asset.serialNumber,
                                         asset.assetTag,
-                                        t(`inventory.asset_status_${asset.status}`),
+                                        assetStatusLabel(t, asset),
                                         asset.warehouse ? warehouseLabel(t, { key: asset.warehouseKey, name: asset.warehouse }) : null,
                                         asset.locationKey
                                             ? locLabel(t, asset.locationKey, {

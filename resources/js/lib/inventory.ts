@@ -34,7 +34,23 @@ export type InvItem = {
     updatedAt: string | null;
 };
 
-export type InvCategory = { key: string; name: string; label?: string; icon: string; color: string; isDefault: boolean; archived?: boolean };
+export type InvCategory = {
+    key: string;
+    name: string;
+    label?: string;
+    icon: string;
+    color: string;
+    isDefault: boolean;
+    archived?: boolean;
+    builtin?: boolean;
+    canDelete?: boolean;
+    blockers?: { key: string; count: number; message: string }[];
+};
+
+export function assetStatusLabel(t: TFn, asset: { status: string; presentationStatus?: string | null }): string {
+    const key = asset.presentationStatus || asset.status;
+    return t(`inventory.asset_status_${key}`);
+}
 export type InvLocation = {
     key: string;
     name: string;

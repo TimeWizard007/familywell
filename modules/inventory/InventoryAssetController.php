@@ -224,7 +224,18 @@ class InventoryAssetController extends Controller
             'warehouses' => InventoryWarehouse::payloadFor(),
             'familyId' => (int) CurrentFamily::id(),
             'canManage' => request()->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
+            'registrationCorrection' => InventoryAssets::registrationCorrection($model),
+            'status' => request()->session()->get('status'),
         ]);
+    }
+
+    public function correctRegistration(Request $request, string $asset): RedirectResponse
+    {
+        $model = $this->asset($asset);
+        InventoryAssets::correctRegistration($model, (int) $request->user()->id);
+
+        return redirect()->route('inventory.assets.show', $model->public_id)
+            ->with('status', Translations::get('inventory.correct_registration_done'));
     }
 
     public function update(Request $request, string $asset): RedirectResponse

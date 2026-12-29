@@ -3,10 +3,13 @@ import { ArrowLeft, ChevronDown, MapPin, Package, Plus, Search, Warehouse } from
 import { FormEventHandler, useEffect, useMemo, useState } from 'react';
 
 import InputError from '@/components/input-error';
+import { RequiredMark } from '@/components/required-mark';
 import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
+import { ProductNameSuggest, type ProductSuggestion } from '@/components/product-name-suggest';
 import { Picker } from '@/components/picker';
 import { ScanLink } from '@/components/scan-link';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -53,6 +56,7 @@ type Props = {
     page?: InventoryPageMeta;
     units?: UnitOpt[];
     canManage?: boolean;
+    status?: string | null;
 };
 
 export default function InventoryProducts({
@@ -66,6 +70,7 @@ export default function InventoryProducts({
     page,
     units = [],
     canManage = false,
+    status = null,
 }: Props) {
     const t = useT();
     const catMap = byKey(categories);
@@ -82,6 +87,11 @@ export default function InventoryProducts({
                 <Link onClick={backClick} href="/m/inventory" className="text-muted-foreground flex items-center gap-1.5 text-sm">
                     <ArrowLeft className="size-4" /> {t('inventory.title')}
                 </Link>
+                {status ? (
+                    <p role="status" className="text-primary text-sm">
+                        {status}
+                    </p>
+                ) : null}
                 <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                         <h1 className="font-heading text-primary text-2xl">{t('inventory.products_title')}</h1>
@@ -237,7 +247,19 @@ function CreateForm({
         model: '',
         auto_replenish: true,
         category_contract: 'canonical',
+        update_remembered_category: false,
     });
+    const [rememberedCategory, setRememberedCategory] = useState<string | null>(null);
+    const applySuggestion = (suggestion: ProductSuggestion) => {
+        const known = cats.find((c) => c.key === suggestion.category && !c.archived);
+        form.setData({
+            ...form.data,
+            name: suggestion.name,
+            category: known && (form.data.category === '' || form.data.category === rememberedCategory) ? known.key : form.data.category,
+            update_remembered_category: false,
+        });
+        setRememberedCategory(suggestion.category);
+    };
     const [trackingOpen, setTrackingOpen] = useState(false);
     const sourceUnits = units.length > 0 ? units : CANONICAL_STOCK_UNITS.map((key) => ({ id: 0, key, name: key }));
     const unitOptions = sourceUnits
@@ -260,19 +282,25 @@ function CreateForm({
             warehouse_id: data.warehouse_id ? Number(data.warehouse_id) : null,
             default_location_id: data.default_location_id ? Number(data.default_location_id) : null,
             auto_replenish: data.tracking_mode === 'consumable' ? data.auto_replenish : false,
+            update_remembered_category: data.update_remembered_category,
         }));
         form.post(route('inventory.products.store'), { onSuccess: onDone });
     };
     return (
         <form onSubmit={submit} className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
-            <Label htmlFor="product-name">{t('inventory.name_label')}</Label>
-            <Input
+            <Label htmlFor="product-name">
+                {t('inventory.name_label')}
+                <RequiredMark />
+            </Label>
+            <ProductNameSuggest
                 id="product-name"
                 value={form.data.name}
-                onChange={(e) => form.setData('name', e.target.value)}
+                endpoint="/m/inventory/products/suggestions"
                 maxLength={255}
                 autoFocus
-                className="text-base md:text-sm"
+                onChange={(name) => form.setData({ ...form.data, name, update_remembered_category: false })}
+                onPick={applySuggestion}
+                onExactMatch={applySuggestion}
             />
             <InputError message={form.errors.name} />
             <Label htmlFor="product-category">{t('inventory.category_label')}</Label>
@@ -282,10 +310,10 @@ function CreateForm({
                 fallbackIcon={Package}
                 options={[
                     { value: '', label: t('inventory.no_category') },
-                    ...cats.map((c) => ({ value: c.key, label: catLabel(t, c.key, catMap) })),
+                    ...cats.filter((c) => !c.archived).map((c) => ({ value: c.key, label: catLabel(t, c.key, catMap) })),
                 ]}
                 selected={[form.data.category]}
-                onChange={(v) => form.setData('category', v[0] ?? '')}
+                onChange={(v) => form.setData({ ...form.data, category: v[0] ?? '', update_remembered_category: false })}
                 createActionLabel={canManage ? t('inventory.add_category') : undefined}
                 onCreate={
                     canManage
@@ -316,6 +344,15 @@ function CreateForm({
                 }
             />
             <InputError message={form.errors.category || categoryError || undefined} />
+            {rememberedCategory && form.data.category !== rememberedCategory ? (
+                <label className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                        checked={form.data.update_remembered_category}
+                        onCheckedChange={(checked) => form.setData('update_remembered_category', checked === true)}
+                    />
+                    <span>{t('inventory.update_remembered_category')}</span>
+                </label>
+            ) : null}
             {form.data.tracking_mode !== 'asset' ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>

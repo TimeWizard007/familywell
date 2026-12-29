@@ -12,7 +12,11 @@ FamilyWell is configured entirely through environment variables in `.env`. Start
 | `APP_ENV` | `local` | `production` in production. |
 | `APP_KEY` | generated | The encryption key. The Docker image generates one on first start and keeps it in the `storage` volume (`storage/app.key`), so you don't need to set it. If you do set it, it wins. Outside Docker, generate one with `php artisan key:generate --show`. Never change it on a running install: people get logged out and encrypted data becomes unreadable. |
 | `APP_DEBUG` | `true` | Set to `false` in production. |
-| `APP_URL` | `http://localhost` | The public URL the app is served from. |
+| `APP_URL` | `http://localhost` | The public URL the app is served from. Use `https://` when the browser origin is HTTPS. |
+| `OCTANE_HTTPS` | `false` | Leave unset or `false` for HTTP-only installs, including the default Docker Compose on `http://localhost:8000`. Set `true` when a reverse proxy terminates TLS, so generated asset and redirect URLs use `https://`. |
+| `TRUSTED_PROXIES` | empty | Comma-separated proxy IPs or CIDRs. Empty ignores `X-Forwarded-*` headers. Set the reverse-proxy address that connects to the app. Never use `*` unless you understand that only the immediate peer is then trusted. |
+| `APP_TRUSTED_HOSTS` | empty | Extra Host values accepted in production, comma-separated. `APP_URL`'s host and loopback are always included. |
+| `SESSION_SECURE_COOKIE` | unset | Set `true` on HTTPS deployments. Unset follows the request and needs `TRUSTED_PROXIES` behind a reverse proxy. Leave unset on HTTP-only localhost. |
 
 ## Database
 

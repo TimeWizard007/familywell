@@ -20,7 +20,8 @@
         "add_named": "Add “:name”",
         "remove_named": "Remove :name",
         "offline": "You're offline. Ticked and added shopping items will sync when you're back; other changes won't save.",
-        "back": "Back"
+        "back": "Back",
+        "required": "Required"
     },
     "nav": {
         "dashboard": "Dashboard",

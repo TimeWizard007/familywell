@@ -35,6 +35,15 @@ class ShoppingItem extends Model
     // which the AisleGuesser `created` hook relies on.
     protected $attributes = ['department' => 'other'];
 
+    public function save(array $options = [])
+    {
+        if ($this->isDirty('department') || ! $this->exists) {
+            return DepartmentCatalog::guardReference($this->department, fn () => parent::save($options));
+        }
+
+        return parent::save($options);
+    }
+
     protected static function booted(): void
     {
         // Every create path (quick-add, shop add, voice/paste bulk, inventory replenish, list copy)

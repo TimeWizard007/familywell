@@ -21,6 +21,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Inventory\InventoryProduct;
+use Modules\Inventory\ProductCategoryMemory;
 use Modules\Notifications\Notify;
 use Modules\Wallet\WalletShopping;
 
@@ -113,12 +114,15 @@ class ShoppingController extends Controller
         ]);
     }
 
-    public function departments(): Response
+    public function departments(Request $request): Response
     {
         DepartmentCatalog::ensureBuiltins((int) CurrentFamily::id());
 
+        $family = Family::findOrFail(CurrentFamily::id());
+
         return Inertia::render('shopping/departments', [
             'departments' => $this->departmentPayload(),
+            'canManage' => $request->user()->can('manageMembers', $family),
         ]);
     }
 
@@ -163,6 +167,56 @@ class ShoppingController extends Controller
     public function shopsIndex(Request $request): Response
     {
         return Inertia::render('shopping/lists', $this->indexPayload($request->user()->id) + ['initialView' => 'shops']);
+    }
+
+    public function dictionary(Request $request): Response
+    {
+        $family = Family::findOrFail(CurrentFamily::id());
+        $user = $request->user();
+
+        return Inertia::render('shopping/dictionary', [
+            'entries' => class_exists(ProductCategoryMemory::class) ? ProductCategoryMemory::listVisible($user) : [],
+            'categories' => collect($this->departmentPayload())->filter(fn (array $row) => ! $row['archived'])->values(),
+            'canManage' => $user->can('manageMembers', $family),
+        ]);
+    }
+
+    public function updateDictionary(Request $request): RedirectResponse
+    {
+        $family = Family::findOrFail(CurrentFamily::id());
+        abort_unless($request->user()->can('manageMembers', $family), 403);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'category' => ['required', 'string', 'max:60'],
+        ]);
+        abort_unless(
+            class_exists(ProductCategoryMemory::class) && ProductCategoryMemory::visibleMemory($data['name'], $request->user()),
+            404,
+        );
+        if (! ProductCategoryMemory::usableCategory($data['category'])) {
+            throw ValidationException::withMessages(['category' => Translations::get('shopping.dictionary_category_required')]);
+        }
+        if (! ProductCategoryMemory::updateRemembered($data['name'], $data['category'])) {
+            throw ValidationException::withMessages(['name' => Translations::get('shopping.dictionary_missing')]);
+        }
+
+        return back();
+    }
+
+    public function forgetDictionary(Request $request): RedirectResponse
+    {
+        $family = Family::findOrFail(CurrentFamily::id());
+        abort_unless($request->user()->can('manageMembers', $family), 403);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+        ]);
+        abort_unless(
+            class_exists(ProductCategoryMemory::class) && ProductCategoryMemory::visibleMemory($data['name'], $request->user()),
+            404,
+        );
+        ProductCategoryMemory::forget($data['name']);
+
+        return back();
     }
 
     public function shopShow(Request $request, ShoppingShop $shop): Response
@@ -351,9 +405,17 @@ class ShoppingController extends Controller
             return back();
         }
 
+        $department = $data['department'] ?? 'other';
+        if (($department === null || $department === 'other') && class_exists(ProductCategoryMemory::class)) {
+            $remembered = ProductCategoryMemory::rememberedCategory($data['name']);
+            if ($remembered) {
+                $department = SharedProductCategories::shoppingDepartment((int) CurrentFamily::id(), $remembered);
+            }
+        }
+
         $item = $list->items()->make([
             'name' => $data['name'],
-            'department' => $data['department'] ?? 'other',
+            'department' => $department,
             'note' => $data['note'] ?? null,
             'due_date' => $data['due_date'] ?? null,
             'store' => $shop->name, // the shop you added from is the primary store
@@ -361,6 +423,9 @@ class ShoppingController extends Controller
             'created_by' => $user->id,
         ]);
         Quantity::saveNewItem($item, $this->quantityInput($request, $data));
+        if (class_exists(ProductCategoryMemory::class)) {
+            ProductCategoryMemory::confirm($item->name, $item->department, null, false, $user);
+        }
         ShoppingShop::ensure($shop->name);
         foreach ($data['alt_stores'] ?? [] as $alt) {
             ShoppingShop::ensure($alt);
@@ -843,6 +908,7 @@ class ShoppingController extends Controller
             'alt_stores.*' => ['string', 'max:120'],
             'client_key' => ['nullable', 'string', 'max:64'], // see isReplay()
             'inventory_product_id' => ['nullable', 'integer'],
+            'update_remembered_category' => ['sometimes', 'boolean'],
         ]);
         $this->warnIfDuplicate($request, $list, $data['name']);
         if ($this->isReplay($request)) {
@@ -851,6 +917,12 @@ class ShoppingController extends Controller
 
         $productId = ShoppingInventoryLink::resolve($data['inventory_product_id'] ?? null, $request->user());
         $department = $data['department'] ?? null;
+        $remembered = class_exists(ProductCategoryMemory::class)
+            ? ProductCategoryMemory::rememberedCategory($data['name'])
+            : null;
+        if (($department === null || $department === 'other') && $remembered) {
+            $department = SharedProductCategories::shoppingDepartment((int) CurrentFamily::id(), $remembered);
+        }
         if (($department === null || $department === 'other') && $productId && class_exists(InventoryProduct::class)) {
             $linked = InventoryProduct::query()->where('id', $productId)->first();
             if ($linked?->category) {
@@ -870,6 +942,15 @@ class ShoppingController extends Controller
             'inventory_product_id' => $productId,
         ]);
         Quantity::saveNewItem($item, $this->quantityInput($request, $data));
+        if (class_exists(ProductCategoryMemory::class)) {
+            ProductCategoryMemory::confirm(
+                $item->name,
+                $item->department,
+                $productId,
+                $request->boolean('update_remembered_category'),
+                $request->user(),
+            );
+        }
 
         // Promote any newly-typed store name to a shop so it shows in the Shops list.
         ShoppingShop::ensure($data['store'] ?? null);
@@ -941,8 +1022,29 @@ class ShoppingController extends Controller
         ]);
 
         $list->addItems($request->user(), $data['items']);
+        if (class_exists(ProductCategoryMemory::class)) {
+            foreach ($data['items'] as $item) {
+                ProductCategoryMemory::confirm((string) $item['name'], $item['department'] ?? 'other', null, false, $request->user());
+            }
+        }
 
         return back();
+    }
+
+    public function productSuggestions(Request $request): JsonResponse
+    {
+        $query = trim((string) $request->query('q', ''));
+        $user = $request->user();
+        $includeCatalog = class_exists(ProductCategoryMemory::class) && ProductCategoryMemory::inventoryVisible($user);
+
+        return response()->json([
+            'items' => class_exists(ProductCategoryMemory::class)
+                ? ProductCategoryMemory::suggest($query, $user, $includeCatalog)
+                : [],
+            'match' => $query === '' || ! class_exists(ProductCategoryMemory::class)
+                ? null
+                : ProductCategoryMemory::lookup($query, $user, $includeCatalog),
+        ]);
     }
 
     // Desired bought state for many items on one list. Duplicates are ignored. Any stale,
@@ -1353,6 +1455,17 @@ class ShoppingController extends Controller
         return response()->json($this->departmentJson($department->fresh()));
     }
 
+    public function destroyDepartment(Request $request, ShoppingDepartment $department): JsonResponse
+    {
+        $family = Family::findOrFail(CurrentFamily::id());
+        abort_unless($request->user()->can('manageMembers', $family), 403);
+        abort_unless((int) $department->family_id === (int) CurrentFamily::id(), 404);
+        DepartmentCatalog::deleteUnusedCustom($department);
+        Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+
+        return response()->json(['ok' => true]);
+    }
+
     public function reorderDepartments(Request $request): JsonResponse
     {
         $slugs = $request->validate(['slugs' => ['required', 'array'], 'slugs.*' => ['string']])['slugs'];
@@ -1408,9 +1521,11 @@ class ShoppingController extends Controller
         return ShoppingDepartment::orderBy('position')->orderBy('id')->get()->map(fn (ShoppingDepartment $d) => $this->departmentJson($d))->values();
     }
 
-    /** @return array{id: int, slug: string, name: string, label: string, icon: string, archived: bool, position: int} */
+    /** @return array{id: int, slug: string, name: string, label: string, icon: string, archived: bool, position: int, builtin: bool, canDelete: bool, blockers: list<array{key: string, count: int, message: string}>} */
     private function departmentJson(ShoppingDepartment $d): array
     {
+        $state = DepartmentCatalog::deletionState($d);
+
         return [
             'id' => $d->id,
             'slug' => $d->slug,
@@ -1419,6 +1534,9 @@ class ShoppingController extends Controller
             'icon' => $d->icon,
             'archived' => $d->archived_at !== null,
             'position' => (int) $d->position,
+            'builtin' => $state['builtin'],
+            'canDelete' => $state['canDelete'],
+            'blockers' => $state['blockers'],
         ];
     }
 

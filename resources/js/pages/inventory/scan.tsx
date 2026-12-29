@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { qtyLabel, trimQty } from '@/lib/exact-qty';
 import { useT, type TFn } from '@/lib/i18n';
-import { invDate, locLabel, locationCrumb, unitLabel, warehouseLabel, type InvLocation } from '@/lib/inventory';
+import { assetStatusLabel, invDate, locLabel, locationCrumb, unitLabel, warehouseLabel, type InvLocation } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { xsrf } from '@/lib/save';
 import { readScanDraft, safeAppPath, writeScanDraft } from '@/lib/scan-draft';
@@ -564,6 +564,7 @@ function KnownAsset({ result, intent, returnTo, onAgain }: { result: Result; int
         name: string | null;
         product: string | null;
         status: string;
+        presentationStatus?: string | null;
         possessed?: boolean;
         location?: string | null;
         warehouse?: string | null;
@@ -585,10 +586,10 @@ function KnownAsset({ result, intent, returnTo, onAgain }: { result: Result; int
         <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 className="text-primary truncate text-lg font-medium">{asset.name || asset.product}</h2>
             <p className="text-muted-foreground truncate text-sm">
-                {[asset.product, t(`inventory.asset_status_${asset.status}`), asset.warehouse, asset.location].filter(Boolean).join(' · ')}
+                {[asset.product, assetStatusLabel(t, asset), asset.warehouse, asset.location].filter(Boolean).join(' · ')}
             </p>
             {historical ? (
-                <p className="text-sm">{t('inventory.asset_historical_status', { status: t(`inventory.asset_status_${asset.status}`) })}</p>
+                <p className="text-sm">{t('inventory.asset_historical_status', { status: assetStatusLabel(t, asset) })}</p>
             ) : null}
             {asset.warrantyStatus ? <p className="text-muted-foreground text-xs">{t(`inventory.warranty_status_${asset.warrantyStatus}`)}</p> : null}
             <div className="flex flex-wrap gap-2">

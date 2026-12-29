@@ -12,7 +12,7 @@ import AppLayout from '@/layouts/app-layout';
 import { CATEGORY_COLORS } from '@/lib/categories';
 import { trimQty } from '@/lib/exact-qty';
 import { useT } from '@/lib/i18n';
-import { byKey, invDate, locLabel, locationCrumb, signedQtyWithUnit, unitLabel, warehouseLabel, type InvLocation } from '@/lib/inventory';
+import { assetStatusLabel, byKey, invDate, locLabel, locationCrumb, signedQtyWithUnit, unitLabel, warehouseLabel, type InvLocation } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import type { BreadcrumbItem } from '@/types';
 
@@ -61,7 +61,7 @@ export default function InventoryWarehousePage({
     warehouse: Warehouse;
     locations: Loc[];
     stock: Stock[];
-    assets?: { id: string; name: string | null; product: string | null; location: string | null; status: string }[];
+    assets?: { id: string; name: string | null; product: string | null; location: string | null; status: string; presentationStatus?: string | null }[];
     query: string;
     movements: Movement[];
     stockPage?: InventoryPageMeta;
@@ -161,7 +161,7 @@ export default function InventoryWarehousePage({
                         <Link key={asset.id} href={`/m/inventory/assets/${asset.id}`} className="bg-surface-card rounded-xl border px-3 py-2">
                             <span className="block truncate text-sm font-medium">{asset.name || asset.product}</span>
                             <span className="text-muted-foreground block truncate text-xs">
-                                {[asset.product, asset.location, t(`inventory.asset_status_${asset.status}`)].filter(Boolean).join(' · ')}
+                                {[asset.product, asset.location, assetStatusLabel(t, asset)].filter(Boolean).join(' · ')}
                             </span>
                         </Link>
                     ))}

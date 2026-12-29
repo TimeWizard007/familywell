@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\Shopping\DepartmentCatalog;
 
 class InventoryProduct extends Model
 {
@@ -35,6 +36,15 @@ class InventoryProduct extends Model
         'archived_at' => 'datetime',
         'off_accepted_at' => 'datetime',
     ];
+
+    public function save(array $options = [])
+    {
+        if ($this->isDirty('category') || ! $this->exists) {
+            return DepartmentCatalog::guardReference($this->category, fn () => parent::save($options));
+        }
+
+        return parent::save($options);
+    }
 
     protected static function booted(): void
     {

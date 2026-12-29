@@ -19,6 +19,21 @@ it('merges the locale over English so every key resolves', function () {
 
 // English is the fallback, so a missing key never breaks a page; it just shows English.
 // This keeps every shipped locale complete anyway, so a new string can't silently stay untranslated.
+it('ships localized Laravel validation messages for every locale', function () {
+    foreach (array_keys(Translations::LOCALES) as $locale) {
+        expect(lang_path($locale.'/validation.php'))->toBeFile();
+        app()->setLocale($locale);
+        $message = trans('validation.required', ['attribute' => trans('validation.attributes.reason')]);
+        expect($message)->not->toBe('validation.required')
+            ->and($message)->not->toBe('');
+        if ($locale !== 'en') {
+            expect($message)->not->toBe('The reason field is required.');
+        }
+    }
+    app()->setLocale('pl');
+    expect(trans('validation.required', ['attribute' => trans('validation.attributes.reason')]))->toBe('Pole powód jest wymagane.');
+});
+
 it('translates every English key in every locale', function () {
     $flatten = fn (array $map) => array_keys(Arr::dot($map));
     $en = $flatten(Translations::all('en'));

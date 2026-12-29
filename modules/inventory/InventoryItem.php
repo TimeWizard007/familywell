@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\Rule;
+use Modules\Shopping\DepartmentCatalog;
 use Modules\Shopping\SharedProductCategories;
 use Modules\Shopping\ShoppingItem;
 use Modules\Shopping\ShoppingShop;
@@ -43,6 +44,15 @@ class InventoryItem extends Model
         'expires_at' => 'date',
         'auto_replenish' => 'boolean',
     ];
+
+    public function save(array $options = [])
+    {
+        if ($this->isDirty('category') || ! $this->exists) {
+            return DepartmentCatalog::guardReference($this->category, fn () => parent::save($options));
+        }
+
+        return parent::save($options);
+    }
 
     protected static function booted(): void
     {
