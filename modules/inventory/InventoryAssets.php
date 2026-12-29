@@ -309,6 +309,74 @@ final class InventoryAssets
         self::broadcast((int) $asset->family_id);
     }
 
+    /**
+     * Whether this asset's original registration receipt can still be reversed.
+     * Uses the same later-change and status/location checks as afterReverse.
+     *
+     * @return array{eligible:bool,reason:?string,movementId:?int}
+     */
+    public static function registrationCorrection(InventoryAsset $asset): array
+    {
+        if (! self::schemaReady()) {
+            return ['eligible' => false, 'reason' => 'unavailable', 'movementId' => null];
+        }
+        $register = InventoryMovementAsset::query()
+            ->where('asset_id', $asset->id)
+            ->where('action', 'register')
+            ->orderBy('id')
+            ->first();
+        if (! $register) {
+            return ['eligible' => false, 'reason' => 'no_register', 'movementId' => null];
+        }
+        $movement = InventoryMovement::query()->where('id', $register->movement_id)->first();
+        if (! $movement || in_array($movement->type, ['opening', 'reverse'], true)) {
+            return ['eligible' => false, 'reason' => 'no_register', 'movementId' => null];
+        }
+        if (InventoryMovement::query()->where('reverses_id', $movement->id)->exists()) {
+            return ['eligible' => false, 'reason' => 'already_reversed', 'movementId' => (int) $movement->id];
+        }
+        if (InventoryMovementAsset::query()->where('movement_id', $movement->id)->count() !== 1) {
+            return ['eligible' => false, 'reason' => 'group', 'movementId' => (int) $movement->id];
+        }
+        $later = InventoryMovementAsset::query()
+            ->where('asset_id', $asset->id)
+            ->where('movement_id', '>', $movement->id)
+            ->exists();
+        $asset->refresh();
+        $mismatch = (string) $asset->status !== (string) $register->to_status
+            || (int) ($asset->location_id ?? 0) !== (int) ($register->to_location_id ?? 0);
+        if ($later || $mismatch || ! $asset->possessed()) {
+            return ['eligible' => false, 'reason' => 'later', 'movementId' => (int) $movement->id];
+        }
+
+        return ['eligible' => true, 'reason' => null, 'movementId' => (int) $movement->id];
+    }
+
+    /**
+     * Reverse a still-safe registration receipt. Does not invent a second ledger
+     * and does not bypass InventoryStock reverse or afterReverse restrictions.
+     *
+     * @return array<string, mixed>
+     */
+    public static function correctRegistration(InventoryAsset $asset, int $userId): array
+    {
+        $info = self::registrationCorrection($asset);
+        if (! $info['eligible'] || empty($info['movementId'])) {
+            $key = match ($info['reason'] ?? '') {
+                'group' => 'inventory.correct_registration_group',
+                'later' => 'inventory.asset_reverse_unsafe',
+                default => 'inventory.correct_registration_blocked',
+            };
+            throw ValidationException::withMessages(['correction' => Translations::get($key)]);
+        }
+        $product = InventoryProduct::query()->findOrFail($asset->product_id);
+
+        return InventoryStock::operate($product, 'reverse', [
+            'movement_id' => $info['movementId'],
+            'idempotency_key' => 'correct:'.$asset->id.':'.$info['movementId'],
+        ], $userId);
+    }
+
     public static function afterReverse(InventoryProduct $product, InventoryMovement $original, int $reverseMovementId): void
     {
         if (! self::schemaReady() || ! InventoryTracking::isAsset($product)) {
@@ -444,7 +512,32 @@ final class InventoryAssets
             && InventoryAsset::query()->where('location_id', $locationId)->whereNull('archived_at')->whereIn('status', InventoryTracking::POSSESSED)->exists();
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Ledger status stays disposed after a registration reverse. Presentation can
+     * still say the registration was corrected.
+     */
+    public static function presentationStatus(InventoryAsset $asset): string
+    {
+        if ((string) $asset->status !== 'disposed' || ! self::schemaReady()) {
+            return (string) $asset->status;
+        }
+        $last = InventoryMovementAsset::query()->where('asset_id', $asset->id)->orderByDesc('id')->first();
+        if (! $last || $last->action !== 'reverse') {
+            return (string) $asset->status;
+        }
+        $reverse = InventoryMovement::query()->where('id', $last->movement_id)->first();
+        if (! $reverse || ! $reverse->reverses_id) {
+            return (string) $asset->status;
+        }
+        $registered = InventoryMovementAsset::query()
+            ->where('movement_id', $reverse->reverses_id)
+            ->where('asset_id', $asset->id)
+            ->where('action', 'register')
+            ->exists();
+
+        return $registered ? 'registration_reversed' : (string) $asset->status;
+    }
+
     public static function payload(InventoryAsset $asset): array
     {
         $asset->loadMissing(['product.stockUnit', 'location']);
@@ -459,6 +552,7 @@ final class InventoryAssets
             'serialNumber' => $asset->serial_number,
             'condition' => $asset->condition,
             'status' => $asset->status,
+            'presentationStatus' => self::presentationStatus($asset),
             'possessed' => $asset->possessed(),
             'notes' => $asset->notes,
             'archived' => $asset->archived_at !== null,

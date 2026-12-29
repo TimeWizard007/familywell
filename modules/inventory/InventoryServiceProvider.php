@@ -129,6 +129,7 @@ class InventoryServiceProvider extends ServiceProvider
                 Route::post('/assets/{asset}/status', [InventoryAssetController::class, 'status'])->name('assets.status');
                 Route::post('/assets/{asset}/close', [InventoryAssetController::class, 'close'])->name('assets.close');
                 Route::post('/assets/{asset}/restore', [InventoryAssetController::class, 'restore'])->name('assets.restore');
+                Route::post('/assets/{asset}/correct-registration', [InventoryAssetController::class, 'correctRegistration'])->name('assets.correct-registration');
                 Route::patch('/assets/{asset}/purchase', [InventoryAssetCareController::class, 'savePurchase'])->name('assets.purchase');
                 Route::post('/assets/{asset}/purchase/clear', [InventoryAssetCareController::class, 'clearPurchase'])->name('assets.purchase.clear');
                 Route::patch('/assets/{asset}/warranty', [InventoryAssetCareController::class, 'saveWarranty'])->name('assets.warranty');
@@ -155,6 +156,7 @@ class InventoryServiceProvider extends ServiceProvider
                 Route::get('/movements', [InventoryStockController::class, 'movements'])->name('movements');
                 Route::post('/movements/{movement}/reverse', [InventoryStockController::class, 'reverse'])->name('movements.reverse');
                 Route::get('/products', [InventoryProductController::class, 'index'])->name('products');
+                Route::get('/products/suggestions', [InventoryProductController::class, 'suggestions'])->name('products.suggestions');
                 Route::post('/products', [InventoryProductController::class, 'store'])->name('products.store');
                 Route::get('/products/{product}', [InventoryProductController::class, 'show'])->name('products.show');
                 Route::patch('/products/{product}', [InventoryProductController::class, 'update'])->name('products.update');
@@ -204,6 +206,7 @@ class InventoryServiceProvider extends ServiceProvider
                 Route::post('/categories', [InventoryController::class, 'storeCategory'])->name('categories.store');
                 Route::patch('/categories/{category}', [InventoryController::class, 'updateCategory'])->name('categories.update');
                 Route::delete('/categories/{category}', [InventoryController::class, 'destroyCategory'])->name('categories.destroy');
+                Route::post('/categories/{category}/delete', [InventoryController::class, 'deleteUnusedCategory'])->name('categories.delete');
                 Route::post('/categories/{category}/restore', [InventoryController::class, 'restoreCategory'])->name('categories.restore');
                 Route::post('/categories/{category}/reassign', [InventoryController::class, 'reassignCategory'])->name('categories.reassign');
                 Route::post('/locations', [InventoryController::class, 'storeLocation'])->name('locations.store');

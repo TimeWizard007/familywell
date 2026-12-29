@@ -39,6 +39,7 @@ const PAGES: [string, string][] = [
     ['recipes-new', '/m/recipes/new'],
     ['shopping', '/m/shopping'],
     ['shopping-shops', '/m/shopping/shops'],
+    ['shopping-dictionary', '/m/shopping/dictionary'],
     ['shopping-settings', '/m/shopping/settings'],
     ['shopping-your-shops', '/m/shopping/settings/shops'],
     ['shopping-units', '/m/shopping/settings/units'],

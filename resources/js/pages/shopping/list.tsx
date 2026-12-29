@@ -25,6 +25,8 @@ import { syncThemeColor } from '@/hooks/use-appearance';
 import { createPortal } from 'react-dom';
 
 import { DuplicateWarning } from '@/components/duplicate-warning';
+import { ProductNameSuggest, type ProductSuggestion } from '@/components/product-name-suggest';
+import { RequiredMark } from '@/components/required-mark';
 import { Picker } from '@/components/picker';
 import { ScanLink } from '@/components/scan-link';
 import { SettingsSwitch } from '@/components/settings-ui';
@@ -42,6 +44,7 @@ import { IOS, VoiceListening } from '@/components/shopping/voice-listening';
 import { VoiceMicIntro } from '@/components/shopping/voice-mic-intro';
 import { VoiceReview } from '@/components/shopping/voice-review';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
@@ -89,6 +92,8 @@ type Draft = {
     alt_stores: string[];
     quantityChanged: boolean;
     inventory_product_id: number | null;
+    remembered_category: string | null;
+    update_remembered_category: boolean;
 } & QuantityDraft;
 const emptyQuantity: QuantityDraft = { quantityMode: 'structured', quantity: '', amount: '1', unit: 'pcs' };
 const emptyDraft: Draft = {
@@ -102,6 +107,8 @@ const emptyDraft: Draft = {
     alt_stores: [],
     quantityChanged: false,
     inventory_product_id: null,
+    remembered_category: null,
+    update_remembered_category: false,
 };
 const quantityOf = (item: Item): QuantityDraft =>
     item.quantityMode === 'structured'
@@ -615,8 +622,24 @@ export default function ListDetail({
             alt_stores: item.altStores,
             quantityChanged: false,
             inventory_product_id: item.inventoryProductId ?? null,
+            remembered_category: null,
+            update_remembered_category: false,
         });
         setEditingId(item.id);
+    };
+    const applySuggestion = (suggestion: ProductSuggestion, fillCategory: boolean) => {
+        setDraft((d) => {
+            const known = departments.find((dept) => dept.slug === suggestion.category && !dept.archived);
+            const canFill = fillCategory && known && (d.department === 'other' || d.department === d.remembered_category);
+            return {
+                ...d,
+                name: suggestion.name,
+                department: canFill ? known.slug : d.department,
+                inventory_product_id: suggestion.inventoryProductId ?? d.inventory_product_id,
+                remembered_category: suggestion.category,
+                update_remembered_category: false,
+            };
+        });
     };
     const quantityPayload = (d: QuantityDraft) => {
         if (d.quantityMode === 'structured' && d.amount.trim() !== '') {
@@ -639,6 +662,7 @@ export default function ListDetail({
         alt_stores: d.alt_stores,
         quantity_changed: d.quantityChanged,
         inventory_product_id: d.inventory_product_id,
+        update_remembered_category: d.update_remembered_category,
         ...quantityPayload(d),
     });
     // Saves fields of an existing item, overlaying them on the row right away (see `edited`). `fields` is the same
@@ -1600,13 +1624,28 @@ export default function ListDetail({
             >
                 <div className="flex flex-col gap-5">
                     <div className="grid gap-2">
-                        <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{t('shopping.item_label')}</Label>
-                        <Input
-                            ref={nameRef}
-                            value={draft.name}
-                            onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                            placeholder={t('shopping.item_placeholder_list')}
-                        />
+                        <Label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
+                            {t('shopping.item_label')}
+                            <RequiredMark />
+                        </Label>
+                        {editingId ? (
+                            <Input
+                                ref={nameRef}
+                                value={draft.name}
+                                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                                placeholder={t('shopping.item_placeholder_list')}
+                            />
+                        ) : (
+                            <ProductNameSuggest
+                                value={draft.name}
+                                endpoint="/m/shopping/product-suggestions"
+                                placeholder={t('shopping.item_placeholder_list')}
+                                inputRef={nameRef}
+                                onChange={(name) => setDraft((d) => ({ ...d, name, update_remembered_category: false }))}
+                                onPick={(suggestion) => applySuggestion(suggestion, true)}
+                                onExactMatch={(suggestion) => applySuggestion(suggestion, true)}
+                            />
+                        )}
                     </div>
 
                     <div className="grid gap-2">
@@ -1656,10 +1695,19 @@ export default function ListDetail({
                         <DepartmentChips
                             departments={departments}
                             selected={draft.department}
-                            onSelect={(slug) => setDraft((d) => ({ ...d, department: slug }))}
+                            onSelect={(slug) => setDraft((d) => ({ ...d, department: slug, update_remembered_category: false }))}
                             open={picker === 'department'}
                             onOpenChange={(open) => setPicker(open ? 'department' : null)}
                         />
+                        {draft.remembered_category && draft.department !== draft.remembered_category ? (
+                            <label className="flex items-start gap-2 text-sm">
+                                <Checkbox
+                                    checked={draft.update_remembered_category}
+                                    onCheckedChange={(checked) => setDraft((d) => ({ ...d, update_remembered_category: checked === true }))}
+                                />
+                                <span>{t('shopping.update_remembered_category')}</span>
+                            </label>
+                        ) : null}
                     </div>
 
                     <div className="grid gap-2">

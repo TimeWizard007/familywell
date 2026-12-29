@@ -20,7 +20,8 @@
         "add_named": "Adicionar “:name”",
         "remove_named": "Remover :name",
         "offline": "Você está offline. Itens marcados e adicionados nas compras serão sincronizados quando você voltar; outras alterações não serão salvas.",
-        "back": "Voltar"
+        "back": "Voltar",
+        "required": "Obrigatório"
     },
     "nav": {
         "dashboard": "Início",

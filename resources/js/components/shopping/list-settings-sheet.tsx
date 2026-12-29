@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Archive, ArrowDownUp, Check, CircleCheck, Copy, Lock, Store, Timer, Trash2, UserCheck, Users, WandSparkles } from 'lucide-react';
 import { useState } from 'react';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { SettingsRow } from '@/components/settings-ui';
 import { ShopLogo } from '@/components/shopping/shop-logo';
 import { Input } from '@/components/ui/input';
@@ -54,6 +55,7 @@ export function ListSettingsSheet({
     const t = useT();
     const [view, setView] = useState<View>('main');
     const [name, setName] = useState(list.name);
+    const [askDelete, setAskDelete] = useState(false);
     const sortLabel = { aisle: t('shopping.sort_aisle'), az: t('shopping.sort_az'), added: t('shopping.sort_added') };
     const boughtLabel = { sink: t('shopping.bought_sink'), hide: t('shopping.bought_hide') };
     const daysLabel = (n: number) => (n ? t('shopping.n_days', { count: n }) : t('shopping.clean_off'));
@@ -320,7 +322,7 @@ export function ListSettingsSheet({
                         </button>
                         <button
                             type="button"
-                            onClick={() => confirm(t('shopping.confirm_delete_list')) && router.delete(route('shopping.lists.destroy', list.id))}
+                            onClick={() => setAskDelete(true)}
                             className="text-destructive ml-auto flex min-h-11 items-center gap-1.5 text-sm font-semibold"
                         >
                             <Trash2 className="size-4" /> {t('common.delete')}
@@ -328,6 +330,19 @@ export function ListSettingsSheet({
                     </div>
                 </div>
             )}
+            <ConfirmDialog
+                open={askDelete}
+                title={t('common.delete')}
+                description={t('shopping.confirm_delete_list')}
+                confirmLabel={t('common.delete')}
+                cancelLabel={t('shopping.cancel')}
+                destructive
+                onCancel={() => setAskDelete(false)}
+                onConfirm={() => {
+                    setAskDelete(false);
+                    router.delete(route('shopping.lists.destroy', list.id));
+                }}
+            />
         </ResponsiveModal>
     );
 }

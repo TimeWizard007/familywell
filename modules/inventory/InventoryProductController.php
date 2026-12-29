@@ -7,6 +7,7 @@ use App\Models\Family;
 use App\Support\Media\StoredImage;
 use App\Support\Tenancy\CurrentFamily;
 use App\Support\Translations;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,7 @@ class InventoryProductController extends Controller
             'locations' => InventoryLocation::payloadFor(),
             'units' => InventoryUnit::query()->orderBy('id')->get()->map->toPayload()->values(),
             'canManage' => $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
+            'status' => $request->session()->get('status'),
         ]);
     }
 
@@ -115,9 +117,23 @@ class InventoryProductController extends Controller
         ]);
     }
 
+    public function suggestions(Request $request): JsonResponse
+    {
+        $query = trim((string) $request->query('q', ''));
+        $user = $request->user();
+
+        return response()->json([
+            'items' => ProductCategoryMemory::suggest($query, $user, true),
+            'match' => $query === '' ? null : ProductCategoryMemory::lookup($query, $user, true),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        if (ProductCategoryMemory::catalogNameTaken((string) $data['name'])) {
+            throw ValidationException::withMessages(['name' => Translations::get('inventory.product_name_taken')]);
+        }
         $data['tracking_mode'] = $data['tracking_mode'] ?? 'consumable';
         if ($data['tracking_mode'] === 'asset') {
             $data['stock_unit'] = 'pieces';
@@ -145,6 +161,13 @@ class InventoryProductController extends Controller
         $product = InventoryProduct::query()->where('legacy_item_id', $item->id)->firstOrFail();
         $this->fillCatalog($product, $data, $unit);
         InventoryCatalog::applyProductToLegacy($product);
+        ProductCategoryMemory::confirm(
+            (string) $product->name,
+            $product->category,
+            $product->id,
+            $request->boolean('update_remembered_category'),
+            $request->user(),
+        );
 
         if ($data['tracking_mode'] === 'asset') {
             return redirect()->route('inventory.assets.create', ['product' => $product->public_id]);
@@ -351,6 +374,7 @@ class InventoryProductController extends Controller
             'shop' => ['nullable', 'string', 'max:255'],
             'tracking_mode' => ['sometimes', 'string', Rule::in(InventoryTracking::MODES)],
             'model' => ['nullable', 'string', 'max:120'],
+            'update_remembered_category' => ['sometimes', 'boolean'],
         ]);
     }
 
@@ -522,6 +546,7 @@ class InventoryProductController extends Controller
             'offSourceUrl' => $product->off_source_url,
             'imageLicense' => $product->image_license,
             'imageAttribution' => $product->image_attribution,
+            'legacyItemId' => $product->legacy_item_id,
             'quantity' => InventoryCatalog::quantityDisplay($item),
             'packages' => $product->packages->map(fn (InventoryProductPackage $p) => [
                 'id' => $p->id,

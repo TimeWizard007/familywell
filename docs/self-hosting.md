@@ -10,7 +10,7 @@ You only need Docker (with Compose 2.24 or newer) on an x86-64 server. In an emp
 curl -fsSL https://raw.githubusercontent.com/bvdr/familywell/main/docker-compose.yml -o docker-compose.yml && docker compose up -d
 ```
 
-That's it. FamilyWell is on **http://localhost:8000** a few seconds later. On first start the container generates its encryption key (kept in the `storage` volume) and sets up the database, and it applies new migrations on every start after that.
+That's it. FamilyWell is on **http://localhost:8000** a few seconds later. This default install is HTTP-only: leave `OCTANE_HTTPS` unset and leave `TRUSTED_PROXIES` empty. On first start the container generates its encryption key (kept in the `storage` volume) and sets up the database, and it applies new migrations on every start after that.
 
 **Create your account:** open the app and sign up with your email. Sign-in uses a 6-digit code sent by email. Until you [set up mail](configuration.md#mail), the email is written to the app's log instead, so read the code from there:
 
@@ -39,9 +39,28 @@ The compose file ships with defaults meant for trying it out. For a real deploym
 - **Change the database password.** Set `POSTGRES_PASSWORD` (the `db` service) and the matching `DB_PASSWORD` (the `app` and `reverb` services) to a strong value.
 - Set `APP_URL` and the `REVERB_PUBLIC_*` values to your real domain and scheme (`https`).
 - Put a reverse proxy (Caddy, nginx, Traefik) in front for TLS, and point it at the app (`8000`), plus Reverb (`8080`) if you turned on realtime.
+- Behind HTTPS, set `OCTANE_HTTPS=true` and `SESSION_SECURE_COOKIE=true`. Set `TRUSTED_PROXIES` to the reverse-proxy address that actually connects to the app. Leave `TRUSTED_PROXIES` empty on a direct HTTP install. Recreate the app container after changing these values, then open `/login` on the public HTTPS URL and confirm the page's `/build/` assets are `https://`. A cold browser that receives `http://` assets on an HTTPS page will block them. See [HTTPS behind a reverse proxy](#https-behind-a-reverse-proxy).
 - **Keep Postgres and Redis off the network.** The compose file binds them to `127.0.0.1` (since v1.1.0). If your copy still says `"5432:5432"` or `"6379:6379"`, change it: Docker's published ports bypass host firewalls like ufw, so those lines expose your database to the internet.
 - Set up [mail](configuration.md#mail) so sign-in codes and invites reach people.
 - **Back up two volumes:** `dbdata` (the database) and `storage` (uploaded receipts, documents, photos and the encryption key). Losing the key makes encrypted data unreadable. Recreating the app container keeps those files because they live on the `storage` volume. Cloudflare R2 remains optional; see [file storage](configuration.md#file-storage-receipts-and-uploads).
+
+### HTTPS behind a reverse proxy
+
+Keep the HTTP-only install above for local trying-out. For a public HTTPS deployment, terminate TLS on the reverse proxy and set these in `.env`:
+
+```bash
+APP_URL=https://familywell.example
+OCTANE_HTTPS=true
+SESSION_SECURE_COOKIE=true
+TRUSTED_PROXIES=<proxy-ip-or-cidr>
+APP_TRUSTED_HOSTS=familywell.example
+```
+
+`OCTANE_HTTPS=true` makes generated asset and redirect URLs use `https://`. Without it, a login page served over HTTPS can still emit `http://` `/build/` URLs, and a cold browser blocks those as mixed content. `/login` can still return 200 in that state, so check the asset URL scheme, not only the status code.
+
+Set `TRUSTED_PROXIES` to the address of the reverse proxy that connects to the app. An empty value ignores `X-Forwarded-*` headers, which is the correct default for HTTP-only localhost. Do not set `TRUSTED_PROXIES=*` unless you understand that only the immediate peer is then trusted. Direct clients that are not that proxy must not be able to spoof HTTPS, host or client IP.
+
+If realtime is enabled, set `REVERB_PUBLIC_SCHEME=https` and proxy Reverb on the public HTTPS host as well. Recreate the app container after changing `.env`. Then open the public HTTPS `/login` in a fresh browser profile and confirm CSS and JavaScript load.
 
 ## Image tags
 
@@ -115,3 +134,6 @@ The prebuilt image is x86-64 only. Build it yourself, see [On ARM](#on-arm-or-ru
 
 **No sign-in code arrives.**
 Mail isn't set up yet, so the email went to the log: `docker compose logs app | grep "FamilyWell code"`.
+
+**The HTTPS login page is blank, or the browser reports mixed content.**
+The HTML arrived, but `/build/` assets were requested over `http://`. Set `OCTANE_HTTPS=true` and `SESSION_SECURE_COOKIE=true`, set `TRUSTED_PROXIES` to the reverse-proxy address, recreate the app container, then reload `/login` on the public HTTPS URL and confirm the asset URLs are `https://`. HTTP-only localhost installs should leave `OCTANE_HTTPS` unset so assets stay `http://`.

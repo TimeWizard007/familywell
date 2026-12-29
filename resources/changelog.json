@@ -1,5 +1,35 @@
 [
     {
+        "version": "1.31",
+        "date": "2026-12-29",
+        "items": [
+            {
+                "module": "shopping",
+                "title": "Delete an unused custom category",
+                "text": "Family admins can delete a custom Shopping or Inventory category that nothing uses, including an unused archived one. Archive stays available. A category that is still in use stays, and the page explains why.",
+                "href": "/m/shopping/settings/departments"
+            },
+            {
+                "module": "shopping",
+                "title": "Keep a household product dictionary",
+                "text": "Open Shopping, then Dictionary, to search remembered product names and categories. A family admin can change a remembered category or forget a name. Later suggestions use the new memory. Existing lists, receipts and catalog products stay as they are.",
+                "href": "/m/shopping/dictionary"
+            },
+            {
+                "module": "inventory",
+                "title": "See required fields and corrected registrations clearly",
+                "text": "Required fields are marked. Missing values now use the household language. After a mistaken registration is corrected, the historical item is labelled as a corrected registration, not as a household disposal.",
+                "href": "/m/inventory/assets"
+            }
+        ],
+        "fixes": [
+            "Choosing a product suggestion now closes the list immediately. The quantity and other entered fields stay.",
+            "Known products still fill in their remembered category. Tick Update remembered category only when the household should use a new one next time.",
+            "A blocked location archive and a missing service date or title now show the reason on the page.",
+            "Deleting a shopping list or replacing a shop template now asks for confirmation in the app."
+        ]
+    },
+    {
         "version": "1.30",
         "date": "2026-12-28",
         "items": [

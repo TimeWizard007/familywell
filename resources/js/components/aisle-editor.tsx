@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -63,6 +64,7 @@ export function AisleEditor({
     const [newIcon, setNewIcon] = useState('basket');
     const [picker, setPicker] = useState<'new' | number | null>(null); // icon picker target
     const [dirty, setDirty] = useState(false);
+    const [askTemplate, setAskTemplate] = useState<Template | null>(null);
 
     useEffect(() => {
         if (open) setStore(shopId ? (shopName ?? '') : initialStore);
@@ -111,8 +113,7 @@ export function AisleEditor({
         setPicker(null);
     };
     const applyTemplate = async (tpl: Template) => {
-        if (!confirm(t('shopping.replace_template_confirm', { template: tpl.label }))) return;
-        apply(await api('POST', templateUrl, { template: tpl.key, store }));
+        setAskTemplate(tpl);
     };
 
     const handleOpenChange = (v: boolean) => {
@@ -124,6 +125,7 @@ export function AisleEditor({
     };
 
     return (
+        <>
         <ResponsiveModal
             open={open}
             onOpenChange={handleOpenChange}
@@ -276,5 +278,19 @@ export function AisleEditor({
                 </div>
             )}
         </ResponsiveModal>
+        <ConfirmDialog
+            open={askTemplate !== null}
+            title={t('shopping.start_from_template')}
+            description={askTemplate ? t('shopping.replace_template_confirm', { template: askTemplate.label }) : ''}
+            confirmLabel={t('shopping.start_from_template')}
+            cancelLabel={t('shopping.cancel')}
+            onCancel={() => setAskTemplate(null)}
+            onConfirm={() => {
+                const tpl = askTemplate;
+                setAskTemplate(null);
+                if (tpl) void api('POST', templateUrl, { template: tpl.key, store }).then(apply);
+            }}
+        />
+        </>
     );
 }

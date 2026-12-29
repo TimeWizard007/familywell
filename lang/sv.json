@@ -20,7 +20,8 @@
         "add_named": "Lägg till ”:name”",
         "remove_named": "Ta bort :name",
         "offline": "Du är offline. Avbockade och tillagda inköpsvaror synkas när du är tillbaka; andra ändringar sparas inte.",
-        "back": "Tillbaka"
+        "back": "Tillbaka",
+        "required": "Obligatoriskt"
     },
     "nav": {
         "dashboard": "Översikt",

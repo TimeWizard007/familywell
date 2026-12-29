@@ -20,7 +20,8 @@
         "add_named": "Ajouter « :name »",
         "remove_named": "Retirer :name",
         "offline": "Tu es hors ligne. Les articles de courses cochés ou ajoutés seront synchronisés à ton retour ; les autres modifications ne seront pas enregistrées.",
-        "back": "Retour"
+        "back": "Retour",
+        "required": "Obligatoire"
     },
     "nav": {
         "dashboard": "Accueil",

@@ -226,7 +226,10 @@ class InventoryController extends Controller
         $rows = InventoryCategory::forFamily()->map(function (InventoryCategory $c) use ($counts) {
             $n = $counts[$c->key] ?? ['count' => 0, 'attention' => 0, 'low' => 0, 'empty' => 0];
 
-            return [...$c->toPayload(), 'id' => $c->id, 'count' => $n['count'], 'attention' => $n['attention']];
+            $dept = InventoryCategory::department($c->key, (int) $c->family_id);
+            $state = $dept ? DepartmentCatalog::deletionState($dept) : ['canDelete' => false, 'builtin' => true, 'blockers' => []];
+
+            return [...$c->toPayload(), 'id' => $c->id, 'count' => $n['count'], 'attention' => $n['attention'], 'builtin' => $state['builtin'], 'canDelete' => $state['canDelete'], 'blockers' => $state['blockers']];
         })->values();
 
         return Inertia::render('inventory/categories', [
@@ -465,7 +468,7 @@ class InventoryController extends Controller
     }
 
     /** Move an item (with its history) to the 30-day trash; Settings > Recently deleted restores it. */
-    public function destroy(InventoryItem $item): RedirectResponse
+    public function destroy(Request $request, InventoryItem $item): RedirectResponse
     {
         $this->authorizeItem($item);
         $product = $item->product_id ? InventoryProduct::query()->find($item->product_id) : InventoryProduct::query()->where('legacy_item_id', $item->id)->first();
@@ -474,8 +477,9 @@ class InventoryController extends Controller
         }
         $item->delete();
 
-        // The item detail page is gone — send the user back to the list.
-        return redirect()->route('inventory.items')->with('status', Translations::get('inventory.item_deleted'));
+        $route = $request->query('return_to') === 'products' ? 'inventory.products' : 'inventory.items';
+
+        return redirect()->route($route)->with('status', Translations::get('inventory.item_deleted'));
     }
 
     // ---------------------------------------------------------------------------------------------------
@@ -548,6 +552,17 @@ class InventoryController extends Controller
         $cat = InventoryCategory::findOrFail($category);
 
         InventoryCategory::archiveByProjection($cat);
+
+        return back();
+    }
+
+    public function deleteUnusedCategory(Request $request, int $category): RedirectResponse
+    {
+        $this->authorizeManage($request);
+        $cat = InventoryCategory::findOrFail($category);
+        $dept = InventoryCategory::department($cat->key, (int) $cat->family_id);
+        abort_unless($dept, 404);
+        DepartmentCatalog::deleteUnusedCustom($dept);
 
         return back();
     }

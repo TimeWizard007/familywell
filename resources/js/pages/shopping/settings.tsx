@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Archive, ArrowDownUp, CircleCheck, Copy, LayoutList, MapPin, Mic, Scale, Sparkles, Store, Sun, Timer, Trash2, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowDownUp, BookMarked, CircleCheck, Copy, LayoutList, MapPin, Mic, Scale, Sparkles, Store, Sun, Timer, Trash2, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { SettingsGroup, SettingsPage, SettingsRow, SettingsSwitch } from '@/components/settings-ui';
@@ -96,6 +96,7 @@ export default function ShoppingSettings({
                 </SettingsGroup>
 
                 <SettingsGroup label={t('shopping.s_departments')}>
+                    <SettingsRow icon={BookMarked} title={t('shopping.dictionary_title')} href="/m/shopping/dictionary" testId="shopping-dictionary-link" />
                     <SettingsRow icon={LayoutList} title={t('shopping.departments_title')} value={String(departmentCount)} href="/m/shopping/settings/departments" testId="shopping-departments-link" />
                 </SettingsGroup>
 

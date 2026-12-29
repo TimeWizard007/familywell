@@ -285,6 +285,9 @@ class ShoppingServiceProvider extends ServiceProvider
 
                 // Shops: the family's stores as first-class pages (aggregated cross-list view + aisles).
                 Route::get('/shops', [ShoppingController::class, 'shopsIndex'])->name('shops.index');
+                Route::get('/dictionary', [ShoppingController::class, 'dictionary'])->name('dictionary');
+                Route::patch('/dictionary', [ShoppingController::class, 'updateDictionary'])->name('dictionary.update');
+                Route::delete('/dictionary', [ShoppingController::class, 'forgetDictionary'])->name('dictionary.forget');
                 Route::post('/shops', [ShoppingController::class, 'storeShop'])->name('shops.store');
                 // Literal before the {shop} wildcard so "none" isn't route-model-bound as a shop id.
                 Route::get('/shops/none', [ShoppingController::class, 'shopNone'])->name('shops.none');
@@ -297,6 +300,7 @@ class ShoppingServiceProvider extends ServiceProvider
                 Route::post('/shops/{shop}/aisles/template', [ShoppingController::class, 'applyShopTemplate'])->name('shops.aisles.template');
                 Route::post('/shops/{shop}/aisles', [ShoppingController::class, 'storeShopAisle'])->name('shops.aisles.store');
                 Route::post('/lists', [ShoppingController::class, 'storeList'])->name('lists.store');
+                Route::get('/product-suggestions', [ShoppingController::class, 'productSuggestions'])->name('product-suggestions');
                 Route::get('/lists/{list}', [ShoppingController::class, 'show'])->name('show');
                 Route::patch('/lists/{list}', [ShoppingController::class, 'updateList'])->name('lists.update');
                 Route::post('/lists/{list}/duplicate', [ShoppingController::class, 'duplicateList'])->name('lists.duplicate');
@@ -313,6 +317,7 @@ class ShoppingServiceProvider extends ServiceProvider
                 Route::post('/departments/reorder', [ShoppingController::class, 'reorderDepartments'])->name('departments.reorder');
                 Route::post('/departments', [ShoppingController::class, 'storeDepartment'])->name('departments.store');
                 Route::patch('/departments/{department}', [ShoppingController::class, 'updateDepartment'])->name('departments.update');
+                Route::delete('/departments/{department}', [ShoppingController::class, 'destroyDepartment'])->name('departments.destroy');
                 Route::patch('/items/{item}', [ShoppingController::class, 'updateItem'])->name('items.update');
                 Route::delete('/items/{item}', [ShoppingController::class, 'destroyItem'])->name('items.destroy');
 

@@ -2,19 +2,34 @@ import { Head } from '@inertiajs/react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { RequiredMark } from '@/components/required-mark';
 import { SettingsPage } from '@/components/settings-ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
 import { xsrf } from '@/lib/save';
 import { AISLE_ICON_KEYS, aisleIcon } from '@/lib/shopping';
 
-type Department = { id: number; slug: string; name: string; label: string; icon: string; archived: boolean; position: number };
+type Blocker = { key: string; count: number; message: string };
+type Department = {
+    id: number;
+    slug: string;
+    name: string;
+    label: string;
+    icon: string;
+    archived: boolean;
+    position: number;
+    builtin?: boolean;
+    canDelete?: boolean;
+    blockers?: Blocker[];
+};
 
 // Family departments, from Shopping settings. A name the family types is stored as they wrote it.
 // Other stays available. Archiving hides a department from new items and leaves the ones that already use it.
-export default function Departments({ departments: initial }: { departments: Department[] }) {
+export default function Departments({ departments: initial, canManage = false }: { departments: Department[]; canManage?: boolean }) {
     const t = useT();
     const [departments, setDepartments] = useState(initial);
     const [drafts, setDrafts] = useState<Record<number, string>>(() => Object.fromEntries(initial.map((d) => [d.id, d.label])));
@@ -25,16 +40,27 @@ export default function Departments({ departments: initial }: { departments: Dep
     const [query, setQuery] = useState('');
     const [busy, setBusy] = useState<number | 'new' | null>(null);
     const [error, setError] = useState<{ id: number | 'new'; text: string } | null>(null);
+    const [askDelete, setAskDelete] = useState<Department | null>(null);
 
-    const send = async (url: string, method: 'POST' | 'PATCH', body: Record<string, unknown>) => {
+    const send = async (url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: Record<string, unknown>) => {
         const res = await fetch(url, {
             method,
             headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': xsrf() },
-            body: JSON.stringify(body),
+            body: body === undefined ? undefined : JSON.stringify(body),
         });
-        const payload = (await res.json().catch(() => null)) as (Department & { message?: string; errors?: { name?: string[]; icon?: string[] } }) | null;
+        const payload = (await res.json().catch(() => null)) as
+            | (Department & { message?: string; errors?: { name?: string[]; icon?: string[]; department?: string[] } })
+            | null;
         if (!res.ok) {
-            return { ok: false as const, text: payload?.errors?.name?.[0] ?? payload?.errors?.icon?.[0] ?? payload?.message ?? t('shopping.department_name_invalid') };
+            return {
+                ok: false as const,
+                text:
+                    payload?.errors?.department?.[0] ??
+                    payload?.errors?.name?.[0] ??
+                    payload?.errors?.icon?.[0] ??
+                    payload?.message ??
+                    t('shopping.department_name_invalid'),
+            };
         }
         return { ok: true as const, department: payload };
     };
@@ -115,6 +141,23 @@ export default function Departments({ departments: initial }: { departments: Dep
         }
     };
 
+    const remove = async (department: Department) => {
+        if (busy) return;
+        setBusy(department.id);
+        setError(null);
+        try {
+            const result = await send(route('shopping.departments.destroy', department.id), 'DELETE');
+            if (!result.ok) {
+                setError({ id: department.id, text: result.text });
+                return;
+            }
+            setDepartments((prev) => prev.filter((d) => d.id !== department.id));
+        } finally {
+            setBusy(null);
+            setAskDelete(null);
+        }
+    };
+
     const move = async (slug: string, by: -1 | 1) => {
         const active = departments.filter((d) => !d.archived);
         const index = active.findIndex((d) => d.slug === slug);
@@ -164,9 +207,16 @@ export default function Departments({ departments: initial }: { departments: Dep
         </div>
     );
 
+    const blockedText = (department: Department) => {
+        if (department.builtin) return t('shopping.department_delete_builtin');
+        const parts = (department.blockers ?? []).map((row) => row.message);
+        return [t('shopping.department_delete_blocked'), ...parts, t('shopping.department_delete_hint')].join(' ');
+    };
+
     const row = (department: Department) => {
         const Icon = aisleIcon(department.icon);
         const locked = department.slug === 'other';
+        const custom = !department.builtin && !locked;
         return (
             <div key={department.id} data-testid={`department-row-${department.slug}`} className="grid gap-2 rounded-xl border p-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -207,8 +257,26 @@ export default function Departments({ departments: initial }: { departments: Dep
                             {department.archived ? t('shopping.department_restore') : t('shopping.department_archive')}
                         </Button>
                     )}
+                    {canManage && custom && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11"
+                            data-testid={`department-delete-${department.slug}`}
+                            disabled={busy === department.id}
+                            onClick={() => {
+                                if (department.canDelete) setAskDelete(department);
+                                else setError({ id: department.id, text: blockedText(department) });
+                            }}
+                        >
+                            {t('shopping.department_delete')}
+                        </Button>
+                    )}
                 </div>
                 {locked && <p className="text-muted-foreground text-sm">{t('shopping.department_protected')}</p>}
+                {custom && !department.canDelete && (
+                    <p className="text-muted-foreground text-sm">{blockedText(department)}</p>
+                )}
                 {iconsFor === department.id && !locked && <IconButtons selected={department.icon} onPick={(key) => void chooseIcon(department, key)} />}
                 {error?.id === department.id && (
                     <p role="alert" className="text-destructive text-sm">
@@ -225,7 +293,12 @@ export default function Departments({ departments: initial }: { departments: Dep
             <SettingsPage back={{ href: '/m/shopping/settings', label: t('shopping.shopping_settings') }} title={t('shopping.departments_title')}>
                 <p className="text-muted-foreground px-1 text-sm">{t('shopping.departments_sub')}</p>
                 <div className="grid gap-3 rounded-xl border p-3">
+                    <Label htmlFor="department-create-name">
+                        {t('shopping.department_name')}
+                        <RequiredMark />
+                    </Label>
                     <Input
+                        id="department-create-name"
                         value={creating}
                         onChange={(e) => {
                             setCreating(e.target.value);
@@ -275,6 +348,17 @@ export default function Departments({ departments: initial }: { departments: Dep
                     </div>
                 )}
             </SettingsPage>
+            <ConfirmDialog
+                open={askDelete !== null}
+                title={t('shopping.department_delete')}
+                description={t('shopping.department_delete_confirm')}
+                confirmLabel={t('shopping.department_delete')}
+                cancelLabel={t('shopping.cancel')}
+                pending={busy !== null}
+                destructive
+                onCancel={() => busy === null && setAskDelete(null)}
+                onConfirm={() => askDelete && void remove(askDelete)}
+            />
         </AppLayout>
     );
 }

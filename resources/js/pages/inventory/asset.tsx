@@ -1,8 +1,10 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, MapPin, Package, Warehouse } from 'lucide-react';
 import { FormEventHandler, useMemo, useState } from 'react';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
+import { RequiredMark } from '@/components/required-mark';
 import { InventoryLoadMore, type InventoryPageMeta } from '@/components/inventory-load-more';
 import { Picker } from '@/components/picker';
 import { Button } from '@/components/ui/button';
@@ -10,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useT } from '@/lib/i18n';
-import { invDate, locLabel, warehouseLabel } from '@/lib/inventory';
+import { assetStatusLabel, invDate, locLabel, warehouseLabel } from '@/lib/inventory';
 import { useInventoryRealtime } from '@/lib/inventory-realtime';
 import { currencyOptions, money } from '@/lib/money';
 import type { BreadcrumbItem } from '@/types';
@@ -53,6 +55,7 @@ type Asset = {
     assetTag: string | null;
     condition: string | null;
     status: string;
+    presentationStatus?: string | null;
     possessed: boolean;
     notes: string | null;
     location: string | null;
@@ -121,6 +124,8 @@ export default function InventoryAssetPage({
     spendPicker = [],
     spendLists = [],
     spendingAvailable = false,
+    registrationCorrection = { eligible: false, reason: null, movementId: null },
+    status: flashStatus = null,
 }: {
     asset: Asset;
     history: History[];
@@ -132,6 +137,8 @@ export default function InventoryAssetPage({
     warehouses: { id: number; name: string; key?: string | null }[];
     familyId?: number;
     canManage?: boolean;
+    registrationCorrection?: { eligible: boolean; reason: string | null; movementId: number | null };
+    status?: string | null;
     spendPicker?: {
         id: number;
         amount: number;
@@ -145,6 +152,10 @@ export default function InventoryAssetPage({
     spendingAvailable?: boolean;
 }) {
     const t = useT();
+    const pageErrors = usePage<{ errors?: Record<string, string> }>().props.errors ?? {};
+    const [ask, setAsk] = useState<{ title: string; description: string; confirmLabel: string; run: () => void } | null>(null);
+    const [asking, setAsking] = useState(false);
+    const [correctionError, setCorrectionError] = useState<string | null>(null);
     useInventoryRealtime(familyId);
     const meta = useForm({ name: asset.name ?? '', notes: asset.notes ?? '', condition: asset.condition ?? '' });
     const purchase = useForm({
@@ -239,10 +250,58 @@ export default function InventoryAssetPage({
                     <h1 className="font-heading text-primary truncate text-2xl">{asset.name || asset.product}</h1>
                     <p className="text-muted-foreground text-sm">{[asset.product, asset.brand, asset.model].filter(Boolean).join(' · ')}</p>
                     <p className="text-muted-foreground text-sm">
-                        {t(`inventory.asset_status_${asset.status}`)}
+                        {assetStatusLabel(t, asset)}
                         {asset.warrantyStatus ? ` · ${t(`inventory.warranty_status_${asset.warrantyStatus}`)}` : ''}
                     </p>
+                    {asset.presentationStatus === 'registration_reversed' ? (
+                        <p className="text-muted-foreground text-sm">{t('inventory.asset_registration_reversed_note')}</p>
+                    ) : null}
                 </header>
+
+                {flashStatus ? (
+                    <p role="status" className="text-primary text-sm">
+                        {flashStatus}
+                    </p>
+                ) : null}
+
+                {asset.possessed ? (
+                    <section className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4">
+                        <h2 className="text-primary text-sm font-medium">{t('inventory.correct_registration')}</h2>
+                        <p className="text-muted-foreground text-sm">{t('inventory.correction_vs_lifecycle')}</p>
+                        {registrationCorrection.eligible ? (
+                            <>
+                                <p className="text-text-secondary text-sm">{t('inventory.correct_registration_explain')}</p>
+                                <Button type="button" variant="outline" onClick={() => setAsk({
+                                    title: t('inventory.correct_registration'),
+                                    description: `${t('inventory.correct_registration_confirm')}\n\n${t('inventory.correct_registration_explain')}`,
+                                    confirmLabel: t('inventory.correct_registration'),
+                                    run: () => {
+                                        setAsking(true);
+                                        setCorrectionError(null);
+                                        router.post(route('inventory.assets.correct-registration', asset.id), {}, {
+                                            onFinish: () => {
+                                                setAsking(false);
+                                                setAsk(null);
+                                            },
+                                            onError: (errors) => setCorrectionError(errors.correction || errors.movement_id || t('inventory.correct_registration_blocked')),
+                                        });
+                                    },
+                                })}>
+                                    {t('inventory.correct_registration')}
+                                </Button>
+                            </>
+                        ) : (
+                            <p className="text-sm">
+                                {registrationCorrection.reason === 'group'
+                                    ? t('inventory.correct_registration_group')
+                                    : registrationCorrection.reason === 'later'
+                                      ? t('inventory.asset_reverse_unsafe')
+                                      : t('inventory.correct_registration_blocked')}
+                            </p>
+                        )}
+                        <InputError message={correctionError || pageErrors.correction || pageErrors.movement_id} />
+                    </section>
+                ) : null}
 
                 <div className="flex gap-2 overflow-x-auto pb-1" data-scroll-x>
                     {(
@@ -421,7 +480,12 @@ export default function InventoryAssetPage({
                             type="button"
                             variant="outline"
                             onClick={() => {
-                                if (confirm(t('inventory.clear_purchase_confirm'))) purchase.post(route('inventory.assets.purchase.clear', asset.id));
+                                setAsk({
+                                    title: t('inventory.clear_purchase'),
+                                    description: t('inventory.clear_purchase_confirm'),
+                                    confirmLabel: t('inventory.clear_purchase'),
+                                    run: () => purchase.post(route('inventory.assets.purchase.clear', asset.id), { onFinish: () => setAsk(null) }),
+                                });
                             }}
                         >
                             {t('inventory.clear_purchase')}
@@ -502,7 +566,12 @@ export default function InventoryAssetPage({
                             type="button"
                             variant="outline"
                             onClick={() => {
-                                if (confirm(t('inventory.clear_warranty_confirm'))) warranty.post(route('inventory.assets.warranty.clear', asset.id));
+                                setAsk({
+                                    title: t('inventory.clear_warranty'),
+                                    description: t('inventory.clear_warranty_confirm'),
+                                    confirmLabel: t('inventory.clear_warranty'),
+                                    run: () => warranty.post(route('inventory.assets.warranty.clear', asset.id), { onFinish: () => setAsk(null) }),
+                                });
                             }}
                         >
                             {t('inventory.clear_warranty')}
@@ -536,8 +605,12 @@ export default function InventoryAssetPage({
                                         type="button"
                                         variant="outline"
                                         onClick={() => {
-                                            if (confirm(t('inventory.delete_document_confirm')))
-                                                documentForm.delete(route('inventory.assets.documents.destroy', [asset.id, doc.id]));
+                                            setAsk({
+                                                title: t('inventory.delete'),
+                                                description: t('inventory.delete_document_confirm'),
+                                                confirmLabel: t('inventory.delete'),
+                                                run: () => documentForm.delete(route('inventory.assets.documents.destroy', [asset.id, doc.id]), { onFinish: () => setAsk(null) }),
+                                            });
                                         }}
                                     >
                                         {t('inventory.delete')}
@@ -589,8 +662,12 @@ export default function InventoryAssetPage({
                                             type="button"
                                             variant="outline"
                                             onClick={() => {
-                                                if (confirm(t('inventory.delete_photo_confirm')))
-                                                    photoForm.delete(route('inventory.assets.photos.destroy', [asset.id, photo.id]));
+                                                setAsk({
+                                                    title: t('inventory.delete'),
+                                                    description: t('inventory.delete_photo_confirm'),
+                                                    confirmLabel: t('inventory.delete'),
+                                                    run: () => photoForm.delete(route('inventory.assets.photos.destroy', [asset.id, photo.id]), { onFinish: () => setAsk(null) }),
+                                                });
                                             }}
                                         >
                                             {t('inventory.delete')}
@@ -645,8 +722,12 @@ export default function InventoryAssetPage({
                                     type="button"
                                     variant="outline"
                                     onClick={() => {
-                                        if (confirm(t('inventory.delete_maintenance_confirm')))
-                                            maintenance.delete(route('inventory.assets.maintenance.destroy', [asset.id, row.id]));
+                                        setAsk({
+                                            title: t('inventory.delete'),
+                                            description: t('inventory.delete_maintenance_confirm'),
+                                            confirmLabel: t('inventory.delete'),
+                                            run: () => maintenance.delete(route('inventory.assets.maintenance.destroy', [asset.id, row.id]), { onFinish: () => setAsk(null) }),
+                                        });
                                     }}
                                 >
                                     {t('inventory.delete')}
@@ -689,11 +770,21 @@ export default function InventoryAssetPage({
                                 maintenance.post(route('inventory.assets.maintenance.store', asset.id));
                             }}
                         >
+                            <Label htmlFor="maintenance-date">
+                                {t('inventory.maintenance_date')}
+                                <RequiredMark />
+                            </Label>
                             <Input
+                                id="maintenance-date"
                                 type="date"
                                 value={maintenance.data.serviced_on}
                                 onChange={(e) => maintenance.setData('serviced_on', e.target.value)}
                             />
+                            <InputError message={maintenance.errors.serviced_on} />
+                            <Label>
+                                {t('inventory.maintenance_type')}
+                                <RequiredMark />
+                            </Label>
                             <Picker
                                 searchable={false}
                                 fallbackIcon={Package}
@@ -701,12 +792,19 @@ export default function InventoryAssetPage({
                                 selected={[maintenance.data.type]}
                                 onChange={(v) => maintenance.setData('type', v[0] ?? 'other')}
                             />
+                            <InputError message={maintenance.errors.type} />
+                            <Label htmlFor="maintenance-title">
+                                {t('inventory.maintenance_title_label')}
+                                <RequiredMark />
+                            </Label>
                             <Input
+                                id="maintenance-title"
                                 value={maintenance.data.title}
                                 onChange={(e) => maintenance.setData('title', e.target.value)}
                                 placeholder={t('inventory.maintenance_title')}
                                 className="text-base md:text-sm"
                             />
+                            <InputError message={maintenance.errors.title} />
                             <Input
                                 value={maintenance.data.cost_amount}
                                 onChange={(e) => maintenance.setData('cost_amount', e.target.value)}
@@ -718,6 +816,7 @@ export default function InventoryAssetPage({
                                 value={maintenance.data.next_service_on}
                                 onChange={(e) => maintenance.setData('next_service_on', e.target.value)}
                             />
+                            <InputError message={maintenance.errors.cost_amount || maintenance.errors.next_service_on} />
                             <Button type="submit">{t('inventory.add_maintenance')}</Button>
                         </form>
                         <form
@@ -974,11 +1073,16 @@ export default function InventoryAssetPage({
                                 className="bg-surface-card flex flex-col gap-3 rounded-xl border p-4"
                                 onSubmit={(e) => {
                                     e.preventDefault();
-                                    if (!confirm(t('inventory.close_confirm'))) return;
-                                    close.post(route('inventory.assets.close', asset.id));
+                                    setAsk({
+                                        title: t('inventory.close_asset'),
+                                        description: t('inventory.close_confirm'),
+                                        confirmLabel: t('inventory.close_asset'),
+                                        run: () => close.post(route('inventory.assets.close', asset.id), { onFinish: () => setAsk(null) }),
+                                    });
                                 }}
                             >
                                 <Label>{t('inventory.close_asset')}</Label>
+                                <p className="text-muted-foreground text-xs">{t('inventory.correction_vs_lifecycle')}</p>
                                 <div className="flex flex-wrap gap-2">
                                     {['sold', 'disposed', 'lost'].map((value) => (
                                         <Button
@@ -992,7 +1096,12 @@ export default function InventoryAssetPage({
                                     ))}
                                 </div>
                                 <Input type="date" value={close.data.closed_on} onChange={(e) => close.setData('closed_on', e.target.value)} />
+                                <Label htmlFor="close-reason">
+                                    {t('inventory.close_reason_label')}
+                                    <RequiredMark />
+                                </Label>
                                 <Input
+                                    id="close-reason"
                                     value={close.data.reason}
                                     onChange={(e) => close.setData('reason', e.target.value)}
                                     placeholder={t('inventory.close_reason')}
@@ -1029,7 +1138,7 @@ export default function InventoryAssetPage({
                             </form>
                         ) : (
                             <p className="text-sm">
-                                {asset.closeReason || t(`inventory.asset_status_${asset.status}`)}
+                                {asset.closeReason || assetStatusLabel(t, asset)}
                                 {asset.saleAmount != null && asset.saleCurrency ? ` · ${money(asset.saleAmount, asset.saleCurrency)}` : ''}
                             </p>
                         )}
@@ -1060,6 +1169,18 @@ export default function InventoryAssetPage({
                         />
                     </section>
                 ) : null}
+                <ConfirmDialog
+                    open={ask !== null}
+                    title={ask?.title ?? ''}
+                    description={ask?.description ?? ''}
+                    confirmLabel={ask?.confirmLabel ?? t('inventory.save')}
+                    cancelLabel={t('inventory.cancel')}
+                    pending={asking || close.processing || purchase.processing || warranty.processing}
+                    onCancel={() => {
+                        if (!asking) setAsk(null);
+                    }}
+                    onConfirm={() => ask?.run()}
+                />
             </div>
         </AppLayout>
     );

@@ -1,8 +1,10 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, Check, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { FormEventHandler, useState } from 'react';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { IconPicker } from '@/components/icon-picker';
+import { RequiredMark } from '@/components/required-mark';
 import { Picker } from '@/components/picker';
 import { AISLE_ICON_KEYS, aisleIcon } from '@/lib/shopping';
 import InputError from '@/components/input-error';
@@ -70,6 +72,8 @@ function CategoryRow({ c, canManage, catMap, categories }: { c: CatRow; canManag
     const [editing, setEditing] = useState(false);
     const [name, setName] = useState('');
     const [blocked, setBlocked] = useState(false); // set when a delete is attempted while the category is in use
+    const [askDelete, setAskDelete] = useState(false);
+    const [askArchive, setAskArchive] = useState(false);
     const [target, setTarget] = useState<string[]>([]);
     // Optimistic overlays: icon/name show the picked value at once, a deleted row vanishes at once; each
     // clears when the request settles so the reloaded props take over (or snap back on error).
@@ -98,13 +102,18 @@ function CategoryRow({ c, canManage, catMap, categories }: { c: CatRow; canManag
         send('patch', route('inventory.categories.update', c.id), label, { name: trimmed });
     };
 
-    const remove = () => {
+    const archive = () => {
         if (c.key === 'other') {
             setBlocked(true);
             return;
         }
-        removed.set(c.id, true);
-        send('delete', route('inventory.categories.destroy', c.id), removed);
+        setAskArchive(true);
+    };
+
+    const blockedText = () => {
+        if (c.builtin || c.key === 'other') return t('shopping.department_delete_builtin');
+        const parts = (c.blockers ?? []).map((row) => row.message);
+        return [t('shopping.department_delete_blocked'), ...parts, t('shopping.department_delete_hint')].join(' ');
     };
 
     const restore = () => {
@@ -199,13 +208,23 @@ function CategoryRow({ c, canManage, catMap, categories }: { c: CatRow; canManag
                                 ) : c.key !== 'other' ? (
                                 <button
                                     type="button"
-                                    onClick={remove}
+                                    onClick={archive}
                                     title={t('inventory.archive_category')}
                                     aria-label={t('inventory.archive_category')}
                                     className="text-muted-foreground hover:text-destructive flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
                                 >
                                     <Trash2 className="size-4" />
                                 </button>
+                                ) : null}
+                                {!c.builtin && c.key !== 'other' ? (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="min-h-11"
+                                        onClick={() => (c.canDelete ? setAskDelete(true) : setBlocked(true))}
+                                    >
+                                        {t('inventory.delete_category')}
+                                    </Button>
                                 ) : null}
                             </>
                         )}
@@ -214,8 +233,36 @@ function CategoryRow({ c, canManage, catMap, categories }: { c: CatRow; canManag
             </div>
 
             {blocked && (
-                <p className="text-destructive pl-[3.25rem] text-xs">{t('shopping.department_protected')}</p>
+                <p className="text-destructive pl-[3.25rem] text-xs">{c.key === 'other' || c.builtin ? t('shopping.department_delete_builtin') : blockedText()}</p>
             )}
+            {!c.builtin && c.key !== 'other' && !c.canDelete ? (
+                <p className="text-muted-foreground pl-[3.25rem] text-xs">{blockedText()}</p>
+            ) : null}
+            <ConfirmDialog
+                open={askArchive}
+                title={t('inventory.archive_category')}
+                description={t('inventory.archive_category')}
+                confirmLabel={t('inventory.archive_category')}
+                cancelLabel={t('inventory.cancel')}
+                onCancel={() => setAskArchive(false)}
+                onConfirm={() => {
+                    setAskArchive(false);
+                    void save('delete', route('inventory.categories.destroy', c.id));
+                }}
+            />
+            <ConfirmDialog
+                open={askDelete}
+                title={t('inventory.delete_category')}
+                description={t('inventory.delete_category_confirm')}
+                confirmLabel={t('inventory.delete_category')}
+                cancelLabel={t('inventory.cancel')}
+                destructive
+                onCancel={() => setAskDelete(false)}
+                onConfirm={() => {
+                    setAskDelete(false);
+                    router.post(route('inventory.categories.delete', c.id), {}, { preserveScroll: true });
+                }}
+            />
 
             {canManage && c.count > 0 && (
                 <div className="flex flex-col gap-2 pl-[3.25rem]">
@@ -254,7 +301,10 @@ function AddForm() {
     };
     return (
         <form onSubmit={submit} className="bg-surface-card flex flex-col gap-2 rounded-xl border p-4">
-            <Label htmlFor="inv-cat-name">{t('inventory.add_category')}</Label>
+            <Label htmlFor="inv-cat-name">
+                {t('inventory.add_category')}
+                <RequiredMark />
+            </Label>
             <div className="flex items-start gap-2">
                 <IconPicker allowed={AISLE_ICON_KEYS} value={form.data.icon} onChange={(icon) => form.setData('icon', icon)} ariaLabel={t('inventory.change_icon')} />
                 <div className="flex-1">

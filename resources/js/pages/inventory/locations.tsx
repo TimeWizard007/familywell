@@ -1,10 +1,11 @@
 import { openNewOnArrival } from '@/lib/create-intent';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
 import { IconPicker } from '@/components/icon-picker';
 import InputError from '@/components/input-error';
+import { RequiredMark } from '@/components/required-mark';
 import { LucideIcon } from '@/components/lucide-icon';
 import { Picker } from '@/components/picker';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ export default function InventoryLocations({ locations, warehouses = [], warehou
     const t = useT();
     useInventoryRealtime(familyId);
     const locMap = byKey(locations);
+    const pageErrors = (usePage().props as { errors?: { location?: string } }).errors ?? {};
     const [q, setQ] = useState(query);
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('inventory.title'), href: '/m/inventory' },
@@ -47,6 +49,7 @@ export default function InventoryLocations({ locations, warehouses = [], warehou
                     <h1 className="font-heading text-primary text-2xl">{t('inventory.locations_title')}</h1>
                     <p className="text-muted-foreground text-sm">{t('inventory.locations_subtitle')}</p>
                 </header>
+                <InputError message={pageErrors.location} />
                 {warehouses.length > 0 ? (
                     <div className="flex flex-wrap gap-2" data-scroll-x>
                         <Link
@@ -305,7 +308,7 @@ function LocationRow({
                         <button
                             type="button"
                             className="text-primary text-xs"
-                            onClick={() => send('post', route('inventory.locations.restore', l.id), label)}
+                            onClick={() => router.post(route('inventory.locations.restore', l.id), {}, { preserveScroll: true })}
                         >
                             {t('inventory.restore_location')}
                         </button>
@@ -313,7 +316,7 @@ function LocationRow({
                         <button
                             type="button"
                             className="text-muted-foreground text-xs"
-                            onClick={() => send('post', route('inventory.locations.archive', l.id), label)}
+                            onClick={() => router.post(route('inventory.locations.archive', l.id), {}, { preserveScroll: true })}
                         >
                             {t('inventory.archive_location')}
                         </button>
@@ -360,7 +363,10 @@ function AddForm({ locations, warehouseId }: { locations: LocRow[]; warehouseId?
     };
     return (
         <form onSubmit={submit} className="bg-surface-card flex flex-col gap-2 rounded-xl border p-4">
-            <Label htmlFor="inv-loc-name">{t('inventory.add_location')}</Label>
+            <Label htmlFor="inv-loc-name">
+                {t('inventory.add_location')}
+                <RequiredMark />
+            </Label>
             <div className="flex items-start gap-2">
                 <IconPicker value={form.data.icon} onChange={(icon) => form.setData('icon', icon)} ariaLabel={t('inventory.change_icon')} />
                 <div className="flex-1">

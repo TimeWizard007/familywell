@@ -20,7 +20,8 @@
         "add_named": "Dodaj “:name”",
         "remove_named": "Usuń :name",
         "offline": "Jesteś offline. Zaznaczone i dodane produkty zsynchronizują się, gdy wrócisz; inne zmiany się nie zapiszą.",
-        "back": "Wstecz"
+        "back": "Wstecz",
+        "required": "Wymagane"
     },
     "nav": {
         "dashboard": "Pulpit",

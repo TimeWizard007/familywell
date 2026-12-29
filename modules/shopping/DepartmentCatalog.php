@@ -2,6 +2,7 @@
 
 namespace Modules\Shopping;
 
+use App\Support\Tenancy\CurrentFamily;
 use App\Support\Translations;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -233,6 +234,171 @@ class DepartmentCatalog
         $dept->archived_at = $dept->archived_at ?? now();
         $dept->save();
         SharedProductCategories::syncProjection((int) $dept->family_id);
+    }
+
+    public static function isProtected(ShoppingDepartment $dept): bool
+    {
+        return $dept->slug === self::FALLBACK
+            || in_array($dept->slug, self::OWNED_SLUGS, true)
+            || SharedProductCategories::isBuiltin($dept->slug);
+    }
+
+    /**
+     * @return array{canDelete: bool, builtin: bool, blockers: list<array{key: string, count: int, message: string}>}
+     */
+    public static function deletionState(ShoppingDepartment $dept): array
+    {
+        $builtin = self::isProtected($dept);
+        $blockers = $builtin
+            ? [['key' => 'builtin', 'count' => 1, 'message' => Translations::get('shopping.department_delete_builtin')]]
+            : self::referenceBlockers((int) $dept->family_id, (string) $dept->slug);
+
+        return [
+            'canDelete' => ! $builtin && $blockers === [],
+            'builtin' => $builtin,
+            'blockers' => $blockers,
+        ];
+    }
+
+    public static function deleteUnusedCustom(ShoppingDepartment $dept): void
+    {
+        DB::transaction(function () use ($dept) {
+            $locked = ShoppingDepartment::withoutGlobalScope('family')->whereKey($dept->id)->lockForUpdate()->first();
+            if (! $locked || (int) $locked->family_id !== (int) $dept->family_id) {
+                throw ValidationException::withMessages(['department' => Translations::get('shopping.department_delete_missing')]);
+            }
+            $state = self::deletionState($locked);
+            if ($state['builtin']) {
+                throw ValidationException::withMessages(['department' => Translations::get('shopping.department_delete_builtin')]);
+            }
+            if (! $state['canDelete']) {
+                throw ValidationException::withMessages([
+                    'department' => self::blockedDeleteMessage($state['blockers']),
+                ]);
+            }
+            $familyId = (int) $locked->family_id;
+            self::rememberDeletion($familyId, (string) $locked->slug);
+            $locked->delete();
+            SharedProductCategories::syncProjection($familyId);
+            $dept->setRawAttributes($locked->getAttributes());
+        });
+    }
+
+    /**
+     * Hold the live category row while a reference is written. A deleted custom slug is refused;
+     * a never-catalogued aisle slug is left alone.
+     */
+    public static function guardReference(?string $slug, callable $write): mixed
+    {
+        $slug = trim((string) $slug);
+        $familyId = (int) (CurrentFamily::id() ?? 0);
+        if ($slug === '' || $familyId < 1 || ! Schema::hasTable('shopping_departments')) {
+            return $write();
+        }
+
+        return DB::transaction(function () use ($familyId, $slug, $write) {
+            $live = ShoppingDepartment::withoutGlobalScope('family')
+                ->where('family_id', $familyId)
+                ->where('slug', $slug)
+                ->lockForUpdate()
+                ->first();
+            if (! $live && self::wasDeleted($familyId, $slug)) {
+                throw ValidationException::withMessages([
+                    'department' => Translations::get('shopping.department_delete_missing'),
+                ]);
+            }
+
+            return $write();
+        });
+    }
+
+    public static function wasDeleted(int $familyId, string $slug): bool
+    {
+        if ($familyId < 1 || $slug === '' || ! Schema::hasTable('shopping_department_deletions')) {
+            return false;
+        }
+
+        return DB::table('shopping_department_deletions')
+            ->where('family_id', $familyId)
+            ->where('slug', $slug)
+            ->exists();
+    }
+
+    private static function rememberDeletion(int $familyId, string $slug): void
+    {
+        if ($slug === '' || ! Schema::hasTable('shopping_department_deletions')) {
+            return;
+        }
+        DB::table('shopping_department_deletions')->updateOrInsert(
+            ['family_id' => $familyId, 'slug' => $slug],
+            ['updated_at' => now(), 'created_at' => now()],
+        );
+    }
+
+    private static function forgetDeletion(int $familyId, string $slug): void
+    {
+        if ($slug === '' || ! Schema::hasTable('shopping_department_deletions')) {
+            return;
+        }
+        DB::table('shopping_department_deletions')
+            ->where('family_id', $familyId)
+            ->where('slug', $slug)
+            ->delete();
+    }
+
+    /**
+     * @param  list<array{key: string, count: int, message: string}>  $blockers
+     */
+    public static function blockedDeleteMessage(array $blockers): string
+    {
+        $parts = array_values(array_filter(array_map(fn (array $row) => $row['message'], $blockers)));
+
+        return trim(Translations::get('shopping.department_delete_blocked').' '.implode(' ', $parts).' '.Translations::get('shopping.department_delete_hint'));
+    }
+
+    /**
+     * Live and historical references. Deletion never rewrites these rows.
+     *
+     * @return list<array{key: string, count: int, message: string}>
+     */
+    private static function referenceBlockers(int $familyId, string $slug): array
+    {
+        $blockers = [];
+        $add = function (string $key, int $count, string $choiceKey) use (&$blockers): void {
+            if ($count > 0) {
+                $blockers[] = ['key' => $key, 'count' => $count, 'message' => Translations::choice($choiceKey, $count)];
+            }
+        };
+
+        if (Schema::hasTable('shopping_items')) {
+            $add('shopping_items', (int) DB::table('shopping_items')->where('family_id', $familyId)->where('department', $slug)->count(), 'shopping.department_block_shopping');
+        }
+        if (Schema::hasTable('inventory_items')) {
+            $add('inventory_items', (int) DB::table('inventory_items')->where('family_id', $familyId)->where('category', $slug)->count(), 'shopping.department_block_inventory_items');
+        }
+        if (Schema::hasTable('inventory_products')) {
+            $add('inventory_products', (int) DB::table('inventory_products')->where('family_id', $familyId)->where('category', $slug)->count(), 'shopping.department_block_products');
+        }
+        if (Schema::hasTable('inventory_product_memories')) {
+            $add('product_memories', (int) DB::table('inventory_product_memories')->where('family_id', $familyId)->where('category', $slug)->count(), 'shopping.department_block_memories');
+        }
+        $shopCount = 0;
+        if (Schema::hasTable('shopping_aisles')) {
+            $shopCount += (int) DB::table('shopping_aisles')->where('family_id', $familyId)
+                ->where(fn ($q) => $q->where('catalog_slug', $slug)->orWhere('slug', $slug))
+                ->count();
+        }
+        if (Schema::hasTable('shopping_shop_departments')) {
+            $shopCount += (int) DB::table('shopping_shop_departments')->where('family_id', $familyId)->where('department_slug', $slug)->count();
+        }
+        $add('shops', $shopCount, 'shopping.department_block_shops');
+        if (Schema::hasTable('inventory_category_aliases')) {
+            $add('aliases', (int) DB::table('inventory_category_aliases')->where('family_id', $familyId)
+                ->where(fn ($q) => $q->where('canonical_slug', $slug)->orWhere('source_key', $slug))
+                ->count(), 'shopping.department_block_aliases');
+        }
+
+        return $blockers;
     }
 
     /** @param  list<string>  $slugs */
@@ -483,6 +649,7 @@ class DepartmentCatalog
                 $row->family_id = $familyId;
                 try {
                     DB::transaction(fn () => $row->save());
+                    self::forgetDeletion($familyId, (string) $row->slug);
 
                     return $row;
                 } catch (UniqueConstraintViolationException) {
@@ -536,6 +703,7 @@ class DepartmentCatalog
             ]);
             $row->family_id = $familyId;
             self::saveRow($row);
+            self::forgetDeletion($familyId, (string) $row->slug);
 
             return $row;
         } catch (UniqueConstraintViolationException) {
@@ -552,6 +720,7 @@ class DepartmentCatalog
             ]);
             $row->family_id = $familyId;
             self::saveRow($row);
+            self::forgetDeletion($familyId, (string) $row->slug);
 
             return $row;
         }
