@@ -732,5 +732,9 @@
     "maintenance_empty_repair": "Inget är under reparation.",
     "save_product": "Spara produkt",
     "warehouse_label": "Lager",
-    "tracking_advanced": "Spårning"
+    "tracking_advanced": "Spårning",
+    "item_deleted": "Produkten flyttades till Nyligen raderade. Du kan återställa den i 30 dagar.",
+    "product_archive_done": "Produkten arkiverades.",
+    "product_restored": "Produkten återställdes.",
+    "delete_failed": "Produkten kunde inte raderas."
 }

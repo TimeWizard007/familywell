@@ -25,5 +25,6 @@
     "type_maintenance_schedule": "Underhåll",
     "kept": "Sparas i :days dagar, sedan tas de bort för gott.",
     "days_left_one": ":count dag kvar",
-    "days_left_other": ":count dagar kvar"
+    "days_left_other": ":count dagar kvar",
+    "type_wallet_card": "Kort"
 }

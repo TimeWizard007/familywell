@@ -6,6 +6,7 @@ import {
     Car,
     ChefHat,
     Contact,
+    CreditCard,
     FolderKanban,
     ListChecks,
     NotebookText,
@@ -49,6 +50,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
     days: CalendarHeart,
     inventory: Package,
     vehicles: Car,
+    wallet: CreditCard,
 };
 
 // Settings > Recently deleted (design Y4): the active family's 30-day trash (App\Support\Trash), across modules.

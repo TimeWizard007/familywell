@@ -111,6 +111,7 @@ class InventoryProductController extends Controller
             'locations' => InventoryLocation::forFamily()->map(fn (InventoryLocation $l) => [...$l->toPayload(), 'id' => $l->id, 'breadcrumb' => InventoryWarehouseCatalog::breadcrumb($l)])->values(),
             'warehouses' => InventoryWarehouse::payloadFor(),
             'canManage' => $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
+            'status' => $request->session()->get('status'),
         ]);
     }
 
@@ -182,7 +183,7 @@ class InventoryProductController extends Controller
             $model->update(['archived_at' => now()]);
         });
 
-        return back();
+        return back()->with('status', Translations::get('inventory.product_archive_done'));
     }
 
     public function restoreArchive(string $product): RedirectResponse
@@ -193,7 +194,7 @@ class InventoryProductController extends Controller
             $model->update(['archived_at' => null]);
         });
 
-        return back();
+        return back()->with('status', Translations::get('inventory.product_restored'));
     }
 
     public function storePackage(Request $request, string $product): RedirectResponse

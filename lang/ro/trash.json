@@ -26,5 +26,6 @@
     "kept": "Păstrate :days de zile, apoi șterse definitiv.",
     "days_left_one": "a mai rămas :count zi",
     "days_left_few": "au mai rămas :count zile",
-    "days_left_other": "au mai rămas :count de zile"
+    "days_left_other": "au mai rămas :count de zile",
+    "type_wallet_card": "Card"
 }

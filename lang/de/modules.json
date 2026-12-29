@@ -83,5 +83,10 @@
         "name": "Besondere Tage",
         "description": "Jedes jährliche Datum, das zählt, außer Geburtstagen: eine Hochzeit, ein Einzug, der Tag, an dem jemand gegangen ist. Jeder Tag hat eine Stimmung (Feiern ist warm, Still ist ruhig), ein Symbol, eine optionale Erinnerung vorab und am Tag selbst eine Karte auf Start.",
         "tagline": "Die Tage, die bei dir bleiben"
+    },
+    "wallet": {
+        "name": "Wallet",
+        "description": "Treuekarten, Gutscheine und Coupons in einer Familien-Wallet. Jeder Eintrag bleibt privat, bis die Besitzerin oder der Besitzer ihn mit der Familie, mit Erwachsenen oder mit ausgewählten Personen teilt.",
+        "tagline": "Karten, Coupons und Gutscheine"
     }
 }

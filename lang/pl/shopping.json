@@ -495,5 +495,20 @@
     "aisle_clothing": "Odzież i obuwie",
     "aisle_sports": "Sprzęt sportowy",
     "aisle_toys": "Zabawki",
-    "aisle_spare_parts": "Części zamienne"
+    "aisle_spare_parts": "Części zamienne",
+    "finish_shopping": "Zakończ zakupy",
+    "wallet_shortcut": "Portfel",
+    "wallet_open": "Otwórz Portfel",
+    "wallet_for_store": "Portfel na ten sklep",
+    "wallet_no_store": "Nie wybrano sklepu. Pokazuję Twój Portfel.",
+    "wallet_empty_store": "Brak kart, kuponów i bonów dla tego sklepu.",
+    "wallet_back": "Wróć do zakupów",
+    "wallet_load_error": "Nie udało się wczytać Portfela. Możesz kontynuować zakupy.",
+    "wallet_review_title": "Użyte pozycje z Portfela",
+    "wallet_review_hint": "Nic nie jest zaznaczone. Oznacz tylko to, czego użyto, i potwierdź. Zakupy można zakończyć bez tego.",
+    "wallet_review_skip": "Pomiń",
+    "wallet_review_confirm": "Potwierdź i zakończ",
+    "wallet_review_back": "Wróć do zakupów",
+    "wallet_remaining_preview": "Saldo po tym użyciu: :amount :currency",
+    "wallet_redeem_error": "Portfel nie zapisał tego użycia. Pomiń, aby zakończyć zakupy."
 }

@@ -732,5 +732,9 @@
     "maintenance_empty_repair": "Nada está em reparo.",
     "save_product": "Guardar produto",
     "warehouse_label": "Armazém",
-    "tracking_advanced": "Rastreio"
+    "tracking_advanced": "Rastreio",
+    "item_deleted": "Produto movido para Excluídos recentemente. Você pode restaurá-lo por 30 dias.",
+    "product_archive_done": "Produto arquivado.",
+    "product_restored": "Produto restaurado.",
+    "delete_failed": "Não foi possível excluir este produto."
 }

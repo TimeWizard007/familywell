@@ -154,6 +154,7 @@ class InventoryController extends Controller
             'shops' => $this->shopNames(),
             'statuses' => InventoryItem::STATES,
             'familyId' => (int) CurrentFamily::id(),
+            'notice' => $request->session()->get('status'),
         ]);
     }
 
@@ -474,7 +475,7 @@ class InventoryController extends Controller
         $item->delete();
 
         // The item detail page is gone — send the user back to the list.
-        return redirect()->route('inventory.items');
+        return redirect()->route('inventory.items')->with('status', Translations::get('inventory.item_deleted'));
     }
 
     // ---------------------------------------------------------------------------------------------------

@@ -413,5 +413,20 @@
     "aisle_clothing": "Kleding en schoenen",
     "aisle_sports": "Sportartikelen",
     "aisle_toys": "Speelgoed",
-    "aisle_spare_parts": "Onderdelen"
+    "aisle_spare_parts": "Onderdelen",
+    "finish_shopping": "Winkelen afronden",
+    "wallet_shortcut": "Portemonnee",
+    "wallet_open": "Portemonnee openen",
+    "wallet_for_store": "Portemonnee voor deze winkel",
+    "wallet_no_store": "Geen winkel gekozen. Je portemonnee wordt getoond.",
+    "wallet_empty_store": "Geen kaarten, coupons of vouchers voor deze winkel.",
+    "wallet_back": "Terug naar winkelen",
+    "wallet_load_error": "De portemonnee kon niet worden geladen. Je kunt blijven winkelen.",
+    "wallet_review_title": "Gebruikte portemonnee-items",
+    "wallet_review_hint": "Niets is geselecteerd. Vink alleen aan wat je gebruikte en bevestig. Winkelen kan zonder dit eindigen.",
+    "wallet_review_skip": "Overslaan",
+    "wallet_review_confirm": "Bevestigen en afronden",
+    "wallet_review_back": "Terug naar winkelen",
+    "wallet_remaining_preview": "Resterend na dit gebruik: :amount :currency",
+    "wallet_redeem_error": "De portemonnee kon dat gebruik niet opslaan. Sla over om het winkelen af te ronden."
 }

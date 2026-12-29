@@ -413,5 +413,20 @@
     "aisle_clothing": "Kleidung und Schuhe",
     "aisle_sports": "Sportartikel",
     "aisle_toys": "Spielzeug",
-    "aisle_spare_parts": "Ersatzteile"
+    "aisle_spare_parts": "Ersatzteile",
+    "finish_shopping": "Einkauf beenden",
+    "wallet_shortcut": "Wallet",
+    "wallet_open": "Wallet öffnen",
+    "wallet_for_store": "Wallet für dieses Geschäft",
+    "wallet_no_store": "Kein Geschäft gewählt. Deine Wallet wird angezeigt.",
+    "wallet_empty_store": "Keine Karten, Coupons oder Gutscheine für dieses Geschäft.",
+    "wallet_back": "Zurück zum Einkauf",
+    "wallet_load_error": "Wallet konnte nicht geladen werden. Du kannst weiter einkaufen.",
+    "wallet_review_title": "Verwendete Wallet-Einträge",
+    "wallet_review_hint": "Nichts ist ausgewählt. Markiere nur, was du verwendet hast, und bestätige. Der Einkauf kann ohne das enden.",
+    "wallet_review_skip": "Überspringen",
+    "wallet_review_confirm": "Bestätigen und beenden",
+    "wallet_review_back": "Zurück zum Einkauf",
+    "wallet_remaining_preview": "Rest nach dieser Nutzung: :amount :currency",
+    "wallet_redeem_error": "Wallet konnte diese Nutzung nicht speichern. Überspringe, um den Einkauf zu beenden."
 }

@@ -83,5 +83,10 @@
         "name": "Fechas especiales",
         "description": "Cada fecha anual que importa, además de los cumpleaños: una boda, una mudanza, el día en que alguien nos dejó. Cada fecha tiene un tono (Celebrar es cálido, Tranquilo es sereno), un icono, un recordatorio opcional con antelación y una tarjeta en Inicio el mismo día.",
         "tagline": "Los días que se quedan contigo"
+    },
+    "wallet": {
+        "name": "Cartera",
+        "description": "Tarjetas de fidelización, cupones y vales en una cartera familiar. Cada elemento sigue privado hasta que su titular lo comparte con la familia, con los adultos o con miembros elegidos.",
+        "tagline": "Tarjetas, cupones y vales"
     }
 }

@@ -83,5 +83,10 @@
         "name": "Viktiga dagar",
         "description": "Varje årligt datum som betyder något, förutom födelsedagar: ett bröllop, en flytt, dagen någon gick bort. Varje dag har en stämning (Fira är varm, Stilla är lugn), en ikon, en valfri påminnelse i förväg och ett kort på Hem på själva dagen.",
         "tagline": "Dagarna som stannar hos dig"
+    },
+    "wallet": {
+        "name": "Plånbok",
+        "description": "Kundkort, kuponger och vouchers i en familjeplånbok. Varje post förblir privat tills ägaren delar den med familjen, med vuxna eller med valda medlemmar.",
+        "tagline": "Kort, kuponger och vouchers"
     }
 }

@@ -83,5 +83,10 @@
         "name": "Dni do zapamiętania",
         "description": "Każda doroczna data, która się liczy, poza urodzinami: ślub, przeprowadzka, dzień, w którym ktoś odszedł. Dzień ma nastrój (Świętowanie jest ciepłe, Spokój jest cichy), ikonę, opcjonalne przypomnienie wcześniej i kartę na Pulpicie w ten dzień.",
         "tagline": "Dni, które z Tobą zostają"
+    },
+    "wallet": {
+        "name": "Portfel",
+        "description": "Karty lojalnościowe, kupony i bony w jednym rodzinnym portfelu. Każda pozycja zostaje prywatna, dopóki właściciel nie udostępni jej rodzinie, dorosłym albo wybranym osobom.",
+        "tagline": "Karty, kupony i bony"
     }
 }

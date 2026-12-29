@@ -25,5 +25,6 @@
     "type_maintenance_schedule": "Onderhoud",
     "kept": ":days dagen bewaard, daarna definitief gewist.",
     "days_left_one": "nog :count dag",
-    "days_left_other": "nog :count dagen"
+    "days_left_other": "nog :count dagen",
+    "type_wallet_card": "Kaart"
 }

@@ -24,6 +24,7 @@ type Props = {
     shops: string[];
     statuses: InvState[];
     familyId?: number;
+    notice?: string | null;
 };
 
 // Read a query param once for the initial filter (e.g. arriving from a category browse card).
@@ -32,7 +33,7 @@ function initialParam(name: string): string {
     return new URLSearchParams(window.location.search).get(name) ?? 'all';
 }
 
-export default function InventoryItems({ items, categories, locations, warehouses = [], warehouseId = null, shops, statuses, familyId }: Props) {
+export default function InventoryItems({ items, categories, locations, warehouses = [], warehouseId = null, shops, statuses, familyId, notice = null }: Props) {
     const t = useT();
     useInventoryRealtime(familyId);
     const catMap = byKey(categories);
@@ -93,6 +94,12 @@ export default function InventoryItems({ items, categories, locations, warehouse
                         <Plus className="size-4" /> {t('inventory.add_item')}
                     </button>
                 </div>
+
+                {notice ? (
+                    <p role="status" className="text-primary text-sm">
+                        {notice}
+                    </p>
+                ) : null}
 
                 {/* Filters. Category/location options come from the family's own vocabularies. */}
                 {/* Stacked on mobile; a Picker expands inline, so each filter needs its own full-width column. */}

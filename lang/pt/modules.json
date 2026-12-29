@@ -83,5 +83,10 @@
         "name": "Datas especiais",
         "description": "Toda data anual que importa, além dos aniversários: um casamento, uma mudança de casa, o dia em que alguém partiu. Cada data tem um clima (Celebrar é caloroso, Tranquilo é sereno), um ícone, um lembrete opcional com antecedência e um cartão no Início no próprio dia.",
         "tagline": "Os dias que ficam com você"
+    },
+    "wallet": {
+        "name": "Carteira",
+        "description": "Cartões de fidelidade, cupões e vales numa carteira da família. Cada item permanece privado até o dono o partilhar com a família, com os adultos ou com membros escolhidos.",
+        "tagline": "Cartões, cupões e vales"
     }
 }

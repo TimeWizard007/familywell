@@ -4,6 +4,7 @@ import {
     ChefHat,
     ChevronRight,
     Contact,
+    CreditCard,
     ListChecks,
     Search as SearchIcon,
     ShoppingCart,
@@ -25,6 +26,7 @@ const MODULES: Record<string, { icon: LucideIcon; labelKey: string }> = {
     contacts: { icon: Contact, labelKey: 'nav.contacts' },
     calendar: { icon: CalendarDays, labelKey: 'nav.calendar' },
     spending: { icon: Wallet, labelKey: 'nav.spending' },
+    wallet: { icon: CreditCard, labelKey: 'nav.wallet' },
 };
 
 type Row = { module: string; title: string; meta: string; href: string; icon: string };

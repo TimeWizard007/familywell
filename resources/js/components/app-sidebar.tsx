@@ -24,6 +24,7 @@ import {
     ChevronDown,
     ChevronsUpDown,
     Contact,
+    CreditCard,
     FolderKanban,
     House,
     Import,
@@ -61,6 +62,7 @@ const moduleNavItems: Record<string, { titleKey: string; url: string; icon: Luci
     birthdays: { titleKey: 'nav.birthdays', url: '/m/birthdays', icon: Cake },
     days: { titleKey: 'nav.days', url: '/m/days', icon: CalendarHeart },
     inventory: { titleKey: 'nav.inventory', url: '/m/inventory', icon: Package },
+    wallet: { titleKey: 'nav.wallet', url: '/m/wallet', icon: CreditCard },
     vehicles: { titleKey: 'nav.vehicles', url: '/m/vehicles', icon: Car },
     expense_import: { titleKey: 'nav.expense_import', url: '/m/expense-import', icon: Import },
 };

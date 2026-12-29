@@ -732,5 +732,9 @@
     "maintenance_empty_repair": "Rien n’est en réparation.",
     "save_product": "Enregistrer le produit",
     "warehouse_label": "Entrepôt",
-    "tracking_advanced": "Suivi"
+    "tracking_advanced": "Suivi",
+    "item_deleted": "Produit déplacé vers Récemment supprimés. Vous pouvez le restaurer pendant 30 jours.",
+    "product_archive_done": "Produit archivé.",
+    "product_restored": "Produit restauré.",
+    "delete_failed": "Ce produit n’a pas pu être supprimé."
 }

@@ -732,5 +732,9 @@
     "maintenance_empty_repair": "Nichts ist in Reparatur.",
     "save_product": "Produkt speichern",
     "warehouse_label": "Lager",
-    "tracking_advanced": "Erfassung"
+    "tracking_advanced": "Erfassung",
+    "item_deleted": "Produkt nach Zuletzt gelöscht verschoben. Du kannst es 30 Tage lang wiederherstellen.",
+    "product_archive_done": "Produkt archiviert.",
+    "product_restored": "Produkt wiederhergestellt.",
+    "delete_failed": "Dieses Produkt konnte nicht gelöscht werden."
 }

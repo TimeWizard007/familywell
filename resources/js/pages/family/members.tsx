@@ -23,7 +23,7 @@ type Props = {
     link: string | null;
 };
 
-// Family::ROLES. Teen = their lists, tasks and calendar only (Family::TEEN_MODULES).
+// Family::ROLES. Teen = their lists, tasks, calendar and Wallet (Family::TEEN_MODULES).
 const ROLES = ['member', 'admin', 'teen'] as const;
 
 const iconButton = 'text-muted-foreground hover:text-destructive flex size-10 shrink-0 items-center justify-center rounded-full';

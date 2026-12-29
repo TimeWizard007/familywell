@@ -25,5 +25,6 @@
     "type_maintenance_schedule": "Entretien",
     "kept": "Conservés :days jours, puis effacés définitivement.",
     "days_left_one": ":count jour restant",
-    "days_left_other": ":count jours restants"
+    "days_left_other": ":count jours restants",
+    "type_wallet_card": "Carte"
 }

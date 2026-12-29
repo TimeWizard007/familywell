@@ -6,6 +6,7 @@ import {
     Car,
     ChefHat,
     Contact,
+    CreditCard,
     FolderKanban,
     ListChecks,
     NotebookPen,
@@ -36,6 +37,7 @@ export const MODULES: Record<string, { icon: LucideIcon; href: string }> = {
     contacts: { icon: Contact, href: '/m/contacts' },
     birthdays: { icon: Cake, href: '/m/birthdays' },
     days: { icon: CalendarHeart, href: '/m/days' },
+    wallet: { icon: CreditCard, href: '/m/wallet' },
 };
 
 export type ModuleSummary = { key: string; params?: Record<string, string | number> };

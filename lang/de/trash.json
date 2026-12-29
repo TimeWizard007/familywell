@@ -25,5 +25,6 @@
     "type_maintenance_schedule": "Wartung",
     "kept": ":days Tage aufbewahrt, dann endgültig entfernt.",
     "days_left_one": "noch :count Tag",
-    "days_left_other": "noch :count Tage"
+    "days_left_other": "noch :count Tage",
+    "type_wallet_card": "Karte"
 }

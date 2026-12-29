@@ -35,6 +35,7 @@ import { GroupSelect } from '@/components/shopping/group-select';
 import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
 import { ListSettingsSheet, type ListDefaults, type ListPrefs } from '@/components/shopping/list-settings-sheet';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
+import { hasRedeemableWallet, selectedShopName, ShoppingWalletBar, ShoppingWalletReview, useWalletModuleOn } from '@/components/shopping/shopping-wallet';
 import { SelectionBar } from '@/components/shopping/selection-bar';
 import { ViewBar } from '@/components/shopping/view-bar';
 import { IOS, VoiceListening } from '@/components/shopping/voice-listening';
@@ -228,6 +229,17 @@ export default function ListDetail({
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [focus, setFocus] = useState(false); // full-screen "shopping mode" overlay
     const [focusStore, setFocusStore] = useState(''); // which shop the focus run is for
+    const [walletReview, setWalletReview] = useState(false);
+    const walletOn = useWalletModuleOn();
+    const sessionScope = `list-${serverList.id}`;
+    const focusShopName = selectedShopName(focusStore, serverList.store);
+    const finishShopping = async () => {
+        if (walletOn && focusShopName && (await hasRedeemableWallet(focusShopName, null, sessionScope))) {
+            setWalletReview(true);
+            return;
+        }
+        setFocus(false);
+    };
     const [sharing, setSharing] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null); // null = closed; 0 = new item; >0 = editing
     const [picker, setPicker] = useState<string | null>(null);
@@ -1293,6 +1305,11 @@ export default function ListDetail({
                                     ))}
                                 </div>
                             )}
+                            <ShoppingWalletBar
+                                shopName={focusShopName}
+                                sessionScope={sessionScope}
+                                onFinish={() => void finishShopping()}
+                            />
                         </div>
 
                         <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
@@ -1363,6 +1380,22 @@ export default function ListDetail({
                     </div>,
                     document.body,
                 )}
+
+            {walletReview && focusShopName && (
+                <ShoppingWalletReview
+                    shopName={focusShopName}
+                    sessionScope={sessionScope}
+                    onSkip={() => {
+                        setWalletReview(false);
+                        setFocus(false);
+                    }}
+                    onDone={() => {
+                        setWalletReview(false);
+                        setFocus(false);
+                    }}
+                    onBack={() => setWalletReview(false)}
+                />
+            )}
 
             {/* Voice dictation + AI review, portaled full-screen over everything. */}
             {voiceOpen &&

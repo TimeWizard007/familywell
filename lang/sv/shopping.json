@@ -413,5 +413,20 @@
     "aisle_clothing": "Kläder och skor",
     "aisle_sports": "Sportutrustning",
     "aisle_toys": "Leksaker",
-    "aisle_spare_parts": "Reservdelar"
+    "aisle_spare_parts": "Reservdelar",
+    "finish_shopping": "Avsluta handlingen",
+    "wallet_shortcut": "Plånbok",
+    "wallet_open": "Öppna plånboken",
+    "wallet_for_store": "Plånbok för den här butiken",
+    "wallet_no_store": "Ingen butik vald. Din plånbok visas.",
+    "wallet_empty_store": "Inga kort, kuponger eller värdebevis för den här butiken.",
+    "wallet_back": "Tillbaka till handlingen",
+    "wallet_load_error": "Plånboken kunde inte laddas. Du kan fortsätta handla.",
+    "wallet_review_title": "Använda plånboksposter",
+    "wallet_review_hint": "Inget är valt. Markera bara det du använde och bekräfta. Handlingen kan avslutas utan detta.",
+    "wallet_review_skip": "Hoppa över",
+    "wallet_review_confirm": "Bekräfta och avsluta",
+    "wallet_review_back": "Tillbaka till handlingen",
+    "wallet_remaining_preview": "Kvar efter den här användningen: :amount :currency",
+    "wallet_redeem_error": "Plånboken kunde inte spara användningen. Hoppa över för att avsluta handlingen."
 }

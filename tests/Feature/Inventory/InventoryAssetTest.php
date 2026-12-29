@@ -303,6 +303,49 @@ it('blocks product archive and location archive while assets are possessed', fun
     actingAs($users[0])->post("/m/inventory/locations/{$office->id}/archive")->assertSessionHasErrors('location');
 });
 
+it('blocks product delete while assets are possessed and shows the Polish protection message', function () {
+    [, $users] = assetFamily();
+    $users[0]->forceFill(['locale' => 'pl'])->save();
+    $product = makeTrackedProduct('asset');
+    $office = InventoryLocation::where('key', 'office')->firstOrFail();
+    InventoryAssets::register($product, [
+        'location_id' => $office->id,
+        'idempotency_key' => 'del-1',
+    ], $users[0]->id);
+    $itemId = $product->legacy_item_id;
+
+    actingAs($users[0])->delete("/m/inventory/items/{$itemId}")
+        ->assertSessionHasErrors(['product' => Translations::get('inventory.product_has_assets', 'pl')]);
+
+    expect(InventoryItem::find($itemId))->not->toBeNull()
+        ->and($product->fresh()->deleted_at)->toBeNull()
+        ->and(InventoryAsset::query()->where('product_id', $product->id)->whereNull('archived_at')->count())->toBe(1);
+});
+
+it('deletes a product after possessed assets are closed and keeps the historical asset', function () {
+    [, $users] = assetFamily();
+    $product = makeTrackedProduct('asset');
+    $office = InventoryLocation::where('key', 'office')->firstOrFail();
+    InventoryAssets::register($product, [
+        'location_id' => $office->id,
+        'idempotency_key' => 'del-hist',
+    ], $users[0]->id);
+    $asset = InventoryAsset::query()->firstOrFail();
+    InventoryAssets::close($asset, [
+        'status' => 'disposed',
+        'reason' => 'retired',
+        'idempotency_key' => 'del-close',
+    ], $users[0]->id);
+
+    actingAs($users[0])->delete("/m/inventory/items/{$product->legacy_item_id}")
+        ->assertRedirect('/m/inventory/items')
+        ->assertSessionHas('status', Translations::get('inventory.item_deleted'));
+
+    expect(InventoryItem::onlyTrashed()->find($product->legacy_item_id))->not->toBeNull()
+        ->and(InventoryProduct::onlyTrashed()->find($product->id))->not->toBeNull()
+        ->and(InventoryAsset::query()->find($asset->id))->not->toBeNull();
+});
+
 it('isolates families, blocks teens, and broadcasts inventory changes', function () {
     [$family, $users] = assetFamily();
     $product = makeTrackedProduct('asset');

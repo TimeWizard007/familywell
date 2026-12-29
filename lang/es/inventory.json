@@ -732,5 +732,9 @@
     "maintenance_empty_repair": "Nada está en reparación.",
     "save_product": "Guardar producto",
     "warehouse_label": "Almacén",
-    "tracking_advanced": "Seguimiento"
+    "tracking_advanced": "Seguimiento",
+    "item_deleted": "Producto movido a Eliminados recientemente. Puedes restaurarlo durante 30 días.",
+    "product_archive_done": "Producto archivado.",
+    "product_restored": "Producto restaurado.",
+    "delete_failed": "No se pudo eliminar este producto."
 }

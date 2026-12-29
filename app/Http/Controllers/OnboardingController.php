@@ -217,8 +217,8 @@ class OnboardingController extends Controller
             return $this->leave($request);
         }
 
-        // Adult = admin (sees and edits everything, like the person inviting), Teen = teen (their lists, tasks and
-        // calendar, see Family::ROLES). Empty list = "I'll invite them later".
+        // Adult = admin (sees and edits everything, like the person inviting), Teen = teen (their lists, tasks,
+        // calendar and Wallet, see Family::ROLES). Empty list = "I'll invite them later".
         $data = $request->validate([
             'invites' => ['array', 'max:20'],
             'invites.*.email' => ['required', 'email', 'max:255', 'distinct'],

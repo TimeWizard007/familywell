@@ -741,5 +741,9 @@
     "maintenance_empty_repair": "Nimic nu este în reparație.",
     "save_product": "Salvează produsul",
     "warehouse_label": "Depozit",
-    "tracking_advanced": "Urmărire"
+    "tracking_advanced": "Urmărire",
+    "item_deleted": "Produsul a fost mutat în Șterse recent. Îl poți restaura timp de 30 de zile.",
+    "product_archive_done": "Produs arhivat.",
+    "product_restored": "Produs restaurat.",
+    "delete_failed": "Acest produs nu a putut fi șters."
 }

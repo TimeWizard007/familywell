@@ -83,5 +83,10 @@
         "name": "Days to remember",
         "description": "Every yearly date that matters besides birthdays: a wedding, moving in, the day someone passed away. Each day has a tone (Celebrate is warm, Quiet is calm), an icon, an optional reminder ahead, and a card on Home on the day.",
         "tagline": "The days that stay with you"
+    },
+    "wallet": {
+        "name": "Wallet",
+        "description": "Keep loyalty cards, coupons and vouchers in one family wallet. Each item stays private unless its owner shares it with the family, with adults, or with selected members.",
+        "tagline": "Cards, coupons and vouchers"
     }
 }

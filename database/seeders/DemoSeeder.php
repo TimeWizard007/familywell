@@ -59,6 +59,10 @@ use Modules\Vehicles\FuelRefuel;
 use Modules\Vehicles\Vehicle;
 use Modules\Vehicles\VehicleFuelEntry;
 use Modules\Vehicles\VehicleSetting;
+use Modules\Wallet\WalletCard;
+use Modules\Wallet\WalletCardFavorite;
+use Modules\Wallet\WalletCardMember;
+use Modules\Wallet\WalletCardRedemption;
 
 /**
  * The public demo family ("The Millers", a US household of 2 parents + 3 kids), filled across every
@@ -88,11 +92,12 @@ class DemoSeeder extends Seeder
         ['name' => 'Noah Miller', 'email' => 'demo-noah@familywell.co', 'role' => 'member', 'birthday' => '2016-10-30'],
         // A leap-day kid: guarantees Feb 29 is a birthday even before the generated contacts.
         ['name' => 'Lily Miller', 'email' => 'demo-lily@familywell.co', 'role' => 'member', 'birthday' => '2020-02-29'],
+        ['name' => 'Maya Miller', 'email' => 'demo-maya@familywell.co', 'role' => 'teen', 'birthday' => '2011-08-18'],
     ];
 
     public const MODULES = [
         'shopping', 'spending', 'inventory', 'vehicles', 'tasks', 'notes', 'contacts', 'birthdays',
-        'projects', 'notifications', 'important_todos', 'recurring_todos', 'task_reminders', 'calendar', 'recipes', 'expense_import', 'days',
+        'projects', 'notifications', 'important_todos', 'recurring_todos', 'task_reminders', 'calendar', 'recipes', 'expense_import', 'days', 'wallet',
     ];
 
     private Carbon $today;
@@ -140,6 +145,7 @@ class DemoSeeder extends Seeder
             $this->recipes();
             $this->people();
             $this->days();
+            $this->wallet();
             $this->notifications();
         });
 
@@ -246,7 +252,7 @@ class DemoSeeder extends Seeder
 
     private function shopping(): void
     {
-        foreach ([['Costco', 'amber'], ['Target', 'red'], ["Trader Joe's", 'green'], ['Walmart', 'blue'], ['Whole Foods', 'green']] as $i => [$name, $color]) {
+        foreach ([['Costco', 'amber'], ['Target', 'red'], ["Trader Joe's", 'green'], ['Walmart', 'blue'], ['Whole Foods', 'green'], ['Corner Bakery', 'amber'], ['Local Bookstore', 'green'], ['Household Pharmacy', 'rose'], ['Neighborhood Cinema', 'violet']] as $i => [$name, $color]) {
             ShoppingShop::create(['name' => $this->t($name), 'icon' => 'store', 'color' => $color, 'position' => $i]);
         }
 
@@ -278,6 +284,13 @@ class DemoSeeder extends Seeder
             ['Household odds and ends', 'Walmart', 'amber', 'home', 'Sarah', [
                 ['AA batteries', '1 pack', 'supplies', false], ['Light bulbs (60W LED)', '4', 'supplies', true],
                 ['Trash bags', '1 box', 'supplies', false], ['Furnace filter 16x25', '2', 'supplies', false],
+            ]],
+            ['Bakery pickup', 'Corner Bakery', 'amber', 'cart', 'Sarah', [
+                ['Sourdough loaf', '1', 'bakery', false], ['Butter croissants', '4', 'bakery', false],
+                ['Cinnamon rolls', '2', 'bakery', false],
+            ]],
+            ['Bookstore visit', 'Local Bookstore', 'green', 'gift', 'Sarah', [
+                ['Picture book', '1', 'other', false], ['Notebook', '1', 'other', false],
             ]],
         ];
 
@@ -928,6 +941,184 @@ class DemoSeeder extends Seeder
             ],
             'steps' => ['Mash the bananas and mix with the melted butter.', 'Beat in the sugar and eggs.', 'Fold in the flour and baking soda, pour into a loaf tin and bake 60 min at 180°C.'],
         ]);
+    }
+
+    private function wallet(): void
+    {
+        $sarah = $this->u['Sarah'];
+        $david = $this->u['David'];
+        $emma = $this->u['Emma'];
+        $maya = $this->u['Maya'];
+
+        $library = WalletCard::create([
+            'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'loyalty',
+            'name' => $this->t('Library card'), 'card_number' => 'LIB-204418', 'code_payload' => 'LIB-204418',
+            'last4' => '4418', 'barcode_format' => 'code128', 'cardholder_user_id' => $sarah->id, 'visibility' => 'private', 'color' => 'blue',
+            'notes' => $this->t('Sarah only. Keep this card private.'),
+            'photo_path' => $this->demoWalletPhoto('wallet-library-front'),
+            'photo_back_path' => $this->demoWalletPhoto('wallet-library-back'),
+        ]);
+        WalletCardFavorite::create(['wallet_card_id' => $library->id, 'user_id' => $sarah->id]);
+
+        WalletCard::create([
+            'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'membership',
+            'name' => $this->t('Family gym pass'), 'card_number' => 'GYM-778821', 'code_payload' => 'GYM-778821',
+            'last4' => '8821', 'barcode_format' => 'code128', 'visibility' => 'family', 'color' => 'green',
+            'notes' => $this->t('Shared with the whole family.'),
+            'provider_url' => 'https://gym.example/members',
+        ]);
+        WalletCard::create([
+            'owner_user_id' => $david->id, 'created_by' => $david->id, 'type' => 'named',
+            'name' => $this->t('David work badge'), 'card_number' => 'WRK-330019', 'code_payload' => 'WRK330019',
+            'last4' => '0019', 'barcode_format' => 'code39', 'cardholder_user_id' => $david->id, 'visibility' => 'adults', 'color' => 'slate',
+            'expires_on' => $this->today->copy()->addYear()->toDateString(),
+        ]);
+        $emmaCard = WalletCard::create([
+            'owner_user_id' => $emma->id, 'created_by' => $emma->id, 'type' => 'loyalty',
+            'name' => $this->t('Emma bookstore card'), 'card_number' => 'BK-551102', 'code_payload' => 'BK-551102',
+            'last4' => '1102', 'barcode_format' => 'qr', 'cardholder_user_id' => $emma->id, 'visibility' => 'members', 'color' => 'amber',
+        ]);
+        WalletCardMember::create(['wallet_card_id' => $emmaCard->id, 'user_id' => $sarah->id]);
+        WalletCard::create([
+            'owner_user_id' => $david->id, 'created_by' => $david->id, 'type' => 'custom',
+            'name' => $this->t('David private parking card'), 'card_number' => 'PK-909033', 'code_payload' => 'PK-909033',
+            'last4' => '9033', 'barcode_format' => 'code128', 'visibility' => 'private', 'color' => 'violet',
+            'notes' => $this->t('David only. Other administrators cannot open this card.'),
+        ]);
+        WalletCard::create([
+            'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'family',
+            'name' => $this->t('Household pharmacy card'), 'card_number' => '4006381333931', 'code_payload' => '4006381333931',
+            'last4' => '3931', 'barcode_format' => 'ean13', 'visibility' => 'family', 'color' => 'rose',
+        ]);
+
+        $formats = [
+            ['EAN-8 demo card', '96385074', 'ean8', '5074'],
+            ['UPC-A demo card', '036000291452', 'upca', '1452'],
+            ['UPC-E demo card', '01234565', 'upce', '4565'],
+            ['Data Matrix demo card', 'DM-WALLET-001', 'datamatrix', null],
+            ['Aztec demo card', 'AZTEC-WALLET-001', 'aztec', null],
+            ['PDF417 demo card', 'PDF417-WALLET-001', 'pdf417', null],
+            ['QR demo card', 'QR-WALLET-001', 'qr', null],
+            ['Code 128 demo card', 'C128-204418', 'code128', '4418'],
+            ['Code 39 demo card', 'CODE39DEMO', 'code39', null],
+            ['EAN-13 demo card', '5901234123457', 'ean13', '3457'],
+        ];
+        foreach ($formats as [$name, $payload, $format, $last4]) {
+            WalletCard::create([
+                'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'custom',
+                'name' => $this->t($name), 'card_number' => $payload, 'code_payload' => $payload,
+                'last4' => $last4 ?? WalletCard::last4($payload), 'barcode_format' => $format,
+                'visibility' => 'family', 'color' => 'slate',
+            ]);
+        }
+
+        $currency = $this->currency();
+        WalletCard::create([
+            'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'custom', 'kind' => 'coupon',
+            'offer_type' => 'percent', 'usage' => 'single', 'status' => 'active',
+            'name' => $this->t('Bakery 10% coupon'), 'redemption_code' => 'BAKE10',
+            'code_payload' => 'BAKE10', 'barcode_format' => 'code128', 'discount_percent' => '10.00',
+            'provider_name' => $this->t('Corner bakery'), 'visibility' => 'family', 'color' => 'amber',
+            'expires_on' => $this->today->copy()->addDays(7)->toDateString(),
+            'notes' => $this->t('Show the code at the till. One use.'),
+        ]);
+        WalletCard::create([
+            'owner_user_id' => $david->id, 'created_by' => $david->id, 'type' => 'custom', 'kind' => 'coupon',
+            'offer_type' => 'fixed', 'usage' => 'reusable', 'status' => 'active',
+            'name' => $this->t('Cinema 5 off coupon'), 'redemption_code' => 'CINE5',
+            'discount_amount' => '5.00', 'currency' => $currency,
+            'provider_name' => $this->t('Neighborhood cinema'), 'visibility' => 'adults', 'color' => 'violet',
+            'expires_on' => $this->today->copy()->addDays(20)->toDateString(),
+        ]);
+        $gift = WalletCard::create([
+            'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'custom', 'kind' => 'voucher',
+            'status' => 'active', 'name' => $this->t('Bookstore gift card'),
+            'redemption_code' => 'GIFT-2044', 'code_payload' => 'GIFT-2044', 'barcode_format' => 'qr',
+            'initial_value' => '50.00', 'remaining_value' => '32.50', 'currency' => $currency,
+            'provider_name' => $this->t('Local bookstore'), 'visibility' => 'family', 'color' => 'green',
+            'expires_on' => $this->today->copy()->addDays(1)->toDateString(),
+            'notes' => $this->t('Balance is updated by hand after each shop visit.'),
+        ]);
+        WalletCardRedemption::create([
+            'wallet_card_id' => $gift->id, 'user_id' => $sarah->id, 'action' => 'redeem',
+            'amount' => '12.50', 'remaining_after' => '37.50', 'idempotency_key' => 'demo-gift-1',
+            'note' => $this->t('Picture books'),
+        ]);
+        WalletCardRedemption::create([
+            'wallet_card_id' => $gift->id, 'user_id' => $sarah->id, 'action' => 'redeem',
+            'amount' => '5.00', 'remaining_after' => '32.50', 'idempotency_key' => 'demo-gift-2',
+            'note' => $this->t('Bookmark and tea'),
+        ]);
+        WalletCard::create([
+            'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'custom', 'kind' => 'coupon',
+            'offer_type' => 'promo', 'usage' => 'single', 'status' => 'redeemed',
+            'name' => $this->t('Used pharmacy coupon'), 'redemption_code' => 'RXUSED',
+            'provider_name' => $this->t('Household pharmacy'), 'visibility' => 'family', 'color' => 'rose',
+            'expires_on' => $this->today->copy()->addMonth()->toDateString(),
+        ]);
+        WalletCard::create([
+            'owner_user_id' => $david->id, 'created_by' => $david->id, 'type' => 'custom', 'kind' => 'coupon',
+            'offer_type' => 'percent', 'usage' => 'single', 'status' => 'active',
+            'name' => $this->t('Expired shoe coupon'), 'discount_percent' => '15.00',
+            'redemption_code' => 'SHOE15', 'visibility' => 'adults', 'color' => 'slate',
+            'expires_on' => $this->today->copy()->subDays(3)->toDateString(),
+        ]);
+        WalletCard::create([
+            'owner_user_id' => $maya->id, 'created_by' => $maya->id, 'type' => 'loyalty', 'kind' => 'card',
+            'name' => $this->t('Maya transit card'), 'card_number' => 'TR-778800', 'code_payload' => 'TR-778800',
+            'last4' => '8800', 'barcode_format' => 'code128', 'cardholder_user_id' => $maya->id,
+            'visibility' => 'private', 'color' => 'blue',
+            'notes' => $this->t('Maya only. Other family members cannot open this card.'),
+        ]);
+        $shared = WalletCard::create([
+            'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'custom', 'kind' => 'coupon',
+            'offer_type' => 'promo', 'usage' => 'reusable', 'status' => 'active',
+            'name' => $this->t('Shared with Maya coupon'), 'redemption_code' => 'MAYAOK',
+            'visibility' => 'members', 'color' => 'amber',
+            'notes' => $this->t('Maya can see this coupon. She cannot edit or redeem it.'),
+        ]);
+        WalletCardMember::create(['wallet_card_id' => $shared->id, 'user_id' => $maya->id]);
+        WalletCard::create([
+            'owner_user_id' => $sarah->id, 'created_by' => $sarah->id, 'type' => 'custom', 'kind' => 'voucher',
+            'status' => 'depleted', 'name' => $this->t('Depleted cafe voucher'),
+            'initial_value' => '20.00', 'remaining_value' => '0.00', 'currency' => $currency,
+            'visibility' => 'family', 'color' => 'rose',
+        ]);
+
+        $link = function (string $item, string $shop): void {
+            $card = WalletCard::query()->where('name', $this->t($item))->first();
+            $store = ShoppingShop::query()->where('name', $this->t($shop))->first();
+            if ($card && $store) {
+                $card->forceFill(['shopping_shop_id' => $store->id, 'shopping_shop_name' => $store->name])->save();
+            }
+        };
+        $link('Bakery 10% coupon', 'Corner Bakery');
+        $link('Shared with Maya coupon', 'Corner Bakery');
+        $link('Bookstore gift card', 'Local Bookstore');
+        $link('Emma bookstore card', 'Local Bookstore');
+        $link('Household pharmacy card', 'Household Pharmacy');
+        $link('Used pharmacy coupon', 'Household Pharmacy');
+        $link('Cinema 5 off coupon', 'Neighborhood Cinema');
+        $link('Maya transit card', 'Target');
+        $link('Library card', 'Local Bookstore');
+        $link('Family gym pass', 'Costco');
+    }
+
+    private function demoWalletPhoto(string $name): ?string
+    {
+        $path = "demo/{$name}.png";
+        try {
+            $disk = Storage::disk(StoredImage::disk());
+            if (! $disk->exists($path)) {
+                $disk->put($path, (string) file_get_contents(database_path("seeders/demo-images/{$name}.png")));
+            }
+
+            return $path;
+        } catch (\Throwable $e) {
+            Log::warning('demo wallet photo skipped', ['image' => $name, 'error' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     /** Title, description, tags, ingredient names/notes and steps through t(); quantities and unit codes stay. */

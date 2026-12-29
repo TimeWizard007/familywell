@@ -732,5 +732,9 @@
     "maintenance_empty_repair": "Er is niets in reparatie.",
     "save_product": "Product opslaan",
     "warehouse_label": "Magazijn",
-    "tracking_advanced": "Registratie"
+    "tracking_advanced": "Registratie",
+    "item_deleted": "Product verplaatst naar Recent verwijderd. Je kunt het 30 dagen herstellen.",
+    "product_archive_done": "Product gearchiveerd.",
+    "product_restored": "Product hersteld.",
+    "delete_failed": "Dit product kon niet worden verwijderd."
 }

@@ -413,5 +413,20 @@
     "aisle_clothing": "Vêtements et chaussures",
     "aisle_sports": "Équipement sportif",
     "aisle_toys": "Jouets",
-    "aisle_spare_parts": "Pièces détachées"
+    "aisle_spare_parts": "Pièces détachées",
+    "finish_shopping": "Terminer les courses",
+    "wallet_shortcut": "Portefeuille",
+    "wallet_open": "Ouvrir le portefeuille",
+    "wallet_for_store": "Portefeuille pour ce magasin",
+    "wallet_no_store": "Aucun magasin choisi. Affichage de votre portefeuille.",
+    "wallet_empty_store": "Aucune carte, aucun coupon ni bon pour ce magasin.",
+    "wallet_back": "Retour aux courses",
+    "wallet_load_error": "Le portefeuille n’a pas pu être chargé. Vous pouvez continuer les courses.",
+    "wallet_review_title": "Éléments du portefeuille utilisés",
+    "wallet_review_hint": "Rien n’est sélectionné. Cochez seulement ce que vous avez utilisé, puis confirmez. Les courses peuvent se terminer sans cela.",
+    "wallet_review_skip": "Ignorer",
+    "wallet_review_confirm": "Confirmer et terminer",
+    "wallet_review_back": "Retour aux courses",
+    "wallet_remaining_preview": "Reste après cette utilisation : :amount :currency",
+    "wallet_redeem_error": "Le portefeuille n’a pas pu enregistrer cette utilisation. Ignorez pour terminer les courses."
 }

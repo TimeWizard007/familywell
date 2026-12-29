@@ -1,5 +1,5 @@
-import { expect, type Page, test } from './test';
 import { expectCleanLayout, expectHttpOk, expectRenderedApp, gotoPage, settle } from './layout-check';
+import { expect, type Page, test } from './test';
 
 // Every page of the app. Adding a page? Add it here too, or it isn't covered.
 const PAGES: [string, string][] = [
@@ -32,6 +32,8 @@ const PAGES: [string, string][] = [
     ['inventory-replenishment', '/m/inventory/replenishment'],
     ['inventory-settings', '/m/inventory/settings'],
     ['notes', '/m/notes'],
+    ['wallet', '/m/wallet'],
+    ['wallet-new', '/m/wallet/new'],
     ['projects', '/m/projects'],
     ['recipes', '/m/recipes'],
     ['recipes-new', '/m/recipes/new'],
@@ -90,6 +92,9 @@ const DETAILS: [string, string, RegExp, string?][] = [
     ['calendar-event', '/m/calendar', /\/m\/calendar\/events\/\d+$/],
     ['calendar-external-event', '/m/calendar', /\/m\/calendar\/external\/\d+$/],
     ['note', '/m/notes', /\/m\/notes\/\d+$/],
+    ['wallet-card', '/m/wallet', /\/m\/wallet\/\d+$/],
+    ['wallet-card-edit', '/m/wallet', /\/m\/wallet\/\d+$/, '/edit'],
+    ['wallet-card-present', '/m/wallet', /\/m\/wallet\/\d+$/, '/present'],
     ['project', '/m/projects', /\/m\/projects\/\d+$/],
     ['recipe', '/m/recipes', /\/m\/recipes\/\d+$/],
     ['shopping-list', '/m/shopping', /\/m\/shopping\/lists\/\d+$/],
@@ -139,22 +144,57 @@ for (const [name, index, href, sub = ''] of DETAILS) {
         };
         let url = await findDetail();
         if (!url) {
-            await expect.poll(findDetail, { timeout: 5000 }).toBeTruthy().catch(() => undefined);
+            await expect
+                .poll(findDetail, { timeout: 5000 })
+                .toBeTruthy()
+                .catch(() => undefined);
             url = await findDetail();
         }
         test.skip(!url, `no ${name} link on ${index} in the seeded data`);
         const detailResponse = await gotoPage(page, url! + sub);
         await expectHttpOk(detailResponse, url! + sub);
         await expectRenderedApp(page);
+        if (name === 'wallet-card' || name === 'wallet-card-present') {
+            const code = page.locator('[data-wallet-code]');
+            if (await code.count()) await expect(code).toHaveAttribute('data-wallet-code', 'ready');
+        }
+        if (name === 'wallet-card') {
+            const photos = page.locator('img[src*="/photos/"]');
+            for (let i = 0; i < (await photos.count()); i++) {
+                await expect
+                    .poll(async () => photos.nth(i).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+                    .toBeTruthy();
+            }
+            await expect(page.getByText(/^(EAN-8|EAN-13|UPC-A|UPC-E|CODE 128|CODE 39|QR CODE|KOD QR|DATA MATRIX|AZTEC|PDF417)$/i)).toHaveCount(0);
+        }
         await expectCleanLayout(page, () => shoot(page, name, info.project.name));
+    });
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+    test(`wallet-card-present-${scheme}`, async ({ page }, info) => {
+        await page.addInitScript((mode) => localStorage.setItem('appearance', mode), scheme);
+        const indexResponse = await gotoPage(page, '/m/wallet');
+        await expectHttpOk(indexResponse, '/m/wallet');
+        await expectRenderedApp(page);
+        const hrefs = await page.locator('a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
+        const card = hrefs.find((h) => /\/m\/wallet\/\d+$/.test(new URL(h).pathname));
+        test.skip(!card, 'no wallet card link in the seeded data');
+        const present = `${card}/present`;
+        const presentResponse = await gotoPage(page, present);
+        await expectHttpOk(presentResponse, present);
+        await expectRenderedApp(page);
+        const code = page.locator('[data-wallet-code]');
+        if (await code.count()) await expect(code).toHaveAttribute('data-wallet-code', 'ready');
+        await expect(page.locator('.bg-white').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+        await expect(page.getByText(/^(EAN-8|EAN-13|UPC-A|UPC-E|CODE 128|CODE 39|QR CODE|DATA MATRIX|AZTEC|PDF417)$/i)).toHaveCount(0);
+        await expectCleanLayout(page, () => shoot(page, `wallet-card-present-${scheme}`, info.project.name));
     });
 }
 
 test.describe('signed out', () => {
     test.use({ storageState: { cookies: [], origins: [] } });
-    for (const [name, path] of [
-        ['login', '/login'],
-    ] as const) {
+    for (const [name, path] of [['login', '/login']] as const) {
         test(name, async ({ page }, info) => {
             const response = await gotoPage(page, path);
             await expectHttpOk(response, path);
@@ -274,9 +314,7 @@ test('task-reminder-action-authenticated', async ({ page }, info) => {
     expect(task?.id, 'created task id').toBeTruthy();
     expect(task?.remind_offset_minutes).toBe(15);
 
-    const occ = typeof task.remind_occurrence_key === 'string' && task.remind_occurrence_key
-        ? task.remind_occurrence_key
-        : `${dueDate}T${dueTime}`;
+    const occ = typeof task.remind_occurrence_key === 'string' && task.remind_occurrence_key ? task.remind_occurrence_key : `${dueDate}T${dueTime}`;
     const actionResponse = await gotoPage(page, `/m/task-reminders/action?a=snooze_15&task=${task.id}&occ=${encodeURIComponent(occ)}`);
     await expectHttpOk(actionResponse, 'task-reminder-action');
     await expectRenderedApp(page);
@@ -335,9 +373,10 @@ test('reminder-sheet', async ({ page }) => {
         'Custom…',
     ]);
     await expect(page.getByRole('button', { name: '15 minutes before', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    const heights = await page.getByTestId('reminder-picker').getByRole('button').evaluateAll((els) =>
-        els.map((el) => Math.round(el.getBoundingClientRect().height)),
-    );
+    const heights = await page
+        .getByTestId('reminder-picker')
+        .getByRole('button')
+        .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
     await expect(page.getByTestId('reminder-picker').locator('[data-scroll-x]')).toHaveCount(0);
 

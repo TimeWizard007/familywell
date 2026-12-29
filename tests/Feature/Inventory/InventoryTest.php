@@ -4,6 +4,7 @@ use App\Models\Family;
 use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use App\Support\Translations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Inventory\InventoryCategory;
@@ -297,11 +298,15 @@ it('trashes an item (history kept for a restore) without touching other items', 
     $gone = makeItem(['name' => 'Gone', 'quantity' => 5]);
     InventoryLog::create(['inventory_item_id' => $gone->id, 'delta' => -1, 'type' => 'consumed', 'user_id' => $users[0]->id]);
 
-    actingAs($users[0])->delete("/m/inventory/items/{$gone->id}")->assertRedirect('/m/inventory/items');
+    actingAs($users[0])->delete("/m/inventory/items/{$gone->id}")
+        ->assertRedirect('/m/inventory/items')
+        ->assertSessionHas('status', Translations::get('inventory.item_deleted'));
 
     expect(InventoryItem::find($gone->id))->toBeNull()->and(InventoryItem::onlyTrashed()->find($gone->id))->not->toBeNull();
     expect(InventoryLog::where('inventory_item_id', $gone->id)->count())->toBe(1); // kept for a restore; cascades at purge
     expect(InventoryItem::find($keep->id))->not->toBeNull();                       // other items untouched
+    expect(InventoryProduct::query()->where('name', 'Gone')->exists())->toBeFalse();
+    expect(InventoryProduct::onlyTrashed()->where('name', 'Gone')->exists())->toBeTrue();
 });
 
 it('resolves a typed category/location name into a new custom key', function () {
