@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { MapPin, Minus, Package, Plus, Ruler, Store, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -99,7 +99,10 @@ export function ItemFormModal({
     const locMap = byKey(locations);
     const nameRef = useRef<HTMLInputElement>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
     const [extraShops, setExtraShops] = useState<string[]>([]); // shops typed in this session (same as Shopping's item sheet)
+    const pageErrors = usePage<{ errors?: Record<string, string> }>().props.errors ?? {};
 
     const { data, setData, post, patch, processing, errors, reset, transform } = useForm<ItemFields>(initialFields(item));
 
@@ -109,6 +112,8 @@ export function ItemFormModal({
         if (open) {
             setData(initialFields(item));
             setConfirmDelete(false);
+            setDeleting(false);
+            setDeleteError(null);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, item?.id]);
@@ -145,8 +150,20 @@ export function ItemFormModal({
     };
 
     const remove = () => {
-        // Redirects to the items list (the detail page is about to disappear), so no onSuccess needed.
-        router.delete(route('inventory.items.destroy', item!.id), { preserveScroll: false });
+        // Redirects to the items list on success. A protection error (for example a possessed asset)
+        // comes back on this page; keep the sheet open and show it.
+        setDeleting(true);
+        setDeleteError(null);
+        router.delete(route('inventory.items.destroy', item!.id), {
+            preserveScroll: true,
+            preserveState: true,
+            onError: (errs) => {
+                const raw = errs.product;
+                const message = typeof raw === 'string' ? raw : Array.isArray(raw) && typeof raw[0] === 'string' ? raw[0] : t('inventory.delete_failed');
+                setDeleteError(message);
+            },
+            onFinish: () => setDeleting(false),
+        });
     };
 
     return (
@@ -328,13 +345,16 @@ export function ItemFormModal({
                 {editing && (
                     <div className="border-border/60 mt-2 border-t pt-4">
                         {confirmDelete ? (
-                            <div className="flex items-center gap-2">
-                                <Button variant="destructive" onClick={remove} className="flex-1">
-                                    <Trash2 className="size-4" /> {t('inventory.confirm_delete')}
-                                </Button>
-                                <Button variant="outline" onClick={() => setConfirmDelete(false)} className="flex-1">
-                                    {t('inventory.cancel')}
-                                </Button>
+                            <div className="flex flex-col gap-2">
+                                <div className="flex items-center gap-2">
+                                    <Button variant="destructive" onClick={remove} disabled={deleting} className="flex-1">
+                                        <Trash2 className="size-4" /> {t('inventory.confirm_delete')}
+                                    </Button>
+                                    <Button variant="outline" onClick={() => setConfirmDelete(false)} disabled={deleting} className="flex-1">
+                                        {t('inventory.cancel')}
+                                    </Button>
+                                </div>
+                                <InputError message={deleteError || pageErrors.product} />
                             </div>
                         ) : (
                             <button

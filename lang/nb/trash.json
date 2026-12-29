@@ -25,5 +25,6 @@
     "type_maintenance_schedule": "Vedlikehold",
     "kept": "Tas vare på i :days dager, så fjernes de for godt.",
     "days_left_one": ":count dag igjen",
-    "days_left_other": ":count dager igjen"
+    "days_left_other": ":count dager igjen",
+    "type_wallet_card": "Kort"
 }

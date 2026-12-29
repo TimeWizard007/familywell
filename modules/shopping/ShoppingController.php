@@ -22,6 +22,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Inventory\InventoryProduct;
 use Modules\Notifications\Notify;
+use Modules\Wallet\WalletShopping;
 
 class ShoppingController extends Controller
 {
@@ -295,8 +296,12 @@ class ShoppingController extends Controller
             $existing = ShoppingShop::where('name', $new)->where('id', '!=', $shop->id)->first();
             if ($existing) {
                 ShoppingAisle::where('store', $new)->update(['shop_id' => $existing->id]);
+                $fromId = (int) $shop->id;
                 $shop->delete();
                 $shop = $existing;
+                if (class_exists(WalletShopping::class)) {
+                    WalletShopping::reassignShop($fromId, $existing);
+                }
             } else {
                 $shop->name = $new;
             }

@@ -1,0 +1,9 @@
+{
+    "id": "wallet",
+    "name": "Wallet",
+    "description": "Keep loyalty cards, coupons and vouchers in one family wallet. Each item stays private unless its owner shares it with the family, with adults, or with selected members.",
+    "version": "1.0.0",
+    "provider": "Modules\\Wallet\\WalletServiceProvider",
+    "frontend": "",
+    "requires": []
+}

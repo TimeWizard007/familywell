@@ -83,5 +83,10 @@
         "name": "Zile speciale",
         "description": "Fiecare dată anuală care contează, în afară de zilele de naștere: o nuntă, o mutare, ziua în care a plecat cineva drag. Fiecare zi are un ton (Sărbătorește e cald, Liniștit e calm), o pictogramă, un memento opțional din timp și un card pe Acasă chiar în acea zi.",
         "tagline": "Zilele care rămân cu tine"
+    },
+    "wallet": {
+        "name": "Portofel",
+        "description": "Carduri de fidelitate, cupoane și vouchere într-un portofel de familie. Fiecare element rămâne privat până când proprietarul îl împarte cu familia, cu adulții sau cu membrii aleși.",
+        "tagline": "Carduri, cupoane și vouchere"
     }
 }

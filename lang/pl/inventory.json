@@ -750,5 +750,9 @@
     "maintenance_empty_repair": "Nic nie jest w naprawie.",
     "save_product": "Zapisz produkt",
     "warehouse_label": "Magazyn",
-    "tracking_advanced": "Sposób ewidencji"
+    "tracking_advanced": "Sposób ewidencji",
+    "item_deleted": "Produkt przeniesiono do Ostatnio usuniętych. Możesz go przywrócić przez 30 dni.",
+    "product_archive_done": "Produkt zarchiwizowano.",
+    "product_restored": "Produkt przywrócono.",
+    "delete_failed": "Nie udało się usunąć tego produktu."
 }

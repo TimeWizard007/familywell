@@ -7,6 +7,7 @@ import { DepartmentChips, type DepartmentOption } from '@/components/shopping/de
 import { GroupSelect } from '@/components/shopping/group-select';
 import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
+import { hasRedeemableWallet, ShoppingWalletBar, ShoppingWalletReview, useWalletModuleOn } from '@/components/shopping/shopping-wallet';
 import { SelectionBar } from '@/components/shopping/selection-bar';
 import { ShopLogo } from '@/components/shopping/shop-logo';
 import { ViewBar } from '@/components/shopping/view-bar';
@@ -315,6 +316,17 @@ export default function ShopDetail({
     // Focus (shopping) mode: full-screen run through this shop's items. Auto-opens when arriving via a
     // store header's ?focus=1 deep link.
     const [focus, setFocus] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('focus') === '1');
+    const [walletReview, setWalletReview] = useState(false);
+    const walletOn = useWalletModuleOn();
+    const sessionScope = `shop-${shop.id}`;
+    const shopWalletName = virtual ? null : shop.name;
+    const finishShopping = async () => {
+        if (walletOn && shopWalletName && (await hasRedeemableWallet(shopWalletName, shop.id, sessionScope))) {
+            setWalletReview(true);
+            return;
+        }
+        setFocus(false);
+    };
     const saveName = () => {
         const n = name.trim();
         if (!n || n === shop.name) return;
@@ -638,6 +650,12 @@ export default function ShopDetail({
                                     <X className="size-5" />
                                 </button>
                             </div>
+                            <ShoppingWalletBar
+                                shopName={shopWalletName}
+                                shopId={virtual ? null : shop.id}
+                                sessionScope={sessionScope}
+                                onFinish={() => void finishShopping()}
+                            />
                         </div>
                         <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
                             {groups.map((g) => {
@@ -674,6 +692,23 @@ export default function ShopDetail({
                     </div>,
                     document.body,
                 )}
+
+            {walletReview && shopWalletName && (
+                <ShoppingWalletReview
+                    shopName={shopWalletName}
+                    shopId={shop.id}
+                    sessionScope={sessionScope}
+                    onSkip={() => {
+                        setWalletReview(false);
+                        setFocus(false);
+                    }}
+                    onDone={() => {
+                        setWalletReview(false);
+                        setFocus(false);
+                    }}
+                    onBack={() => setWalletReview(false)}
+                />
+            )}
 
             {/* Item editor (add / edit) */}
             <ResponsiveModal

@@ -83,5 +83,10 @@
         "name": "Dates à retenir",
         "description": "Chaque date annuelle qui compte en dehors des anniversaires : un mariage, un emménagement, le jour où quelqu'un est parti. Chaque date a une ambiance (Fêter est chaleureux, Calme est serein), une icône, un rappel facultatif à l'avance, et une carte sur l'accueil le jour même.",
         "tagline": "Les jours qui restent avec toi"
+    },
+    "wallet": {
+        "name": "Portefeuille",
+        "description": "Cartes de fidélité, coupons et bons dans un portefeuille familial. Chaque élément reste privé tant que son propriétaire ne le partage pas avec la famille, les adultes ou des membres choisis.",
+        "tagline": "Cartes, coupons et bons"
     }
 }

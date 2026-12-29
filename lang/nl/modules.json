@@ -83,5 +83,10 @@
         "name": "Bijzondere dagen",
         "description": "Elke jaarlijkse datum die telt, naast verjaardagen: een bruiloft, een verhuizing, de dag dat iemand overleed. Elke dag heeft een sfeer (Vieren is warm, Stil is rustig), een icoon, een optionele herinnering vooraf en op de dag zelf een kaart op Home.",
         "tagline": "De dagen die bij je blijven"
+    },
+    "wallet": {
+        "name": "Portemonnee",
+        "description": "Klantenkaarten, coupons en vouchers in één gezinsportemonnee. Elk item blijft privé tot de eigenaar het deelt met het gezin, met volwassenen of met gekozen leden.",
+        "tagline": "Kaarten, coupons en vouchers"
     }
 }

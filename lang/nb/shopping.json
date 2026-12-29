@@ -413,5 +413,20 @@
     "aisle_clothing": "Klær og sko",
     "aisle_sports": "Sportsutstyr",
     "aisle_toys": "Leker",
-    "aisle_spare_parts": "Reservedeler"
+    "aisle_spare_parts": "Reservedeler",
+    "finish_shopping": "Fullfør handlingen",
+    "wallet_shortcut": "Lommebok",
+    "wallet_open": "Åpne lommeboken",
+    "wallet_for_store": "Lommebok for denne butikken",
+    "wallet_no_store": "Ingen butikk valgt. Viser lommeboken din.",
+    "wallet_empty_store": "Ingen kort, kuponger eller verdikuponger for denne butikken.",
+    "wallet_back": "Tilbake til handlingen",
+    "wallet_load_error": "Lommeboken kunne ikke lastes. Du kan fortsette å handle.",
+    "wallet_review_title": "Brukte lommebokoppføringer",
+    "wallet_review_hint": "Ingenting er valgt. Merk bare det du brukte, og bekreft. Handlingen kan fullføres uten dette.",
+    "wallet_review_skip": "Hopp over",
+    "wallet_review_confirm": "Bekreft og fullfør",
+    "wallet_review_back": "Tilbake til handlingen",
+    "wallet_remaining_preview": "Gjenstår etter denne bruken: :amount :currency",
+    "wallet_redeem_error": "Lommeboken kunne ikke lagre bruken. Hopp over for å fullføre handlingen."
 }

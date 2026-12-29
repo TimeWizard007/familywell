@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Camera, MapPin, Package, Tag } from 'lucide-react';
 import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
@@ -122,6 +122,7 @@ type Props = {
     categories: InvCategory[];
     locations: (Loc & InvLocation & { id?: number })[];
     canManage?: boolean;
+    status?: string | null;
 };
 
 export default function InventoryProductPage({
@@ -137,8 +138,10 @@ export default function InventoryProductPage({
     categories,
     locations,
     canManage = false,
+    status = null,
 }: Props) {
     const t = useT();
+    const pageErrors = usePage<{ errors?: Record<string, string> }>().props.errors ?? {};
     const catMap = byKey(categories);
     const locMap = byKey(locations);
     const [categoryError, setCategoryError] = useState<string | null>(null);
@@ -590,6 +593,12 @@ export default function InventoryProductPage({
                     ))}
                 </section>
 
+                {status ? (
+                    <p role="status" className="text-primary text-sm">
+                        {status}
+                    </p>
+                ) : null}
+
                 <div className="flex flex-wrap gap-2">
                     {product.archived ? (
                         <Button type="button" variant="outline" onClick={() => router.post(route('inventory.products.restore', product.id))}>
@@ -600,6 +609,7 @@ export default function InventoryProductPage({
                             {t('inventory.archive_product')}
                         </Button>
                     )}
+                    <InputError message={pageErrors.product} className="w-full" />
                     {product.photoUrl ? (
                         <Button type="button" variant="ghost" onClick={() => file.current?.click()}>
                             {t('inventory.change_photo')}

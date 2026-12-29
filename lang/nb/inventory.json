@@ -732,5 +732,9 @@
     "maintenance_empty_repair": "Ingenting er til reparasjon.",
     "save_product": "Lagre produkt",
     "warehouse_label": "Lager",
-    "tracking_advanced": "Sporing"
+    "tracking_advanced": "Sporing",
+    "item_deleted": "Produktet ble flyttet til Nylig slettet. Du kan gjenopprette det i 30 dager.",
+    "product_archive_done": "Produktet ble arkivert.",
+    "product_restored": "Produktet ble gjenopprettet.",
+    "delete_failed": "Dette produktet kunne ikke slettes."
 }

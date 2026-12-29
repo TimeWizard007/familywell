@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Mail;
 
 use function Pest\Laravel\actingAs;
 
-// The Teen role from the onboarding's invites ("their lists, tasks and calendar"): only those modules, and never
+// The Teen role from the onboarding's invites ("their lists, tasks, calendar and Wallet"): only those modules, and never
 // managing members, modules or billing.
 
 function teenFamily(): array
@@ -23,11 +23,13 @@ function teenFamily(): array
     return [$family, $owner, $teen];
 }
 
-it('shows a teen only shopping, tasks and calendar', function () {
+it('shows a teen only shopping, tasks, calendar and Wallet', function () {
     [$family, , $teen] = teenFamily();
 
     actingAs($teen)->withSession(['active_family_id' => $family->id])->get('/m/shopping')->assertOk();
+    actingAs($teen)->withSession(['active_family_id' => $family->id])->get('/m/wallet')->assertOk();
     actingAs($teen)->withSession(['active_family_id' => $family->id])->get('/m/spending')->assertStatus(404);
+    actingAs($teen)->withSession(['active_family_id' => $family->id])->get('/m/inventory')->assertStatus(404);
     actingAs($teen)->withSession(['active_family_id' => $family->id])->get('/dashboard')->assertOk()
         ->assertInertia(fn ($page) => $page->where('modules.enabled', fn ($ids) => collect($ids)->diff(Family::TEEN_MODULES)->isEmpty()));
 });

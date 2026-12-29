@@ -1,5 +1,33 @@
 [
     {
+        "version": "1.30",
+        "date": "2026-12-28",
+        "items": [
+            {
+                "module": "inventory",
+                "title": "Delete a product with a clear result",
+                "text": "Confirm delete, then see that the product moved to Recently deleted, or why a registered asset still blocks it.",
+                "href": "/m/inventory/items"
+            },
+            {
+                "module": "wallet",
+                "title": "Keep cards, coupons and vouchers together",
+                "text": "Scan a code, show it at checkout, add a coupon or gift card, and keep remaining balances. Teens can open Wallet for their own items and anything shared with them.",
+                "href": "/m/wallet"
+            },
+            {
+                "module": "shopping",
+                "title": "Use Wallet while you shop",
+                "text": "Link a card, coupon or voucher to a store, open Wallet from shopping mode, and optionally mark what you used before you finish.",
+                "href": "/m/shopping"
+            }
+        ],
+        "fixes": [
+            "Wallet now starts with no format, Code 128 and QR. Other code formats stay under more formats.",
+            "Wallet labels now use each language’s module name, and adding from the menu covers cards, coupons and vouchers."
+        ]
+    },
+    {
         "version": "1.29",
         "date": "2026-12-27",
         "items": [

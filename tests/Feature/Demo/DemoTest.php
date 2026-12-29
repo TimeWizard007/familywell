@@ -63,6 +63,8 @@ function demoSnapshot(int $familyId, bool $exact): array
                 ->when(! $exact, fn ($c) => $c->except(['id', 'created_at', 'updated_at', 'completed_at', 'touched_at', 'done_at', 'bought_at', 'claimed_at', 'sent_at', 'url', 'units_locked_at', 'locked_at', 'idempotency_key', 'payload_hash'])
                     ->when($table === 'inventory_category_migration_journal', fn ($c) => $c->except(['payload']))
                     ->when($table === 'inventory_movements', fn ($c) => $c->except(['result']))
+                    // Encrypted with a random IV, same as calendar subscription URLs.
+                    ->when($table === 'wallet_cards', fn ($c) => $c->except(['card_number', 'code_payload', 'redemption_code']))
                     ->reject(fn ($v, $k) => $k !== 'family_id' && (str_ends_with($k, '_id') || str_ends_with($k, '_ids'))))
                 ->sortKeys()->toJson())
             ->sort()->values()->all();
@@ -86,7 +88,7 @@ function demoSeed(): Family
 // The seeder copies demo photos to the r2 disk; never let a test reach real storage.
 beforeEach(fn () => Storage::fake('r2'));
 
-it('creates the flagged demo family with five members and every module filled', function () {
+it('creates the flagged demo family with six members and every module filled', function () {
     // Mid-month: on the 1st the demo has barely any spending yet "this month", so the month-to-date check below
     // failed on the first days of each month (2026-11-01).
     Carbon::setTestNow('2026-10-15 10:00');
@@ -94,17 +96,18 @@ it('creates the flagged demo family with five members and every module filled', 
 
     expect($demo->is_demo)->toBeTrue()
         ->and(Family::where('is_demo', true)->count())->toBe(1)
-        ->and($demo->members()->count())->toBe(5)
+        ->and($demo->members()->count())->toBe(6)
         ->and(User::where('email', DemoSeeder::OWNER_EMAIL)->value('id'))->toBe($demo->owner_id);
 
     $count = fn (string $table) => DB::table($table)->where('family_id', $demo->id)->count();
-    expect($count('shopping_lists'))->toBe(5)
+    expect($count('shopping_lists'))->toBe(7)
         ->and($count('spending_spends'))->toBeGreaterThan(40)
         ->and($count('inventory_items'))->toBeGreaterThan(20)
         ->and($count('vehicles_vehicles'))->toBe(2)
         ->and($count('vehicles_maintenance_schedules'))->toBe(10)
         ->and($count('vehicles_fuel_entries'))->toBe(11)
         ->and($count('vehicles_fuel_cards'))->toBe(5)
+        ->and($count('wallet_cards'))->toBeGreaterThan(16)
         ->and($count('vehicles_repairs'))->toBe(2)
         ->and($count('tasks_lists'))->toBe(3)
         ->and($count('notes_notes'))->toBe(7)
@@ -114,7 +117,7 @@ it('creates the flagged demo family with five members and every module filled', 
     expect(DB::table('spending_spends')->where('family_id', $demo->id)->where('spent_at', '>=', today()->startOfMonth()->toDateString())->count())->toBeGreaterThan(5);
     // Every module the demo relies on is enabled.
     $enabled = DB::table('family_modules')->where(['family_id' => $demo->id, 'enabled' => true])->pluck('module_id')->all();
-    foreach (['shopping', 'spending', 'inventory', 'vehicles', 'tasks', 'notes', 'contacts', 'birthdays'] as $m) {
+    foreach (['shopping', 'spending', 'inventory', 'vehicles', 'tasks', 'notes', 'contacts', 'birthdays', 'wallet'] as $m) {
         expect($enabled)->toContain($m);
     }
 });
@@ -161,7 +164,7 @@ it('is deterministic: re-running the seeder produces identical data with the sam
     $again = DemoFamily::locate();
     expect($again->id)->toBe($demo->id)->and($again->owner_id)->toBe($ownerId)
         ->and(Family::count())->toBe(1)
-        ->and(User::count())->toBe(5)
+        ->and(User::count())->toBe(6)
         ->and(demoSnapshot($demo->id, exact: false))->toEqual($first);
 });
 

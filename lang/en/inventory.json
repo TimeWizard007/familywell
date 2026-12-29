@@ -732,5 +732,9 @@
     "maintenance_empty_repair": "Nothing is under repair.",
     "save_product": "Save product",
     "warehouse_label": "Warehouse",
-    "tracking_advanced": "Tracking"
+    "tracking_advanced": "Tracking",
+    "item_deleted": "Product moved to Recently deleted. You can restore it for 30 days.",
+    "product_archive_done": "Product archived.",
+    "product_restored": "Product restored.",
+    "delete_failed": "This product could not be deleted."
 }

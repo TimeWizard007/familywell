@@ -425,5 +425,20 @@
     "aisle_clothing": "Îmbrăcăminte și încălțăminte",
     "aisle_sports": "Echipament sportiv",
     "aisle_toys": "Jucării",
-    "aisle_spare_parts": "Piese de schimb"
+    "aisle_spare_parts": "Piese de schimb",
+    "finish_shopping": "Încheie cumpărăturile",
+    "wallet_shortcut": "Portofel",
+    "wallet_open": "Deschide Portofelul",
+    "wallet_for_store": "Portofel pentru acest magazin",
+    "wallet_no_store": "Niciun magazin selectat. Se afișează Portofelul tău.",
+    "wallet_empty_store": "Niciun card, cupon sau voucher pentru acest magazin.",
+    "wallet_back": "Înapoi la cumpărături",
+    "wallet_load_error": "Portofelul nu a putut fi încărcat. Poți continua cumpărăturile.",
+    "wallet_review_title": "Articole folosite din Portofel",
+    "wallet_review_hint": "Nimic nu este selectat. Marchează doar ce ai folosit, apoi confirmă. Cumpărăturile se pot încheia fără asta.",
+    "wallet_review_skip": "Omite",
+    "wallet_review_confirm": "Confirmă și încheie",
+    "wallet_review_back": "Înapoi la cumpărături",
+    "wallet_remaining_preview": "Rămas după această folosire: :amount :currency",
+    "wallet_redeem_error": "Portofelul nu a putut salva folosirea. Omite pentru a încheia cumpărăturile."
 }

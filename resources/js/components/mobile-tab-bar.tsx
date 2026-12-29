@@ -16,6 +16,7 @@ import {
     ChefHat,
     ChevronRight,
     Contact,
+    CreditCard,
     FolderKanban,
     Import,
     LayoutGrid,
@@ -53,6 +54,7 @@ export const MODULE_ITEMS: Item[] = [
     { key: 'projects', labelKey: 'nav.projects', url: '/m/projects', icon: FolderKanban },
     { key: 'recipes', labelKey: 'nav.recipes', url: '/m/recipes', icon: ChefHat },
     { key: 'inventory', labelKey: 'nav.inventory', url: '/m/inventory', icon: Package },
+    { key: 'wallet', labelKey: 'nav.wallet', url: '/m/wallet', icon: CreditCard },
     { key: 'vehicles', labelKey: 'nav.vehicles', url: '/m/vehicles', icon: Car },
     { key: 'notes', labelKey: 'nav.notes', url: '/m/notes', icon: StickyNote },
     { key: 'contacts', labelKey: 'nav.contacts', url: '/m/contacts', icon: Contact },
@@ -83,6 +85,7 @@ const CREATE: Item[] = [
     // A vehicle has a full add form (no sheet): deep-link straight to it.
     { key: 'vehicles', labelKey: 'create.vehicles', url: '/m/vehicles/new', icon: Car },
     { key: 'inventory', labelKey: 'create.inventory', url: '/m/inventory?new=1', icon: Package },
+    { key: 'wallet', labelKey: 'create.wallet', url: '/m/wallet/new', icon: CreditCard },
 ];
 // Classic add shows this many as rows (with their 30-day count); the rest are chips under "Everything else".
 const TOP = 4;

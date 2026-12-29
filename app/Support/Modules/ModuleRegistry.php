@@ -76,7 +76,7 @@ class ModuleRegistry
 
         $ids = $preview === [] ? $bag->get($key) : array_values(array_filter($bag->get($key), fn ($id) => ! in_array($id, $preview, true) || Preview::on($id)));
 
-        // A teen sees their lists, tasks and calendar only (the onboarding's "What each role can do"). Filtered here,
+        // A teen sees their lists, tasks, calendar and Wallet (the onboarding's "What each role can do"). Filtered here,
         // per person like previews, so the nav, the module routes (EnsureModuleEnabled), hooks and MCP all agree.
         return $this->isTeen($familyId) ? array_values(array_intersect($ids, Family::TEEN_MODULES)) : $ids;
     }

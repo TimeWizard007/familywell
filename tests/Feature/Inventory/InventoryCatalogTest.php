@@ -85,11 +85,15 @@ it('archives and restores a product without dropping barcodes', function () {
         'format' => 'upca',
     ])->assertRedirect();
 
-    actingAs($users[0])->post("/m/inventory/products/{$product->public_id}/archive")->assertRedirect();
+    actingAs($users[0])->post("/m/inventory/products/{$product->public_id}/archive")
+        ->assertRedirect()
+        ->assertSessionHas('status', Translations::get('inventory.product_archive_done'));
     expect($product->fresh()->archived_at)->not->toBeNull()
         ->and(InventoryProductBarcode::where('product_id', $product->id)->count())->toBe(1);
 
-    actingAs($users[0])->post("/m/inventory/products/{$product->public_id}/restore")->assertRedirect();
+    actingAs($users[0])->post("/m/inventory/products/{$product->public_id}/restore")
+        ->assertRedirect()
+        ->assertSessionHas('status', Translations::get('inventory.product_restored'));
     expect($product->fresh()->archived_at)->toBeNull();
 });
 

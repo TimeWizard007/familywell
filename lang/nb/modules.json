@@ -83,5 +83,10 @@
         "name": "Viktige dager",
         "description": "Alle årlige datoer som betyr noe, utenom bursdager: et bryllup, en flytting, dagen noen gikk bort. Hver dag har en stemning (Feire er varm, Stille er rolig), et ikon, en valgfri påminnelse i forkant og et kort på Hjem på selve dagen.",
         "tagline": "Dagene som blir hos deg"
+    },
+    "wallet": {
+        "name": "Lommebok",
+        "description": "Kundekort, kuponger og gavekort i én familielommebok. Hver oppføring forblir privat til eieren deler den med familien, med voksne eller med valgte medlemmer.",
+        "tagline": "Kort, kuponger og gavekort"
     }
 }

@@ -413,5 +413,20 @@
     "aisle_clothing": "Roupas e calçados",
     "aisle_sports": "Artigos esportivos",
     "aisle_toys": "Brinquedos",
-    "aisle_spare_parts": "Peças de reposição"
+    "aisle_spare_parts": "Peças de reposição",
+    "finish_shopping": "Terminar compras",
+    "wallet_shortcut": "Carteira",
+    "wallet_open": "Abrir Carteira",
+    "wallet_for_store": "Carteira desta loja",
+    "wallet_no_store": "Nenhuma loja selecionada. A mostrar a sua Carteira.",
+    "wallet_empty_store": "Sem cartões, cupões ou vales para esta loja.",
+    "wallet_back": "Voltar às compras",
+    "wallet_load_error": "Não foi possível carregar a Carteira. Pode continuar as compras.",
+    "wallet_review_title": "Itens da Carteira usados",
+    "wallet_review_hint": "Nada está selecionado. Marque só o que usou e confirme. As compras podem terminar sem isto.",
+    "wallet_review_skip": "Saltar",
+    "wallet_review_confirm": "Confirmar e terminar",
+    "wallet_review_back": "Voltar às compras",
+    "wallet_remaining_preview": "Saldo após este uso: :amount :currency",
+    "wallet_redeem_error": "A Carteira não gravou esse uso. Salte para terminar as compras."
 }

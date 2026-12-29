@@ -25,5 +25,6 @@
     "type_maintenance_schedule": "Manutenção",
     "kept": "Guardados por :days dias e depois apagados para sempre.",
     "days_left_one": "resta :count dia",
-    "days_left_other": "restam :count dias"
+    "days_left_other": "restam :count dias",
+    "type_wallet_card": "Cartão"
 }

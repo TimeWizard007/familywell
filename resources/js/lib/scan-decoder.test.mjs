@@ -43,6 +43,37 @@ test('WASM reader decodes representative retail fixtures and keeps leading zeros
     }
 });
 
+test('wallet formats round-trip through the reader with the original payload', async () => {
+    const cases = [
+        ['EAN-8', '96385074', '96385074'],
+        ['EAN-13', '4006381333931', '4006381333931'],
+        ['UPC-A', '036000291452', '036000291452'],
+        ['UPC-E', '01234565', '01234565'],
+        ['Code128', 'LIB-204418', 'LIB-204418'],
+        ['Code39', 'CODE39DEMO', 'CODE39DEMO'],
+        ['QRCode', 'QR-WALLET-001', 'QR-WALLET-001'],
+        ['DataMatrix', 'DM-WALLET-001', 'DM-WALLET-001'],
+        ['Aztec', 'AZTEC-WALLET-001', 'AZTEC-WALLET-001'],
+        ['PDF417', 'PDF417-WALLET-001', 'PDF417-WALLET-001'],
+    ];
+    for (const [format, text, expected] of cases) {
+        const written = await writeBarcode(text, { format, scale: 4, addQuietZones: true });
+        assert.equal(written.error, '', written.error);
+        const png = Buffer.from(await written.image.arrayBuffer());
+        const hits = await readBarcodes(png, { tryHarder: true, isPure: true, formats: [format], textMode: 'Plain' });
+        const hit = hits[0];
+        assert.ok(hit, format);
+        let decoded = hit.text;
+        if (format === 'UPC-A' && decoded === `0${text}`) decoded = text;
+        if (format === 'UPC-E') {
+            const digits = decoded.replace(/\D/g, '');
+            decoded = digits.endsWith('12345000065') || digits === '01234565' ? '01234565' : digits;
+        }
+        assert.equal(decoded, expected, `${format} decoded ${hit.text} as ${hit.format}`);
+        assert.equal(hit.format.replace('-', ''), format.replace('-', ''));
+    }
+});
+
 test('generated product QR codes round-trip through an independent decoder', async () => {
     const url = 'https://familywell.test/m/inventory/p/0123456789abcdef0123456789abcdef';
     const png = await QRCode.toBuffer(url, { type: 'png', margin: 4, errorCorrectionLevel: 'M', width: 256 });

@@ -25,5 +25,6 @@
     "type_maintenance_schedule": "Maintenance",
     "kept": "Kept for :days days, then removed for good.",
     "days_left_one": ":count day left",
-    "days_left_other": ":count days left"
+    "days_left_other": ":count days left",
+    "type_wallet_card": "Card"
 }

@@ -1,9 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, Check, Pencil, RefreshCw, ShoppingCart, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
 import { CategoryTile, QtyBar, StateBadge } from '@/components/inventory';
 import { ItemFormModal, QuickUpdateModal } from '@/components/inventory-modals';
+import InputError from '@/components/input-error';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { appLocale, useT, type TFn } from '@/lib/i18n';
@@ -24,6 +25,7 @@ export default function InventoryItem({ item, categories, locations, shops, hist
     const locMap = byKey(locations);
     const [updating, setUpdating] = useState(false);
     const [editing, setEditing] = useState(false);
+    const deleteError = usePage<{ errors?: Record<string, string> }>().props.errors?.product;
     // Optimistic quantity overlay: the Quick-Update sheet applies the new amount here the moment Save is
     // tapped, so the hero number + "Current" row update instantly; state/bar stay server-derived and catch
     // up on the reload. Cleared once the request settles (see the modal's onReconcile below).
@@ -63,6 +65,8 @@ export default function InventoryItem({ item, categories, locations, shops, hist
                 <Link onClick={backClick} href="/m/inventory/items" className="text-muted-foreground flex items-center gap-1.5 text-sm">
                     <ArrowLeft className="size-4" /> {t('inventory.all_items')}
                 </Link>
+
+                <InputError message={deleteError} />
 
                 {/* Hero: what it is, how much is left, and its state at a glance. */}
                 <section className="bg-surface-card flex flex-col gap-4 rounded-2xl border p-5">

@@ -413,5 +413,20 @@
     "aisle_clothing": "Clothing & footwear",
     "aisle_sports": "Sports equipment",
     "aisle_toys": "Toys",
-    "aisle_spare_parts": "Spare parts"
+    "aisle_spare_parts": "Spare parts",
+    "finish_shopping": "Finish shopping",
+    "wallet_shortcut": "Wallet",
+    "wallet_open": "Open Wallet",
+    "wallet_for_store": "Wallet for this store",
+    "wallet_no_store": "No store selected. Showing your Wallet.",
+    "wallet_empty_store": "No cards, coupons or vouchers for this store.",
+    "wallet_back": "Back to shopping",
+    "wallet_load_error": "Wallet could not be loaded. You can keep shopping.",
+    "wallet_review_title": "Used Wallet items",
+    "wallet_review_hint": "Nothing is selected. Mark only what you used, then confirm. Shopping can finish without this.",
+    "wallet_review_skip": "Skip",
+    "wallet_review_confirm": "Confirm and finish",
+    "wallet_review_back": "Back to shopping",
+    "wallet_remaining_preview": "Remaining after this use: :amount :currency",
+    "wallet_redeem_error": "Wallet could not save that use. Skip to finish shopping."
 }

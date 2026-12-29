@@ -27,5 +27,6 @@
     "days_left_one": "został :count dzień",
     "days_left_few": "zostały :count dni",
     "days_left_many": "zostało :count dni",
-    "days_left_other": "zostało :count dnia"
+    "days_left_other": "zostało :count dnia",
+    "type_wallet_card": "Karta"
 }
