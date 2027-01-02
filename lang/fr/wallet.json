@@ -10,6 +10,8 @@
     "filter_all": "Tous",
     "view_active": "Actifs",
     "view_history": "Historique",
+    "view_list": "Liste",
+    "view_tiles": "Tuiles",
     "empty_history": "Pas encore d’historique",
     "empty_history_hint": "Les éléments utilisés, épuisés et expirés restent ici.",
     "empty": "Rien ici pour l’instant",

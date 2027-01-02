@@ -10,6 +10,8 @@
     "filter_all": "Wszystkie",
     "view_active": "Aktywne",
     "view_history": "Historia",
+    "view_list": "Lista",
+    "view_tiles": "Kafelki",
     "empty_history": "Historia jest pusta",
     "empty_history_hint": "Zrealizowane, wykorzystane i wygasłe pozycje zostają tutaj.",
     "empty": "Nie ma tu jeszcze nic",

@@ -23,6 +23,7 @@ class WalletCardsController extends Controller
     public function index(Request $request): InertiaResponse
     {
         $user = $request->user();
+        $user->refresh();
         abort_unless(WalletCardAccess::canCreate($user), 404);
 
         $favoriteIds = WalletCardFavorite::query()->where('user_id', $user->id)->pluck('wallet_card_id');
@@ -37,8 +38,20 @@ class WalletCardsController extends Controller
         return Inertia::render('wallet/index', [
             'cards' => $cards,
             'canCreate' => true,
+            'walletUi' => WalletUi::forUser($user),
             'notice' => $this->statusMessage($request->session()->get('status')),
         ]);
+    }
+
+    public function updateAppearance(Request $request): RedirectResponse
+    {
+        abort_unless(WalletCardAccess::canCreate($request->user()), 404);
+        $data = $request->validate([
+            'display' => ['sometimes', 'in:list,tile'],
+        ]);
+        WalletUi::merge($request->user(), $data);
+
+        return back();
     }
 
     public function create(Request $request): InertiaResponse

@@ -60,7 +60,7 @@ function demoSnapshot(int $familyId, bool $exact): array
             ->map(fn ($r) => collect((array) $r)
                 // *_ids: id lists (days_days.person_ids) shift between resets just like *_id columns.
                 // url: calendar_subscriptions.url is encrypted with a random IV, so the same link never encrypts the same twice.
-                ->when(! $exact, fn ($c) => $c->except(['id', 'created_at', 'updated_at', 'closed_at', 'completed_at', 'touched_at', 'done_at', 'bought_at', 'claimed_at', 'sent_at', 'url', 'units_locked_at', 'locked_at', 'idempotency_key', 'payload_hash'])
+                ->when(! $exact, fn ($c) => $c->except(['id', 'created_at', 'updated_at', 'closed_at', 'completed_at', 'touched_at', 'done_at', 'bought_at', 'claimed_at', 'sent_at', 'url', 'units_locked_at', 'locked_at', 'idempotency_key', 'payload_hash', 'delivery_key'])
                     ->when($table === 'inventory_category_migration_journal', fn ($c) => $c->except(['payload']))
                     ->when($table === 'inventory_movements', fn ($c) => $c->except(['result']))
                     // Encrypted with a random IV, same as calendar subscription URLs.

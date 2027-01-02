@@ -72,7 +72,23 @@ function tileDetail(card: Card, t: ReturnType<typeof useT>): string | null {
     return null;
 }
 
-export default function WalletIndex({ cards, notice = null }: { cards: Card[]; canCreate?: boolean; notice?: string | null }) {
+type WalletDisplay = 'list' | 'tile';
+
+const layoutChip = (on: boolean) =>
+    `focus-visible:ring-ring min-h-11 shrink-0 rounded-full border px-3 text-sm font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none ${
+        on ? 'bg-primary text-primary-foreground border-primary' : 'bg-surface-card text-primary'
+    }`;
+
+export default function WalletIndex({
+    cards,
+    notice = null,
+    walletUi = { display: 'tile' },
+}: {
+    cards: Card[];
+    canCreate?: boolean;
+    notice?: string | null;
+    walletUi?: { display: WalletDisplay };
+}) {
     const t = useT();
     const breadcrumbs: BreadcrumbItem[] = [{ title: t('nav.wallet'), href: '/m/wallet' }];
     const [query, setQuery] = useState('');
@@ -80,8 +96,13 @@ export default function WalletIndex({ cards, notice = null }: { cards: Card[]; c
     const [kind, setKind] = useState<(typeof KINDS)[number]>(ALL);
     const [visibility, setVisibility] = useState(ALL);
     const [favoritesOnly, setFavoritesOnly] = useState(false);
+    const [display, setDisplay] = useState<WalletDisplay>(walletUi.display === 'list' ? 'list' : 'tile');
     const create = () => router.visit(route('wallet.create'));
     useAddAction(create, { label: 'create.wallet', icon: CreditCard });
+    const patchDisplay = (next: WalletDisplay) => {
+        setDisplay(next);
+        router.patch('/m/wallet/appearance', { display: next }, { preserveScroll: true, preserveState: true });
+    };
 
     const visible = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -118,6 +139,20 @@ export default function WalletIndex({ cards, notice = null }: { cards: Card[]; c
                 <div className="relative">
                     <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                     <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('wallet.search')} className="pl-9 text-base" />
+                </div>
+
+                <div data-scroll-x className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" data-wallet-display={display}>
+                    {(['tile', 'list'] as const).map((mode) => (
+                        <button
+                            key={mode}
+                            type="button"
+                            aria-pressed={display === mode}
+                            onClick={() => patchDisplay(mode)}
+                            className={layoutChip(display === mode)}
+                        >
+                            {mode === 'tile' ? t('wallet.view_tiles') : t('wallet.view_list')}
+                        </button>
+                    ))}
                 </div>
 
                 <div data-scroll-x className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
@@ -161,8 +196,13 @@ export default function WalletIndex({ cards, notice = null }: { cards: Card[]; c
                     </div>
                 ) : (
                     <>
-                        {favorites.length > 0 && <CardGrid title={t('wallet.favorites')} cards={favorites} t={t} />}
-                        <CardGrid title={favorites.length > 0 ? t('wallet.all_items') : undefined} cards={rest} t={t} />
+                        {favorites.length > 0 && <CardCollection title={t('wallet.favorites')} cards={favorites} t={t} display={display} />}
+                        <CardCollection
+                            title={favorites.length > 0 ? t('wallet.all_items') : undefined}
+                            cards={rest}
+                            t={t}
+                            display={display}
+                        />
                     </>
                 )}
             </div>
@@ -170,49 +210,110 @@ export default function WalletIndex({ cards, notice = null }: { cards: Card[]; c
     );
 }
 
-function CardGrid({ title, cards, t }: { title?: string; cards: Card[]; t: ReturnType<typeof useT> }) {
+function CardCollection({
+    title,
+    cards,
+    t,
+    display,
+}: {
+    title?: string;
+    cards: Card[];
+    t: ReturnType<typeof useT>;
+    display: WalletDisplay;
+}) {
     if (cards.length === 0) return null;
     return (
         <section className="flex flex-col gap-2">
             {title && <h2 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{title}</h2>}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {cards.map((card) => {
-                    const detail = tileDetail(card, t);
-                    return (
-                        <Link
-                            key={card.id}
-                            href={route('wallet.show', card.id)}
-                            className={`hover:border-accent flex min-h-28 flex-col rounded-2xl border p-3 ${COLORS[card.color] ?? COLORS.slate}`}
-                        >
-                            <div className="flex items-start gap-1.5">
-                                <WalletTileArt
-                                    kind={card.kind}
-                                    type={card.type}
-                                    photoFrontThumbUrl={card.photoFrontThumbUrl}
-                                    shopLinked={card.shopLinked}
-                                    shopName={card.shopName}
-                                    shopLogo={card.shopLogo}
-                                    shopAutomaticLogo={card.shopAutomaticLogo}
-                                />
+            {display === 'list' ? <CardList cards={cards} t={t} /> : <CardGrid cards={cards} t={t} />}
+        </section>
+    );
+}
+
+function CardGrid({ cards, t }: { cards: Card[]; t: ReturnType<typeof useT> }) {
+    return (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {cards.map((card) => {
+                const detail = tileDetail(card, t);
+                return (
+                    <Link
+                        key={card.id}
+                        href={route('wallet.show', card.id)}
+                        className={`hover:border-accent flex min-h-28 flex-col rounded-2xl border p-3 ${COLORS[card.color] ?? COLORS.slate}`}
+                    >
+                        <div className="flex items-start gap-1.5">
+                            <WalletTileArt
+                                kind={card.kind}
+                                type={card.type}
+                                photoFrontThumbUrl={card.photoFrontThumbUrl}
+                                shopLinked={card.shopLinked}
+                                shopName={card.shopName}
+                                shopLogo={card.shopLogo}
+                                shopAutomaticLogo={card.shopAutomaticLogo}
+                            />
+                            <span className="min-w-0 flex-1 truncate font-medium">{card.name}</span>
+                            {card.favorite && <Star className="size-3.5 shrink-0 fill-current" />}
+                            <VisibilityIcon visibility={card.visibility} />
+                        </div>
+                        <p className="text-muted-foreground mt-1 truncate text-xs">
+                            {card.kind === 'card' ? t(`wallet.type_${card.type}`) : t(`wallet.kind_${card.kind}`)}
+                        </p>
+                        {card.cardholder && <p className="text-muted-foreground truncate text-xs">{card.cardholder}</p>}
+                        {card.providerName && <p className="text-muted-foreground truncate text-xs">{card.providerName}</p>}
+                        {detail && <p className="mt-1 truncate text-xs font-medium">{detail}</p>}
+                        {card.expiresOn && <p className="text-muted-foreground truncate text-xs">{dayText(card.expiresOn)}</p>}
+                        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                            <span className="text-muted-foreground truncate text-xs">{card.last4 ? `•••• ${card.last4}` : ''}</span>
+                            <Badge variant="outline">{card.status === 'active' ? t(`wallet.visibility_${card.visibility}`) : t(`wallet.status_${card.status}`)}</Badge>
+                        </div>
+                    </Link>
+                );
+            })}
+        </div>
+    );
+}
+
+function CardList({ cards, t }: { cards: Card[]; t: ReturnType<typeof useT> }) {
+    return (
+        <div className="flex flex-col gap-2">
+            {cards.map((card) => {
+                const detail = tileDetail(card, t);
+                const kindLabel = card.kind === 'card' ? t(`wallet.type_${card.type}`) : t(`wallet.kind_${card.kind}`);
+                const meta = [kindLabel, card.cardholder, card.providerName, detail, card.expiresOn ? dayText(card.expiresOn) : null]
+                    .filter(Boolean)
+                    .join(' · ');
+                return (
+                    <Link
+                        key={card.id}
+                        href={route('wallet.show', card.id)}
+                        className={`hover:border-accent flex min-h-14 items-center gap-3 rounded-2xl border p-3 ${COLORS[card.color] ?? COLORS.slate}`}
+                    >
+                        <WalletTileArt
+                            kind={card.kind}
+                            type={card.type}
+                            photoFrontThumbUrl={card.photoFrontThumbUrl}
+                            shopLinked={card.shopLinked}
+                            shopName={card.shopName}
+                            shopLogo={card.shopLogo}
+                            shopAutomaticLogo={card.shopAutomaticLogo}
+                        />
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
                                 <span className="min-w-0 flex-1 truncate font-medium">{card.name}</span>
                                 {card.favorite && <Star className="size-3.5 shrink-0 fill-current" />}
                                 <VisibilityIcon visibility={card.visibility} />
                             </div>
-                            <p className="text-muted-foreground mt-1 truncate text-xs">
-                                {card.kind === 'card' ? t(`wallet.type_${card.type}`) : t(`wallet.kind_${card.kind}`)}
-                            </p>
-                            {card.cardholder && <p className="text-muted-foreground truncate text-xs">{card.cardholder}</p>}
-                            {card.providerName && <p className="text-muted-foreground truncate text-xs">{card.providerName}</p>}
-                            {detail && <p className="mt-1 truncate text-xs font-medium">{detail}</p>}
-                            {card.expiresOn && <p className="text-muted-foreground truncate text-xs">{dayText(card.expiresOn)}</p>}
-                            <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-                                <span className="text-muted-foreground truncate text-xs">{card.last4 ? `•••• ${card.last4}` : ''}</span>
-                                <Badge variant="outline">{card.status === 'active' ? t(`wallet.visibility_${card.visibility}`) : t(`wallet.status_${card.status}`)}</Badge>
-                            </div>
-                        </Link>
-                    );
-                })}
-            </div>
-        </section>
+                            <p className="text-muted-foreground truncate text-xs">{meta}</p>
+                        </div>
+                        <div className="flex max-w-28 shrink-0 flex-col items-end gap-1">
+                            <span className="text-muted-foreground truncate text-xs">{card.last4 ? `•••• ${card.last4}` : ''}</span>
+                            <Badge variant="outline" className="max-w-full truncate">
+                                {card.status === 'active' ? t(`wallet.visibility_${card.visibility}`) : t(`wallet.status_${card.status}`)}
+                            </Badge>
+                        </div>
+                    </Link>
+                );
+            })}
+        </div>
     );
 }

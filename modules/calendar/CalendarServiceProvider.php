@@ -36,7 +36,7 @@ class CalendarServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->commands([Console\SyncSubscriptions::class]);
+        $this->commands([Console\SyncSubscriptions::class, Console\TickCalendarReminders::class]);
     }
 
     public function boot(Hooks $hooks): void
@@ -124,10 +124,12 @@ class CalendarServiceProvider extends ServiceProvider
         // "Calendar changes": its own on/off row in Settings > Notifications and the onboarding's notifications step.
         // Pushed by CalendarEvent::createFor / applyUpdate (events added, moved or renamed).
         NotificationCategories::register('calendar', 'Calendar', 'calendar-days');
+        NotificationCategories::register('calendar_reminders', 'Calendar reminders', 'bell', 'calendar');
 
         // Other calendars (ICS subscriptions) refresh hourly; withoutOverlapping so a slow host can't stack runs.
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
             $schedule->command('calendar:sync-subscriptions')->hourly()->withoutOverlapping();
+            $schedule->command('calendar-reminders:tick')->everyMinute()->withoutOverlapping(5);
         });
 
         // Adding a CalendarEvent counts as using this module (paywall timing + the admin's progress bar).
@@ -281,6 +283,8 @@ class CalendarServiceProvider extends ServiceProvider
                 Route::get('/events/{event}', [CalendarController::class, 'show'])->name('events.show');
                 Route::get('/events/{event}/form', [CalendarController::class, 'form'])->name('events.form');
                 Route::patch('/events/{event}', [CalendarController::class, 'update'])->name('events.update');
+                Route::patch('/events/{event}/reminders', [CalendarReminderController::class, 'updateEvent'])->name('events.reminders');
+                Route::patch('/reminder-settings', [CalendarReminderController::class, 'updateSettings'])->name('reminder-settings');
                 Route::delete('/events/{event}', [CalendarController::class, 'destroy'])->name('events.destroy');
                 // Days inside a multi-day event: marks by day index, a note per date (design C15-C17).
                 Route::post('/events/{event}/marks', [CalendarController::class, 'storeMark'])->name('marks.store');

@@ -24,5 +24,6 @@
     "push_test_sent": "Sendt",
     "push_per_device": "Push gjelder per enhet: slå det på der du vil ha varsler. Hva du varsles om gjelder overalt.",
     "notify_me_about": "Varsle meg om",
-    "muted_note": "Slår du av en, stopper bare push-varselet. Det vises fortsatt i varslene i appen."
+    "muted_note": "Slår du av en, stopper bare push-varselet. Det vises fortsatt i varslene i appen.",
+    "calendar_reminders": "Kalenderpåminnelser"
 }

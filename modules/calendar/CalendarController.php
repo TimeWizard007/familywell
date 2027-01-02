@@ -143,6 +143,7 @@ class CalendarController extends Controller
             'days' => $event->isMultiDay() ? $this->daysPayload($event, $day, $request->user()->id) : null,
             'openDay' => $day,
             'categories' => CalendarCategory::forFamily(),
+            'reminders' => CalendarReminders::payload($event, $request->user()),
         ]);
     }
 

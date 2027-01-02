@@ -10,6 +10,8 @@
     "filter_all": "Alla",
     "view_active": "Aktiva",
     "view_history": "Historik",
+    "view_list": "Lista",
+    "view_tiles": "Rutor",
     "empty_history": "Ingen historik ännu",
     "empty_history_hint": "Använda, förbrukade och utgångna poster stannar här.",
     "empty": "Inget här ännu",

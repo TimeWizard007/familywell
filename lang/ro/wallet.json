@@ -10,6 +10,8 @@
     "filter_all": "Toate",
     "view_active": "Active",
     "view_history": "Istoric",
+    "view_list": "Listă",
+    "view_tiles": "Dale",
     "empty_history": "Încă nu există istoric",
     "empty_history_hint": "Elementele folosite, epuizate și expirate rămân aici.",
     "empty": "Nimic aici încă",

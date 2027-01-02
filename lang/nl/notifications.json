@@ -24,5 +24,6 @@
     "push_test_sent": "Verstuurd",
     "push_per_device": "Push werkt per apparaat: zet het aan waar je meldingen wilt. Waarover je meldingen krijgt, geldt overal.",
     "notify_me_about": "Meld me over",
-    "muted_note": "Zet je er een uit, dan stopt alleen de pushmelding. Hij staat nog wel in je meldingen in de app."
+    "muted_note": "Zet je er een uit, dan stopt alleen de pushmelding. Hij staat nog wel in je meldingen in de app.",
+    "calendar_reminders": "Kalenderherinneringen"
 }

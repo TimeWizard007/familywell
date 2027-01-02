@@ -135,6 +135,8 @@ class User extends Authenticatable implements OAuthenticatable
             'shopping_ui' => 'array',
             // Spending list mode and category order. Null means chronological and A to Z. Not fillable.
             'spending_ui' => 'array',
+            // Wallet overview tile/list. Null means the default tile grid. Not fillable.
+            'wallet_ui' => 'array',
             // The Classic Add sheet's pinned shortcuts (AddUsageController::pins); null = none. Not fillable.
             'add_pins' => 'array',
             // Set only by admin:grant / admin:revoke; deliberately not fillable.

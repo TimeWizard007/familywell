@@ -593,6 +593,17 @@ test('shopping-item-sheet', async ({ page }, info) => {
     });
 });
 
+test('wallet-list', async ({ page }, info) => {
+    const response = await gotoPage(page, '/m/wallet');
+    await expectHttpOk(response, '/m/wallet');
+    await expectRenderedApp(page);
+    await page.getByRole('button', { name: /^(List|Lista)$/ }).click();
+    await expect(page.locator('[data-wallet-display="list"]')).toBeVisible();
+    await expectCleanLayout(page, () => shoot(page, 'wallet-list', info.project.name));
+    await page.getByRole('button', { name: /^(Tiles|Kafelki)$/ }).click();
+    await expect(page.locator('[data-wallet-display="tile"]')).toBeVisible();
+});
+
 async function nthTaskListHref(page: Page, n: number) {
     await gotoPage(page, '/m/tasks');
     await expectRenderedApp(page);

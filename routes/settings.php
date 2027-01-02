@@ -11,6 +11,7 @@ use App\Http\Controllers\Settings\SignInController;
 use App\Models\Family;
 use App\Support\Changelog;
 use App\Support\Dashboard\HomeLayout;
+use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
 use App\Support\Theming\ThemeTokens;
 use App\Support\Translations;
@@ -18,6 +19,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Modules\Calendar\CalendarReminders;
+use Modules\Calendar\CalendarReminderSettings;
 use Modules\Notifications\NotificationCategories;
 
 // Stripe webhook: no auth/session user; verified by its signature. CSRF-exempt in bootstrap/app.php.
@@ -149,6 +152,17 @@ Route::middleware('auth')->group(function () {
                 'on' => (bool) ($saved[$id] ?? true),
             ])->values();
 
-        return Inertia::render('settings/notifications', ['categories' => $categories]);
+        $calendarReminders = null;
+        $familyId = CurrentFamily::id();
+        if ($familyId && app(ModuleRegistry::class)->isEnabled('calendar', (int) $familyId)
+            && CalendarReminders::schemaReady()) {
+            $calendarReminders = CalendarReminderSettings::payload(auth()->user())
+                + ['presets' => CalendarReminders::PRESETS];
+        }
+
+        return Inertia::render('settings/notifications', [
+            'categories' => $categories,
+            'calendarReminders' => $calendarReminders,
+        ]);
     })->name('notifications');
 });

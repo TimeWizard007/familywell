@@ -24,5 +24,6 @@
     "push_test_sent": "Gesendet",
     "push_per_device": "Push gilt pro Gerät: Schalte es überall ein, wo du Hinweise willst. Worüber du benachrichtigt wirst, gilt überall.",
     "notify_me_about": "Benachrichtige mich über",
-    "muted_note": "Ausschalten stoppt nur den Push. In den Benachrichtigungen in der App erscheint es weiterhin."
+    "muted_note": "Ausschalten stoppt nur den Push. In den Benachrichtigungen in der App erscheint es weiterhin.",
+    "calendar_reminders": "Kalendererinnerungen"
 }
