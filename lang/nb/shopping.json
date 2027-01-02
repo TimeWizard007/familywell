@@ -468,5 +468,20 @@
     "department_block_shops_one": ":count butikk viser fortsatt denne kategorien.",
     "department_block_shops_other": ":count butikkoppføringer viser fortsatt denne kategorien.",
     "department_block_aliases_one": ":count kategorialias peker fortsatt hit.",
-    "department_block_aliases_other": ":count kategorialias peker fortsatt hit."
+    "department_block_aliases_other": ":count kategorialias peker fortsatt hit.",
+    "logo_label": "Butikklogo",
+    "upload_logo": "Last opp logo",
+    "replace_logo": "Bytt logo",
+    "remove_logo": "Fjern logo",
+    "remove_logo_confirm": "Fjerne denne butikklogoen? En kjent merkelogo brukes da igjen.",
+    "logo_hint": "En egen logo blir i familien. Uten egen logo vises fortsatt den automatiske merkelogoen.",
+    "logo_custom": "Egen logo",
+    "logo_automatic": "Automatisk logo",
+    "finish_expense_title": "Legge til en utgift?",
+    "finish_expense_hint": "Valgfritt. Hopp over for å avslutte handelen uten å lagre en utgift. Lommebok-elementer innløses ikke her.",
+    "finish_expense_skip": "Hopp over",
+    "finish_expense_save": "Lagre utgift",
+    "finish_expense_amount": "Beløp",
+    "finish_expense_remember": "Husk denne utgiftslisten til neste handel",
+    "finish_expense_error": "Utgiften kunne ikke lagres. Du kan hoppe over og avslutte handelen."
 }

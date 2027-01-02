@@ -214,7 +214,6 @@
     "archive_category": "Archiwizuj kategorię",
     "restore_category": "Przywróć",
     "archived_categories": "Zarchiwizowane",
-    "archived": "Zarchiwizowane",
     "category_exists": "Twoja rodzina ma już kategorię o tej nazwie.",
     "category_archived_name": "Ta kategoria jest zarchiwizowana. Przywróć ją w Ustawieniach wydatków.",
     "category_name_invalid": "Podaj nazwę kategorii.",
@@ -280,5 +279,9 @@
     "confirm_delete_transfer": "Usunąć tę płatność? Możesz ją przywrócić z Ostatnio usuniętych przez 30 dni.",
     "list_archived": "Ta lista jest zarchiwizowana, więc nic nie da się dodać ani zmienić.",
     "archived_notice": "Ta lista jest zarchiwizowana. Przywróć ją, żeby dodawać albo zmieniać wydatki.",
-    "archived_notice_guest": "Ta lista jest zarchiwizowana. Nic nie da się dodać ani zmienić."
+    "archived_notice_guest": "Ta lista jest zarchiwizowana. Nic nie da się dodać ani zmienić.",
+    "spending_list": "Lista wydatków",
+    "shopping_list_optional": "Lista zakupów (opcjonalnie)",
+    "no_shopping_list": "Bez listy zakupów",
+    "shopping_list_linked": "Lista zakupów: :name"
 }

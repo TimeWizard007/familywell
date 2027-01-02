@@ -55,4 +55,21 @@ class SpendingUi
             return self::forUser($locked);
         });
     }
+
+    public static function shoppingEventId(?User $user): ?int
+    {
+        $id = is_array($user?->spending_ui) ? ($user->spending_ui['shopping_event_id'] ?? null) : null;
+
+        return is_numeric($id) ? (int) $id : null;
+    }
+
+    public static function rememberShoppingEvent(User $user, int $eventId): void
+    {
+        DB::transaction(function () use ($user, $eventId) {
+            $locked = User::query()->whereKey($user->id)->lockForUpdate()->first();
+            $current = is_array($locked->spending_ui) ? $locked->spending_ui : [];
+            $locked->spending_ui = [...$current, 'shopping_event_id' => $eventId];
+            $locked->save();
+        });
+    }
 }

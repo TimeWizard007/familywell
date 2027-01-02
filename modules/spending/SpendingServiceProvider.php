@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\ValidationException;
 use Modules\Notifications\NotificationCategories;
+use Modules\Shopping\ShoppingFinishExpenseController;
 use Modules\Spending\Mcp\SpendData;
 
 class SpendingServiceProvider extends ServiceProvider
@@ -137,6 +138,7 @@ class SpendingServiceProvider extends ServiceProvider
 
         // Reversible delete: trashed rows are purged after the retention window (trash:purge).
         // What this module shows in Settings > Recently deleted and its MCP trash tools.
+        SpendShopping::listen();
         Trash::source('spending', SpendingTrash::class);
         Trash::register(Spend::class);
         Trash::register(SpendSettlement::class); // deleted transfers, purged with the expenses
@@ -250,6 +252,8 @@ class SpendingServiceProvider extends ServiceProvider
                 Route::post('/events/{event}/spends', [SpendingController::class, 'storeSpend'])->name('spends.store');
                 // Expense-first add from the overview: optional event_id, else the family's "Others" list.
                 Route::post('/spends', [SpendingController::class, 'storeQuickSpend'])->name('spends.quick');
+                Route::get('/finish-expense', [ShoppingFinishExpenseController::class, 'defaults'])->name('finish-expense');
+                Route::post('/finish-expense', [ShoppingFinishExpenseController::class, 'store'])->name('finish-expense.store');
                 // Type-ahead AI category suggestion (paid model call per request => throttled).
                 Route::post('/spends/suggest-category', [SpendingController::class, 'suggestCategory'])->middleware('throttle:60,1')->name('spends.suggest');
                 Route::post('/events/{event}/settle', [SpendingController::class, 'settle'])->name('settle');

@@ -4,7 +4,7 @@
     "home_currency": "Hemvaluta",
     "create_event": "Skapa händelse",
     "no_events_empty": "Inga utgiftshändelser än. Skapa en för att börja hålla koll på delade kostnader.",
-    "archived": "Arkiverade",
+    "archived": "Arkiverad",
     "restore_event": "Återställ händelse",
     "stats": "Statistik",
     "stats_empty": "Inga utgifter än, lägg till några så berättar siffrorna sin historia här.",
@@ -206,7 +206,6 @@
     "archive_category": "Arkivera kategori",
     "restore_category": "Återställ",
     "archived_categories": "Arkiverade",
-    "archived": "Arkiverad",
     "category_exists": "Familjen har redan en kategori med det namnet.",
     "category_archived_name": "Den kategorin är arkiverad. Återställ den under utgiftsinställningarna.",
     "category_name_invalid": "Skriv ett kategorinamn.",
@@ -272,5 +271,9 @@
     "confirm_delete_transfer": "Radera betalningen? Du kan återställa den från Nyligen raderade i 30 dagar.",
     "list_archived": "Listan är arkiverad, så inget kan läggas till eller ändras.",
     "archived_notice": "Listan är arkiverad. Återaktivera den för att lägga till eller ändra utgifter.",
-    "archived_notice_guest": "Listan är arkiverad. Inget kan läggas till eller ändras."
+    "archived_notice_guest": "Listan är arkiverad. Inget kan läggas till eller ändras.",
+    "spending_list": "Utgiftslista",
+    "shopping_list_optional": "Inköpslista (valfritt)",
+    "no_shopping_list": "Ingen inköpslista",
+    "shopping_list_linked": "Inköpslista: :name"
 }

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EntityVisit;
 use App\Models\Family;
 use App\Models\User;
+use App\Support\Media\StoredImage;
 use App\Support\Realtime;
 use App\Support\Sharing\ShareAccess;
 use App\Support\Tenancy\CurrentFamily;
@@ -23,7 +24,9 @@ use Inertia\Response;
 use Modules\Inventory\InventoryProduct;
 use Modules\Inventory\ProductCategoryMemory;
 use Modules\Notifications\Notify;
+use Modules\Spending\SpendShopping;
 use Modules\Wallet\WalletShopping;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ShoppingController extends Controller
 {
@@ -95,6 +98,7 @@ class ShoppingController extends Controller
                 'id' => $s->id,
                 'name' => $s->name,
                 'logo' => $s->logoUrl(),
+                'automaticLogo' => $s->automaticLogoUrl(),
                 'lists' => $perShop[$s->name] ?? 0,
                 'isDefault' => $default !== null && mb_strtolower($default) === mb_strtolower($s->name),
             ])->values(),
@@ -237,7 +241,7 @@ class ShoppingController extends Controller
         $defaultList = $editable->firstWhere('created_by', $user->id) ?? $editable->first();
 
         return Inertia::render('shopping/shop', [
-            'shop' => ['id' => $shop->id, 'name' => $shop->name, 'icon' => $shop->icon, 'color' => $shop->color, 'logo' => $shop->logoUrl()],
+            'shop' => ['id' => $shop->id, 'name' => $shop->name, 'icon' => $shop->icon, 'color' => $shop->color, 'logo' => $shop->logoUrl(), 'automaticLogo' => $shop->automaticLogoUrl(), 'hasCustomLogo' => $shop->hasCustomLogo()],
             'aisles' => $aisles,
             'items' => $items,
             // For the item editor here: all shops (Shops picker) + the lists a new item can go to.
@@ -356,6 +360,9 @@ class ShoppingController extends Controller
                 if (class_exists(WalletShopping::class)) {
                     WalletShopping::reassignShop($fromId, $existing);
                 }
+                if (class_exists(SpendShopping::class)) {
+                    SpendShopping::reassignShop($fromId, $existing);
+                }
             } else {
                 $shop->name = $new;
             }
@@ -369,6 +376,43 @@ class ShoppingController extends Controller
         Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
 
         return back();
+    }
+
+    public function uploadShopLogo(Request $request, ShoppingShop $shop): RedirectResponse
+    {
+        $this->ownShop($shop);
+        $request->validate([
+            'photo' => StoredImage::rasterRules(12288, required: true),
+            'photo_thumb' => StoredImage::rasterRules(4096),
+        ]);
+        $previous = $shop->logo_path;
+        $shop->forceFill([
+            'logo_path' => StoredImage::store($request->file('photo'), $request->file('photo_thumb'), 'shopping/'.CurrentFamily::id().'/shops'),
+        ])->save();
+        if ($previous && $previous !== $shop->logo_path) {
+            StoredImage::delete($previous);
+        }
+        Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+
+        return back();
+    }
+
+    public function deleteShopLogo(ShoppingShop $shop): RedirectResponse
+    {
+        $this->ownShop($shop);
+        StoredImage::delete($shop->logo_path);
+        $shop->forceFill(['logo_path' => null])->save();
+        Realtime::broadcast(new ShoppingChanged((int) CurrentFamily::id()));
+
+        return back();
+    }
+
+    public function shopLogo(Request $request, ShoppingShop $shop): StreamedResponse
+    {
+        $this->ownShop($shop);
+        abort_unless($shop->logo_path, 404);
+
+        return StoredImage::response($shop->logo_path, $request->query('v'));
     }
 
     // Add an item straight from a shop page. It still has to live in a list, so it goes to the chosen
@@ -635,6 +679,7 @@ class ShoppingController extends Controller
                 'icon' => $s->icon,
                 'color' => $s->color,
                 'logo' => $s->logoUrl(),
+                'automaticLogo' => $s->automaticLogoUrl(),
                 'lists' => array_values($needs[$s->name] ?? []),
                 'lastTrip' => isset($lastTrip[$s->name]) ? $lastTrip[$s->name]->toDateString() : null,
                 'toBuy' => $counts[$s->name] ?? 0,

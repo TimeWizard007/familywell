@@ -468,5 +468,20 @@
     "department_block_shops_one": ":count tienda todavía lista esta categoría.",
     "department_block_shops_other": ":count entradas de tienda todavía listan esta categoría.",
     "department_block_aliases_one": ":count alias de categoría todavía apunta aquí.",
-    "department_block_aliases_other": ":count alias de categoría todavía apuntan aquí."
+    "department_block_aliases_other": ":count alias de categoría todavía apuntan aquí.",
+    "logo_label": "Logo de la tienda",
+    "upload_logo": "Subir logo",
+    "replace_logo": "Cambiar logo",
+    "remove_logo": "Quitar logo",
+    "remove_logo_confirm": "¿Quitar el logo de esta tienda? Si se conoce un logo de marca, se volverá a usar.",
+    "logo_hint": "Un logo propio se queda en esta familia. Si no hay logo propio, sigue el logo automático de la marca.",
+    "logo_custom": "Logo propio",
+    "logo_automatic": "Logo automático",
+    "finish_expense_title": "¿Añadir un gasto?",
+    "finish_expense_hint": "Opcional. Omite para terminar la compra sin guardar un gasto. Aquí no se canjean elementos de la cartera.",
+    "finish_expense_skip": "Omitir",
+    "finish_expense_save": "Guardar gasto",
+    "finish_expense_amount": "Importe",
+    "finish_expense_remember": "Recordar esta lista de gastos para la próxima compra",
+    "finish_expense_error": "No se pudo guardar el gasto. Puedes omitir y terminar la compra."
 }

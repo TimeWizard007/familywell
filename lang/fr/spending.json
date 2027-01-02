@@ -4,7 +4,7 @@
     "home_currency": "Devise principale",
     "create_event": "Créer l'événement",
     "no_events_empty": "Pas encore d'événements de dépenses. Crées-en un pour suivre les frais partagés.",
-    "archived": "Archivés",
+    "archived": "Archivée",
     "restore_event": "Restaurer l'événement",
     "stats": "Stats",
     "stats_empty": "Pas encore de dépenses. Ajoutes-en quelques-unes et les chiffres raconteront leur histoire ici.",
@@ -206,7 +206,6 @@
     "archive_category": "Archiver la catégorie",
     "restore_category": "Restaurer",
     "archived_categories": "Archivées",
-    "archived": "Archivée",
     "category_exists": "Ta famille a déjà une catégorie avec ce nom.",
     "category_archived_name": "Cette catégorie est archivée. Restaure-la dans les réglages des dépenses.",
     "category_name_invalid": "Entre un nom de catégorie.",
@@ -272,5 +271,9 @@
     "confirm_delete_transfer": "Supprimer ce paiement ? Tu peux le restaurer depuis Supprimés récemment pendant 30 jours.",
     "list_archived": "Cette liste est archivée, rien ne peut être ajouté ni modifié.",
     "archived_notice": "Cette liste est archivée. Désarchivez-la pour ajouter ou modifier des dépenses.",
-    "archived_notice_guest": "Cette liste est archivée. Rien ne peut être ajouté ni modifié."
+    "archived_notice_guest": "Cette liste est archivée. Rien ne peut être ajouté ni modifié.",
+    "spending_list": "Liste de dépenses",
+    "shopping_list_optional": "Liste de courses (facultatif)",
+    "no_shopping_list": "Aucune liste de courses",
+    "shopping_list_linked": "Liste de courses : :name"
 }

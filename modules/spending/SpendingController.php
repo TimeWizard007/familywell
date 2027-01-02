@@ -94,6 +94,7 @@ class SpendingController extends Controller
                 'category' => $s->category,
                 'note' => $s->note,
                 'store' => $s->store,
+                'shoppingList' => $s->shopping_list_name,
                 'payer' => $s->payer?->name ?? $s->payerGuest?->name,
                 'date' => $s->spent_at->toDateString(),
                 'list' => $eventName[$s->spend_event_id] ?? '',
@@ -159,6 +160,9 @@ class SpendingController extends Controller
             'canManageCategories' => $request->user()->can('manageMembers', Family::findOrFail(CurrentFamily::id())),
             'members' => Family::findOrFail(CurrentFamily::id())->members->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])->values(),
             'shops' => Spend::shopNames(), // shop picker suggestions (create-on-the-fly for new names)
+            'shopLogos' => Spend::shopLogos(),
+            'shoppingLists' => SpendShopping::listsForForm($request->user()),
+            'shoppingShops' => SpendShopping::shopsForForm(),
             // "This month at <shop>: …" hint under the quick-add shop picker: month-to-date per shop, in the
             // widget's currency, so the two figures agree (see MonthToDate::byShop).
             'shopTotals' => ['currency' => $monthCurrency, 'totals' => $monthRollup['byShop']],
@@ -593,6 +597,7 @@ class SpendingController extends Controller
             'activeShop' => $activeShop,
             'entries' => $entries,
             'entriesNext' => $entriesNext,
+            'shopLogos' => Spend::shopLogos(),
         ]);
     }
 
@@ -947,6 +952,7 @@ class SpendingController extends Controller
         $event = $this->event($event);
         abort_unless($this->access->canEdit($request->user(), $event), 403);
         $data = $this->validateSpend($request, $event);
+        $this->assertShoppingLinks($request, $data);
 
         $this->warnIfDuplicate($request, $data);
 
@@ -978,6 +984,7 @@ class SpendingController extends Controller
         $event = $this->event($spend->spend_event_id);
         abort_unless($this->access->canEdit($request->user(), $event), 403);
         $data = $this->validateSpend($request, $event, $spend->category);
+        $this->assertShoppingLinks($request, $data, $spend);
         $this->warnIfDuplicate($request, $data, $spend->id); // editing into a copy of another spend warns too
 
         $attributes = $this->spendAttributes($data, $event);
@@ -1015,7 +1022,9 @@ class SpendingController extends Controller
         $spend = Spend::findOrFail($spend);
         abort_unless($this->access->canEdit(request()->user(), $this->event($spend->spend_event_id)), 403);
         // Replicate keeps every attribute (currency, frozen base_amount, rate, date) except the id.
-        $spend->replicate()->save();
+        $copy = $spend->replicate();
+        $copy->idempotency_key = null;
+        $copy->save();
         Realtime::broadcast(new SpendingChanged((int) CurrentFamily::id()));
 
         return back();
@@ -1179,6 +1188,10 @@ class SpendingController extends Controller
     private function validateSpend(Request $request, SpendEvent $event, ?string $currentCategory = null): array
     {
         $participantKeys = array_keys($event->participantNames());
+        $request->merge([
+            'shopping_list_id' => $request->input('shopping_list_id') ?: null,
+            'shopping_shop_id' => $request->input('shopping_shop_id') ?: null,
+        ]);
 
         // Core spend fields (amount, currency, category, payer, source, note, shop, date) are shared with
         // the MCP tools via SpendEvent::spendRules(); the form adds receipts + the split on top.
@@ -1190,12 +1203,24 @@ class SpendingController extends Controller
             'receipts_thumb.*' => StoredImage::rasterRules(4096),
             'remove_receipt_ids' => ['nullable', 'array'], // ids of existing receipts to detach (on edit)
             'remove_receipt_ids.*' => ['integer'],
+            'shopping_list_id' => ['nullable', 'integer'],
+            'shopping_shop_id' => ['nullable', 'integer'],
             // How the spend splits: all (everyone), some (a subset), exact (per-person amounts).
             'split' => ['nullable', 'in:all,some,exact'],
             'shares' => ['nullable', 'array'],
             'shares.*.key' => ['required_with:shares', 'in:'.implode(',', $participantKeys)],
             'shares.*.amount' => ['nullable', 'numeric', 'min:0'],
         ]);
+    }
+
+    private function assertShoppingLinks(Request $request, array $data, ?Spend $existing = null): void
+    {
+        if (! SpendShopping::listIsValid($data['shopping_list_id'] ?? null, $request->user(), $existing)) {
+            throw ValidationException::withMessages(['shopping_list_id' => 'shopping_list_id']);
+        }
+        if (! SpendShopping::shopIsValid($data['shopping_shop_id'] ?? null, $existing)) {
+            throw ValidationException::withMessages(['shopping_shop_id' => 'shopping_shop_id']);
+        }
     }
 
     // Persist a spend's split override rows from the validated input. Amounts are stored in the spend's
@@ -1335,6 +1360,9 @@ class SpendingController extends Controller
                 // convert any base figure to a chosen display currency without another round-trip.
                 'rates' => Fx::ratesFrom($event->currency, self::CURRENCIES),
                 'shops' => Spend::shopNames(), // shop picker suggestions on the add/edit sheet
+                'shopLogos' => Spend::shopLogos(),
+                'shoppingLists' => SpendShopping::listsForForm(request()->user()),
+                'shoppingShops' => SpendShopping::shopsForForm(),
             ],
             // "This month at <shop>: …" hint under the add/edit sheet's shop picker. Family-wide (every
             // list this viewer can see, not just this one) and in the overview widget's currency, so the
@@ -1347,6 +1375,9 @@ class SpendingController extends Controller
                 'base_amount' => $s->base_amount, // converted to the event currency
                 'category' => $s->category,
                 'store' => $s->store,
+                'shoppingListId' => $s->shopping_list_id,
+                'shoppingList' => $s->shopping_list_name,
+                'shoppingShopId' => $s->shopping_shop_id,
                 'note' => $s->note,
                 'receipts' => $s->receipts->map(fn (SpendReceipt $r) => [
                     'id' => $r->id,

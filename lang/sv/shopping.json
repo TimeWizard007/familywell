@@ -468,5 +468,20 @@
     "department_block_shops_one": ":count butik listar fortfarande den här kategorin.",
     "department_block_shops_other": ":count butiksposter listar fortfarande den här kategorin.",
     "department_block_aliases_one": ":count kategorialias pekar fortfarande hit.",
-    "department_block_aliases_other": ":count kategorialias pekar fortfarande hit."
+    "department_block_aliases_other": ":count kategorialias pekar fortfarande hit.",
+    "logo_label": "Butikslogotyp",
+    "upload_logo": "Ladda upp logotyp",
+    "replace_logo": "Byt logotyp",
+    "remove_logo": "Ta bort logotyp",
+    "remove_logo_confirm": "Ta bort den här butikslogotypen? En känd varumärkeslogotyp används då igen.",
+    "logo_hint": "En egen logotyp stannar i familjen. Utan egen logotyp visas fortfarande den automatiska varumärkeslogotypen.",
+    "logo_custom": "Egen logotyp",
+    "logo_automatic": "Automatisk logotyp",
+    "finish_expense_title": "Lägga till en utgift?",
+    "finish_expense_hint": "Valfritt. Hoppa över för att avsluta handlingen utan att spara en utgift. Plånboksobjekt löses inte in här.",
+    "finish_expense_skip": "Hoppa över",
+    "finish_expense_save": "Spara utgift",
+    "finish_expense_amount": "Belopp",
+    "finish_expense_remember": "Kom ihåg den här utgiftslistan till nästa handling",
+    "finish_expense_error": "Utgiften kunde inte sparas. Du kan hoppa över och avsluta handlingen."
 }

@@ -468,5 +468,20 @@
     "department_block_shops_one": ":count winkel vermeldt deze categorie nog.",
     "department_block_shops_other": ":count winkelvermeldingen noemen deze categorie nog.",
     "department_block_aliases_one": ":count categoriealias wijst nog hierheen.",
-    "department_block_aliases_other": ":count categoriealiassen wijzen nog hierheen."
+    "department_block_aliases_other": ":count categoriealiassen wijzen nog hierheen.",
+    "logo_label": "Winkellogo",
+    "upload_logo": "Logo uploaden",
+    "replace_logo": "Logo vervangen",
+    "remove_logo": "Logo verwijderen",
+    "remove_logo_confirm": "Dit winkellogo verwijderen? Een bekend merklogo wordt daarna weer gebruikt.",
+    "logo_hint": "Een eigen logo blijft bij dit gezin. Zonder eigen logo blijft het automatische merklogo zichtbaar.",
+    "logo_custom": "Eigen logo",
+    "logo_automatic": "Automatisch logo",
+    "finish_expense_title": "Een uitgave toevoegen?",
+    "finish_expense_hint": "Optioneel. Sla over om de boodschappen te beëindigen zonder een uitgave op te slaan. Wallet-items worden hier niet ingewisseld.",
+    "finish_expense_skip": "Overslaan",
+    "finish_expense_save": "Uitgave opslaan",
+    "finish_expense_amount": "Bedrag",
+    "finish_expense_remember": "Deze uitgavenlijst onthouden voor de volgende boodschappen",
+    "finish_expense_error": "De uitgave kon niet worden opgeslagen. Je kunt overslaan en de boodschappen afronden."
 }

@@ -293,6 +293,9 @@ class ShoppingServiceProvider extends ServiceProvider
                 Route::get('/shops/none', [ShoppingController::class, 'shopNone'])->name('shops.none');
                 Route::get('/shops/{shop}', [ShoppingController::class, 'shopShow'])->name('shops.show');
                 Route::patch('/shops/{shop}', [ShoppingController::class, 'updateShop'])->name('shops.update');
+                Route::post('/shops/{shop}/logo', [ShoppingController::class, 'uploadShopLogo'])->name('shops.logo.upload');
+                Route::get('/shops/{shop}/logo', [ShoppingController::class, 'shopLogo'])->name('shops.logo');
+                Route::delete('/shops/{shop}/logo', [ShoppingController::class, 'deleteShopLogo'])->name('shops.logo.delete');
                 Route::post('/shops/{shop}/items', [ShoppingController::class, 'storeShopItem'])->name('shops.items.store');
                 Route::get('/shops/{shop}/aisles', [ShoppingController::class, 'shopAisles'])->name('shops.aisles');
                 Route::post('/shops/{shop}/aisles/ensure', [ShoppingController::class, 'ensureShopAisles'])->name('shops.aisles.ensure');

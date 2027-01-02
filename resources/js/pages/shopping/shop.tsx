@@ -7,6 +7,7 @@ import { DepartmentChips, type DepartmentOption } from '@/components/shopping/de
 import { GroupSelect } from '@/components/shopping/group-select';
 import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
+import { ShoppingExpensePrompt, useSpendingModuleOn } from '@/components/shopping/shopping-expense';
 import { hasRedeemableWallet, ShoppingWalletBar, ShoppingWalletReview, useWalletModuleOn } from '@/components/shopping/shopping-wallet';
 import { SelectionBar } from '@/components/shopping/selection-bar';
 import { ShopLogo } from '@/components/shopping/shop-logo';
@@ -16,10 +17,12 @@ import { createPortal } from 'react-dom';
 import { AisleEditor } from '@/components/aisle-editor';
 import { DuplicateWarning } from '@/components/duplicate-warning';
 import { Picker } from '@/components/picker';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
+import { compressImage, makeThumbnail } from '@/lib/compress-image';
 import { useOptimistic } from '@/hooks/use-optimistic';
 import AppLayout from '@/layouts/app-layout';
 import { useAddAction } from '@/lib/add-action';
@@ -53,7 +56,7 @@ type Item = {
     listId: number;
     listName: string;
 };
-type Shop = { id: number; name: string; icon: string; color: string; logo?: string | null };
+type Shop = { id: number; name: string; icon: string; color: string; logo?: string | null; automaticLogo?: string | null; hasCustomLogo?: boolean };
 type ListRef = { id: number; name: string };
 type Draft = {
     name: string;
@@ -312,26 +315,65 @@ export default function ShopDetail({
     };
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [aislesOpen, setAislesOpen] = useState(false);
+    const [removeLogoOpen, setRemoveLogoOpen] = useState(false);
+    const [logoBusy, setLogoBusy] = useState(false);
+    const logoInput = useRef<HTMLInputElement>(null);
     const [name, setName] = useState(shop.name);
     // Focus (shopping) mode: full-screen run through this shop's items. Auto-opens when arriving via a
     // store header's ?focus=1 deep link.
     const [focus, setFocus] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('focus') === '1');
     const [walletReview, setWalletReview] = useState(false);
+    const [expensePrompt, setExpensePrompt] = useState(false);
     const walletOn = useWalletModuleOn();
+    const spendingOn = useSpendingModuleOn();
     const sessionScope = `shop-${shop.id}`;
     const shopWalletName = virtual ? null : shop.name;
+    const shopListIds = [...new Set(serverItems.map((item) => item.listId))];
+    const shopListId = shopListIds.length === 1 ? shopListIds[0] : null;
+    const afterWallet = () => {
+        if (spendingOn) {
+            setExpensePrompt(true);
+            return;
+        }
+        setFocus(false);
+    };
     const finishShopping = async () => {
         if (walletOn && shopWalletName && (await hasRedeemableWallet(shopWalletName, shop.id, sessionScope))) {
             setWalletReview(true);
             return;
         }
-        setFocus(false);
+        afterWallet();
     };
     const saveName = () => {
         const n = name.trim();
         if (!n || n === shop.name) return;
         nameOpt.set(shop.id, n);
         void save('patch', route('shopping.shops.update', shop.id), { name: n }).then(() => nameOpt.clear(shop.id));
+    };
+    const uploadLogo = async (file: File | undefined) => {
+        if (!file) return;
+        setLogoBusy(true);
+        try {
+            const photo = await compressImage(file, 1_200_000);
+            const thumb = await makeThumbnail(file, 640);
+            router.post(
+                route('shopping.shops.logo.upload', shop.id),
+                { photo, photo_thumb: thumb ?? undefined },
+                { forceFormData: true, preserveScroll: true, onFinish: () => setLogoBusy(false) },
+            );
+        } catch {
+            setLogoBusy(false);
+        }
+    };
+    const removeLogo = () => {
+        setLogoBusy(true);
+        router.delete(route('shopping.shops.logo.delete', shop.id), {
+            preserveScroll: true,
+            onFinish: () => {
+                setLogoBusy(false);
+                setRemoveLogoOpen(false);
+            },
+        });
     };
 
     // Split into "to buy" (grouped by the shop's aisles, walk order) and a bought pile at the bottom.
@@ -489,7 +531,7 @@ export default function ShopDetail({
                     >
                         <ChevronLeft className="size-5" />
                     </Link>
-                    <ShopLogo name={shopTitle} logo={virtual ? null : shop.logo} className="size-10 rounded-xl" />
+                    <ShopLogo name={shopTitle} logo={virtual ? null : shop.logo} fallbackLogo={virtual ? null : shop.automaticLogo} className="size-10 rounded-xl" />
                     <div className="min-w-0 flex-1">
                         <h1 className="font-heading text-primary truncate text-2xl">{shopTitle}</h1>
                         <p className="text-muted-foreground text-sm">{t('shopping.to_buy', { n: remaining })}</p>
@@ -700,13 +742,30 @@ export default function ShopDetail({
                     sessionScope={sessionScope}
                     onSkip={() => {
                         setWalletReview(false);
-                        setFocus(false);
+                        afterWallet();
                     }}
                     onDone={() => {
                         setWalletReview(false);
-                        setFocus(false);
+                        afterWallet();
                     }}
                     onBack={() => setWalletReview(false)}
+                />
+            )}
+
+            {expensePrompt && (
+                <ShoppingExpensePrompt
+                    sessionScope={sessionScope}
+                    shopName={shopWalletName}
+                    shopId={virtual ? null : shop.id}
+                    shoppingListId={shopListId}
+                    onSkip={() => {
+                        setExpensePrompt(false);
+                        setFocus(false);
+                    }}
+                    onDone={() => {
+                        setExpensePrompt(false);
+                        setFocus(false);
+                    }}
                 />
             )}
 
@@ -873,6 +932,37 @@ export default function ShopDetail({
                         />
                         <p className="text-text-muted text-xs">{t('shopping.rename_hint')}</p>
                     </div>
+                    <div className="grid gap-2">
+                        <label className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{t('shopping.logo_label')}</label>
+                        <div className="flex items-center gap-3">
+                            <ShopLogo name={shop.name} logo={shop.logo} fallbackLogo={shop.automaticLogo} className="size-12 rounded-xl" />
+                            <p className="text-muted-foreground min-w-0 flex-1 text-sm">
+                                {shop.hasCustomLogo ? t('shopping.logo_custom') : t('shopping.logo_automatic')}
+                            </p>
+                        </div>
+                        <p className="text-text-muted text-xs">{t('shopping.logo_hint')}</p>
+                        <input
+                            ref={logoInput}
+                            type="file"
+                            accept="image/jpeg,image/png,image/gif,image/webp,image/bmp"
+                            hidden
+                            onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                void uploadLogo(file);
+                            }}
+                        />
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                            <Button type="button" variant="outline" className="min-h-11 flex-1" disabled={logoBusy} onClick={() => logoInput.current?.click()}>
+                                {shop.hasCustomLogo ? t('shopping.replace_logo') : t('shopping.upload_logo')}
+                            </Button>
+                            {shop.hasCustomLogo && (
+                                <Button type="button" variant="outline" className="min-h-11 flex-1" disabled={logoBusy} onClick={() => setRemoveLogoOpen(true)}>
+                                    {t('shopping.remove_logo')}
+                                </Button>
+                            )}
+                        </div>
+                    </div>
                     <Button
                         type="button"
                         variant="outline"
@@ -883,6 +973,17 @@ export default function ShopDetail({
                     </Button>
                 </div>
             </ResponsiveModal>
+            <ConfirmDialog
+                open={removeLogoOpen}
+                title={t('shopping.remove_logo')}
+                description={t('shopping.remove_logo_confirm')}
+                confirmLabel={t('shopping.remove_logo')}
+                cancelLabel={t('shopping.cancel')}
+                pending={logoBusy}
+                destructive
+                onCancel={() => setRemoveLogoOpen(false)}
+                onConfirm={removeLogo}
+            />
 
             {!virtual && (
                 <AisleEditor open={aislesOpen} onOpenChange={setAislesOpen} shopId={shop.id} shopName={shop.name} reloadKeys={['items', 'aisles']} />

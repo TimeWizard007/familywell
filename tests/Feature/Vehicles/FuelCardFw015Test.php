@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
 use App\Support\Translations;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Modules\Vehicles\FuelCard;
 use Modules\Vehicles\FuelCardPeriods;
@@ -51,6 +52,14 @@ function fw015Vehicle(User $actor, string $make, string $model, int $mileage = 1
 {
     return Vehicle::createFor($actor, ['make' => $make, 'model' => $model, 'current_mileage' => $mileage]);
 }
+
+beforeEach(function () {
+    Carbon::setTestNow(Carbon::parse('2026-12-20 12:00:00', 'UTC'));
+});
+
+afterEach(function () {
+    Carbon::setTestNow();
+});
 
 function fw015Fill(array $over = []): array
 {

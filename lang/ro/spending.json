@@ -4,7 +4,7 @@
     "home_currency": "Monedă principală",
     "create_event": "Creează eveniment",
     "no_events_empty": "Niciun eveniment de cheltuieli încă. Creează unul pentru a urmări costurile comune.",
-    "archived": "Arhivate",
+    "archived": "Arhivată",
     "restore_event": "Restaurează evenimentul",
     "stats": "Statistici",
     "stats_empty": "Nicio cheltuială încă, adaugă câteva și cifrele își vor spune povestea aici.",
@@ -207,7 +207,6 @@
     "archive_category": "Arhivează categoria",
     "restore_category": "Restaurează",
     "archived_categories": "Arhivate",
-    "archived": "Arhivată",
     "category_exists": "Familia ta are deja o categorie cu acest nume.",
     "category_archived_name": "Categoria este arhivată. Restaureaz-o din setările de cheltuieli.",
     "category_name_invalid": "Scrie un nume de categorie.",
@@ -273,5 +272,9 @@
     "confirm_delete_transfer": "Ștergi această plată? O poți restaura din Șterse recent timp de 30 de zile.",
     "list_archived": "Această listă este arhivată, deci nu se poate adăuga sau modifica nimic.",
     "archived_notice": "Această listă este arhivată. Dezarhiveaz-o ca să adaugi sau să modifici cheltuieli.",
-    "archived_notice_guest": "Această listă este arhivată. Nu se poate adăuga sau modifica nimic."
+    "archived_notice_guest": "Această listă este arhivată. Nu se poate adăuga sau modifica nimic.",
+    "spending_list": "Listă de cheltuieli",
+    "shopping_list_optional": "Listă de cumpărături (opțional)",
+    "no_shopping_list": "Fără listă de cumpărături",
+    "shopping_list_linked": "Listă de cumpărături: :name"
 }

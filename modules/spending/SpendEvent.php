@@ -189,6 +189,7 @@ class SpendEvent extends Model implements ProvidesGuestView, ProvidesPublicShare
         if (array_key_exists('store', $data)) {
             $attrs['store'] = trim((string) $data['store']) ?: null;
         }
+        $attrs += SpendShopping::columnsFromInput($data);
         // Monthly flag, likewise only when sent (guest forms don't know it). A value equal to the list's
         // setting is stored as null (= follow the list), so the forms can always send the toggle's visible
         // state and only a real deviation pins the expense. See the migration for why null = inherit.

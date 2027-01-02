@@ -468,5 +468,20 @@
     "department_block_shops_one": ":count Laden führt diese Kategorie noch.",
     "department_block_shops_other": ":count Ladeneinträge führen diese Kategorie noch.",
     "department_block_aliases_one": ":count Kategoriealias zeigt noch hierher.",
-    "department_block_aliases_other": ":count Kategoriealiase zeigen noch hierher."
+    "department_block_aliases_other": ":count Kategoriealiase zeigen noch hierher.",
+    "logo_label": "Geschäftslogo",
+    "upload_logo": "Logo hochladen",
+    "replace_logo": "Logo ersetzen",
+    "remove_logo": "Logo entfernen",
+    "remove_logo_confirm": "Dieses Geschäftslogo entfernen? Ein bekanntes Markenlogo wird danach wieder verwendet.",
+    "logo_hint": "Ein eigenes Logo bleibt in dieser Familie. Ohne eigenes Logo gilt weiter das automatische Markenlogo.",
+    "logo_custom": "Eigenes Logo",
+    "logo_automatic": "Automatisches Logo",
+    "finish_expense_title": "Ausgabe hinzufügen?",
+    "finish_expense_hint": "Optional. Überspringen beendet den Einkauf ohne Ausgabe. Wallet-Einträge werden hier nicht eingelöst.",
+    "finish_expense_skip": "Überspringen",
+    "finish_expense_save": "Ausgabe speichern",
+    "finish_expense_amount": "Betrag",
+    "finish_expense_remember": "Diese Ausgabenliste für den nächsten Einkauf merken",
+    "finish_expense_error": "Die Ausgabe konnte nicht gespeichert werden. Du kannst überspringen und den Einkauf beenden."
 }

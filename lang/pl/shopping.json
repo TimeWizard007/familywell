@@ -562,5 +562,20 @@
     "department_block_aliases_one": ":count alias kategorii nadal tu wskazuje.",
     "department_block_aliases_few": ":count aliasy kategorii nadal tu wskazują.",
     "department_block_aliases_many": ":count aliasów kategorii nadal tu wskazuje.",
-    "department_block_aliases_other": ":count aliasów kategorii nadal tu wskazuje."
+    "department_block_aliases_other": ":count aliasów kategorii nadal tu wskazuje.",
+    "logo_label": "Logo sklepu",
+    "upload_logo": "Dodaj logo",
+    "replace_logo": "Zmień logo",
+    "remove_logo": "Usuń logo",
+    "remove_logo_confirm": "Usunąć logo tego sklepu? Jeśli znane jest logo marki, pojawi się ono ponownie.",
+    "logo_hint": "Własne logo zostaje w tej rodzinie. Gdy nie ma własnego logo, nadal działa automatyczne logo marki.",
+    "logo_custom": "Własne logo",
+    "logo_automatic": "Logo automatyczne",
+    "finish_expense_title": "Dodać wydatek?",
+    "finish_expense_hint": "Opcjonalnie. Pomiń, żeby zakończyć zakupy bez zapisywania wydatku. Pozycje z Portfela nie są tu realizowane.",
+    "finish_expense_skip": "Pomiń",
+    "finish_expense_save": "Zapisz wydatek",
+    "finish_expense_amount": "Kwota",
+    "finish_expense_remember": "Zapamiętaj tę listę wydatków na kolejne zakupy",
+    "finish_expense_error": "Nie udało się zapisać wydatku. Możesz pominąć i zakończyć zakupy."
 }

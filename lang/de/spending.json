@@ -206,7 +206,6 @@
     "archive_category": "Kategorie archivieren",
     "restore_category": "Wiederherstellen",
     "archived_categories": "Archiviert",
-    "archived": "Archiviert",
     "category_exists": "Deine Familie hat bereits eine Kategorie mit diesem Namen.",
     "category_archived_name": "Diese Kategorie ist archiviert. Stelle sie in den Ausgaben-Einstellungen wieder her.",
     "category_name_invalid": "Gib einen Kategorienamen ein.",
@@ -272,5 +271,9 @@
     "confirm_delete_transfer": "Diese Zahlung löschen? Du kannst sie 30 Tage lang aus „Zuletzt gelöscht“ wiederherstellen.",
     "list_archived": "Diese Liste ist archiviert, daher kann nichts hinzugefügt oder geändert werden.",
     "archived_notice": "Diese Liste ist archiviert. Hol sie aus dem Archiv, um Ausgaben hinzuzufügen oder zu ändern.",
-    "archived_notice_guest": "Diese Liste ist archiviert. Es kann nichts hinzugefügt oder geändert werden."
+    "archived_notice_guest": "Diese Liste ist archiviert. Es kann nichts hinzugefügt oder geändert werden.",
+    "spending_list": "Ausgabenliste",
+    "shopping_list_optional": "Einkaufsliste (optional)",
+    "no_shopping_list": "Keine Einkaufsliste",
+    "shopping_list_linked": "Einkaufsliste: :name"
 }

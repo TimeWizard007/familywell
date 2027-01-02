@@ -4,7 +4,7 @@
     "home_currency": "Moeda principal",
     "create_event": "Criar evento",
     "no_events_empty": "Nenhum evento de gastos ainda. Crie um para começar a acompanhar os custos compartilhados.",
-    "archived": "Arquivado",
+    "archived": "Arquivada",
     "restore_event": "Restaurar evento",
     "stats": "Estatísticas",
     "stats_empty": "Nenhum gasto ainda. Adicione alguns e os números vão contar a história aqui.",
@@ -206,7 +206,6 @@
     "archive_category": "Arquivar categoria",
     "restore_category": "Restaurar",
     "archived_categories": "Arquivadas",
-    "archived": "Arquivada",
     "category_exists": "A sua família já tem uma categoria com este nome.",
     "category_archived_name": "Essa categoria está arquivada. Restaure-a nas definições de despesas.",
     "category_name_invalid": "Escreva um nome de categoria.",
@@ -272,5 +271,9 @@
     "confirm_delete_transfer": "Excluir este pagamento? Você pode restaurá-lo na Lixeira por 30 dias.",
     "list_archived": "Esta lista está arquivada, então nada pode ser adicionado ou alterado.",
     "archived_notice": "Esta lista está arquivada. Desarquive para adicionar ou alterar despesas.",
-    "archived_notice_guest": "Esta lista está arquivada. Nada pode ser adicionado ou alterado."
+    "archived_notice_guest": "Esta lista está arquivada. Nada pode ser adicionado ou alterado.",
+    "spending_list": "Lista de despesas",
+    "shopping_list_optional": "Lista de compras (opcional)",
+    "no_shopping_list": "Sem lista de compras",
+    "shopping_list_linked": "Lista de compras: :name"
 }
