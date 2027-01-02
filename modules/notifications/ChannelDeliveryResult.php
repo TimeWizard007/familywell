@@ -18,10 +18,15 @@ final class ChannelDeliveryResult
         return $this->inAppStatus === 'persisted';
     }
 
+    public function inAppSettled(): bool
+    {
+        return in_array($this->inAppStatus, ['persisted', 'skipped'], true);
+    }
+
     /** In-app is stored and push is terminal. Provider acceptance is not device receipt. */
     public function complete(): bool
     {
-        return $this->inAppPersisted() && in_array($this->pushStatus, [
+        return $this->inAppSettled() && in_array($this->pushStatus, [
             'skipped',
             'no_subscription',
             'accepted',
@@ -31,12 +36,12 @@ final class ChannelDeliveryResult
 
     public function retryable(): bool
     {
-        return $this->inAppPersisted() && $this->pushStatus === 'temporary_failure' && $this->lastPushError !== 'retry_exhausted';
+        return $this->inAppSettled() && $this->pushStatus === 'temporary_failure' && $this->lastPushError !== 'retry_exhausted';
     }
 
     public function stopped(): bool
     {
-        return $this->complete() || ($this->inAppPersisted() && $this->lastPushError === 'retry_exhausted');
+        return $this->complete() || ($this->inAppSettled() && $this->lastPushError === 'retry_exhausted');
     }
 
     /** @return array<string, mixed> */

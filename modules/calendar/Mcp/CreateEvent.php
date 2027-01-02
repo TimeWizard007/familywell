@@ -33,7 +33,8 @@ class CreateEvent extends Tool
 
     public function handle(Request $request): Response|ResponseFactory
     {
-        $e = CalendarEvent::createFor($this->user(), CalendarEvent::validated(CalendarData::input($request->all())));
+        $input = CalendarData::input($request->all());
+        $e = CalendarEvent::createFor($this->user(), CalendarEvent::validated($input) + array_intersect_key($input, array_flip(['visibility', 'viewer_ids'])));
 
         return Response::structured(CalendarData::payload($e->fresh(), fn ($p) => $this->url($p)));
     }

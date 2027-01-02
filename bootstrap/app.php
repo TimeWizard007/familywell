@@ -93,7 +93,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Stripe can't send a CSRF token; the webhook authenticates by its Stripe-Signature instead.
         // Sign in with Apple POSTs back from appleid.apple.com (no token possible); it's protected by the
         // OAuth state in its own encrypted cookie instead (see App\Support\Auth\SocialLogin).
-        $middleware->validateCsrfTokens(except: ['stripe/webhook', 'auth/apple/callback']);
+        $middleware->validateCsrfTokens(except: ['stripe/webhook', 'auth/apple/callback', 'internal/calendar-reminder-mail']);
 
         $middleware->alias([
             'module' => EnsureModuleEnabled::class,

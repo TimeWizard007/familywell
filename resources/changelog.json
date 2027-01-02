@@ -1,5 +1,30 @@
 [
     {
+        "version": "1.34",
+        "date": "2027-01-02",
+        "items": [
+            {
+                "module": "calendar",
+                "title": "Choose who can see an event",
+                "text": "When you add or edit an event, pick Private, Whole family, or Selected people. Participants stay separate and do not get access on their own.",
+                "href": "/m/calendar"
+            },
+            {
+                "module": "calendar",
+                "title": "Share reminders with the people who can see the event",
+                "text": "Add reminders while you create or edit an event. Shared reminders can go to you, the whole family, or selected people. Each person can still keep personal reminders and mute the shared ones.",
+                "href": "/m/calendar"
+            },
+            {
+                "module": "calendar",
+                "title": "Turn on email reminders if you want them",
+                "text": "Calendar reminders can arrive in the app, as a phone push, or by email. Email stays off until you turn it on in Settings, Notifications.",
+                "href": "/settings/notifications"
+            }
+        ],
+        "fixes": []
+    },
+    {
         "version": "1.33",
         "date": "2027-01-02",
         "items": [

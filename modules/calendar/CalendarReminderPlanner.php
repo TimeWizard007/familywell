@@ -13,18 +13,16 @@ final class CalendarReminderPlanner
         if (! CalendarReminders::schemaReady()) {
             return;
         }
-        CalendarEventUserReminder::withoutGlobalScopes()
-            ->select('event_id')
-            ->distinct()
-            ->orderBy('event_id')
-            ->chunk(100, function ($rows) {
-                foreach ($rows as $row) {
-                    $event = CalendarEvent::withoutGlobalScopes()->find($row->event_id);
-                    if ($event) {
-                        self::planEvent($event);
-                    }
-                }
-            });
+        $eventIds = CalendarEventUserReminder::withoutGlobalScopes()->distinct()->pluck('event_id');
+        if (CalendarSharedReminders::schemaReady()) {
+            $eventIds = $eventIds->merge(CalendarEventSharedReminder::withoutGlobalScopes()->distinct()->pluck('event_id'));
+        }
+        foreach ($eventIds->unique()->sort()->values() as $eventId) {
+            $event = CalendarEvent::withoutGlobalScopes()->find($eventId);
+            if ($event) {
+                self::planEvent($event);
+            }
+        }
     }
 
     public static function planEvent(CalendarEvent $event): void
@@ -69,6 +67,31 @@ final class CalendarReminderPlanner
                     continue;
                 }
                 self::ensurePending($reminder, $event, $start, $fire, $key);
+            }
+        }
+
+        if (CalendarSharedReminders::schemaReady()) {
+            $shared = CalendarEventSharedReminder::withoutGlobalScopes()->where('event_id', $event->id)->get();
+            foreach ($shared as $reminder) {
+                foreach (CalendarSharedReminders::eligibleRecipientIds($event, $reminder) as $userId) {
+                    $settings = CalendarReminderSettings::withoutGlobalScopes()
+                        ->where('family_id', $familyId)
+                        ->where('user_id', $userId)
+                        ->first();
+                    $hour = (int) ($settings->all_day_hour ?? CalendarReminderSettings::DEFAULT_ALL_DAY_HOUR);
+                    foreach ($starts as $start) {
+                        $fire = CalendarReminders::fireAt($event, $start, (int) $reminder->offset_minutes, $hour, $tz);
+                        $key = self::sharedDeliveryKey((int) $reminder->id, $userId, $start);
+                        $wanted[$key] = true;
+                        if ($fire->lt(CarbonImmutable::parse($reminder->created_at)->utc())) {
+                            continue;
+                        }
+                        if ($fire->lt($nowUtc->subHours(CalendarReminders::CATCH_UP_HOURS))) {
+                            continue;
+                        }
+                        self::ensureSharedPending($reminder, $event, $userId, $start, $fire, $key);
+                    }
+                }
             }
         }
 
@@ -123,6 +146,11 @@ final class CalendarReminderPlanner
         return 'cer:'.$reminderId.':'.$occurrenceKey;
     }
 
+    public static function sharedDeliveryKey(int $sharedReminderId, int $userId, string $occurrenceKey): string
+    {
+        return 'ces:'.$sharedReminderId.':'.$userId.':'.$occurrenceKey;
+    }
+
     private static function ensurePending(
         CalendarEventUserReminder $reminder,
         CalendarEvent $event,
@@ -149,6 +177,44 @@ final class CalendarReminderPlanner
                 'event_id' => $event->id,
                 'reminder_id' => $reminder->id,
                 'user_id' => $reminder->user_id,
+                'occurrence_key' => $occurrenceKey,
+                'delivery_key' => $key,
+                'fire_at' => $fireUtc,
+                'status' => CalendarReminderDelivery::STATUS_PENDING,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // Concurrent planner already inserted this delivery.
+        }
+    }
+
+    private static function ensureSharedPending(
+        CalendarEventSharedReminder $reminder,
+        CalendarEvent $event,
+        int $userId,
+        string $occurrenceKey,
+        CarbonImmutable $fireUtc,
+        string $key,
+    ): void {
+        $existing = CalendarReminderDelivery::withoutGlobalScopes()->where('delivery_key', $key)->first();
+        if ($existing) {
+            if ($existing->status === CalendarReminderDelivery::STATUS_SENT) {
+                return;
+            }
+            $existing->forceFill([
+                'fire_at' => $fireUtc,
+                'status' => CalendarReminderDelivery::STATUS_PENDING,
+                'sent_at' => null,
+            ])->save();
+
+            return;
+        }
+        try {
+            CalendarReminderDelivery::withoutGlobalScopes()->create([
+                'family_id' => $event->family_id,
+                'event_id' => $event->id,
+                'reminder_id' => null,
+                'shared_reminder_id' => $reminder->id,
+                'user_id' => $userId,
                 'occurrence_key' => $occurrenceKey,
                 'delivery_key' => $key,
                 'fire_at' => $fireUtc,

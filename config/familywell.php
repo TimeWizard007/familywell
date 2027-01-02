@@ -61,4 +61,8 @@ return [
 
     // "Rather run it yourself?" on the onboarding's plan step. Empty hides the line.
     'self_hosting_url' => env('SELF_HOSTING_URL', 'https://github.com/bvdr/familywell#self-hosting'),
+
+    // Production scheduler cannot reach SMTP. Reminder email is handed to the app container instead.
+    'calendar_mail_handoff' => (bool) env('CALENDAR_MAIL_HANDOFF', false),
+    'internal_url' => env('FAMILYWELL_INTERNAL_URL', 'http://familywell-app:8000'),
 ];

@@ -10,7 +10,18 @@ export type EventReminders = {
     muted: boolean;
     allDayHour: number;
     presets: number[];
+    shared?: {
+        id: number;
+        offset: number;
+        recipientMode: string;
+        recipientIds: number[];
+        channels: { in_app: boolean; push: boolean; email: boolean };
+    }[];
+    sharedMuted?: boolean;
+    canConfigureShared?: boolean;
 };
+
+export const REMINDER_PRESETS = [0, 5, 15, 30, 60, 120, 1440, 10080, 20160];
 
 export function reminderLabel(minutes: number, t: ReturnType<typeof useT>): string {
     if (minutes === 0) return t('calendar.reminder_at_start');
@@ -28,58 +39,89 @@ export function EventReminders({ eventId, reminders }: { eventId: number; remind
     const unused = reminders.presets.filter((n) => !reminders.offsets.includes(n));
 
     return (
-        <SettingsGroup label={t('calendar.reminders')}>
-            <SettingsRow
-                icon={Bell}
-                title={t('calendar.reminder_only_you')}
-                sub={t('calendar.reminder_only_you_hint')}
-            />
-            {reminders.offsets.length === 0 ? (
-                <SettingsRow title={t('calendar.reminders_none')} />
-            ) : (
-                reminders.offsets.map((offset) => (
-                    <SettingsRow
-                        key={offset}
-                        title={reminderLabel(offset, t)}
-                        right={
+        <>
+            <SettingsGroup label={t('calendar.reminders_shared')}>
+                {(reminders.shared ?? []).length === 0 ? (
+                    <SettingsRow title={t('calendar.reminders_shared_none')} />
+                ) : (
+                    (reminders.shared ?? []).map((row) => <SettingsRow key={row.id} icon={Bell} title={reminderLabel(row.offset, t)} />)
+                )}
+                <SettingsRow
+                    title={t('calendar.reminder_mute_shared')}
+                    right={
+                        <SettingsSwitch
+                            on={!!reminders.sharedMuted}
+                            onToggle={() =>
+                                router.patch(
+                                    `/m/calendar/events/${eventId}/reminders`,
+                                    { shared_muted: !reminders.sharedMuted },
+                                    { preserveScroll: true },
+                                )
+                            }
+                            label={t('calendar.reminder_mute_shared')}
+                        />
+                    }
+                />
+            </SettingsGroup>
+            <SettingsGroup label={t('calendar.reminders_mine')}>
+                <SettingsRow icon={Bell} title={t('calendar.reminder_only_you')} sub={t('calendar.reminder_only_you_hint')} />
+                {reminders.offsets.length === 0 ? (
+                    <SettingsRow title={t('calendar.reminders_none')} />
+                ) : (
+                    reminders.offsets.map((offset) => (
+                        <SettingsRow
+                            key={offset}
+                            title={reminderLabel(offset, t)}
+                            right={
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                        save(
+                                            reminders.offsets.filter((n) => n !== offset),
+                                            reminders.muted,
+                                        )
+                                    }
+                                >
+                                    {t('calendar.reminder_remove')}
+                                </Button>
+                            }
+                        />
+                    ))
+                )}
+                {unused.length > 0 && reminders.offsets.length < 5 && (
+                    <div data-scroll-x className="flex gap-2 overflow-x-auto px-4 py-3">
+                        {unused.map((offset) => (
                             <Button
+                                key={offset}
                                 type="button"
                                 size="sm"
-                                variant="ghost"
-                                onClick={() => save(reminders.offsets.filter((n) => n !== offset), reminders.muted)}
+                                variant="outline"
+                                className="shrink-0"
+                                onClick={() =>
+                                    save(
+                                        [...reminders.offsets, offset].sort((a, b) => a - b),
+                                        reminders.muted,
+                                    )
+                                }
                             >
-                                {t('calendar.reminder_remove')}
+                                {reminderLabel(offset, t)}
                             </Button>
-                        }
-                    />
-                ))
-            )}
-            {unused.length > 0 && reminders.offsets.length < 5 && (
-                <div data-scroll-x className="flex gap-2 overflow-x-auto px-4 py-3">
-                    {unused.map((offset) => (
-                        <Button
-                            key={offset}
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="shrink-0"
-                            onClick={() => save([...reminders.offsets, offset].sort((a, b) => a - b), reminders.muted)}
-                        >
-                            {reminderLabel(offset, t)}
-                        </Button>
-                    ))}
-                </div>
-            )}
-            <SettingsRow
-                title={t('calendar.reminder_mute_event')}
-                right={
-                    <SettingsSwitch
-                        on={reminders.muted}
-                        onToggle={() => save(reminders.offsets, !reminders.muted)}
-                        label={t('calendar.reminder_mute_event')}
-                    />
-                }
-            />
-        </SettingsGroup>
+                        ))}
+                    </div>
+                )}
+                <SettingsRow
+                    title={t('calendar.reminder_mute_event')}
+                    right={
+                        <SettingsSwitch
+                            on={reminders.muted}
+                            onToggle={() => save(reminders.offsets, !reminders.muted)}
+                            label={t('calendar.reminder_mute_event')}
+                        />
+                    }
+                />
+            </SettingsGroup>
+        </>
     );
 }

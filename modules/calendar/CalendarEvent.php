@@ -291,9 +291,11 @@ class CalendarEvent extends Model
         $event = static::create(self::onlyColumns($data) + ['created_by' => $user->id]);
         $event->shares()->create(['user_id' => $user->id, 'role' => 'owner']);
         $event->syncLinks($data);
-        CalendarReminders::applyDefaults($event, $user);
+        if (isset($data['visibility'])) {
+            CalendarEventVisibility::apply($event, $user, (string) $data['visibility'], $data['viewer_ids'] ?? []);
+        }
         // Push to everyone who can see it (the "Calendar changes" category), never the person who made it.
-        Notify::toAccessOf($event, 'calendar', $user->id, 'Calendar', "{$user->name} added {$event->title} on {$event->start_date->format('D j M')}", $event->url());
+        Notify::toAccessOf($event->fresh() ?? $event, 'calendar', $user->id, 'Calendar', "{$user->name} added {$event->title} on {$event->start_date->format('D j M')}", $event->url());
 
         return $event;
     }
@@ -307,6 +309,9 @@ class CalendarEvent extends Model
         $data = self::validated(array_merge($this->formValues(), $input));
         $this->update(self::onlyColumns($data));
         $this->syncLinks(array_intersect_key($data, array_flip(array_keys($input))));
+        if ($actor && array_key_exists('visibility', $input)) {
+            CalendarEventVisibility::apply($this, $actor, (string) $input['visibility'], $input['viewer_ids'] ?? []);
+        }
 
         $moved = $this->wasChanged(['start_date', 'end_date', 'start_time', 'end_time']);
         if ($moved || $this->wasChanged(['repeat', 'repeat_interval', 'repeat_until'])) {
@@ -593,6 +598,7 @@ class CalendarEvent extends Model
             'people' => $this->people(),
             'project' => $project ? ['id' => $project->id, 'name' => $project->name, 'url' => "/m/projects/{$project->id}"] : null,
             'visibility' => $this->visibility(),
+            'viewer_ids' => CalendarEventVisibility::viewerIds($this),
             'url' => "/m/calendar/events/{$this->id}",
         ];
     }

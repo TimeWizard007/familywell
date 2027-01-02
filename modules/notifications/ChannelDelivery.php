@@ -31,17 +31,25 @@ final class ChannelDelivery
         array $data = [],
         array $actions = [],
         ?array $prior = null,
+        ?array $channels = null,
     ): ChannelDeliveryResult {
+        $wantInApp = $channels['in_app'] ?? true;
+        $wantPushChannel = $channels['push'] ?? true;
         $already = ($prior['in_app_status'] ?? null) === 'persisted' && ! empty($prior['in_app_notification_id']);
         $notificationId = $already ? (string) $prior['in_app_notification_id'] : null;
         $attempts = (int) ($prior['push_attempts'] ?? 0);
 
-        $wantsPush = $user->wantsPush($category);
+        if (! $wantInApp && ! $already) {
+            $already = true;
+            $notificationId = $notificationId ?: null;
+        }
+
+        $wantsPush = $wantPushChannel && $user->wantsPush($category);
         $fake = Notification::getFacadeRoot() instanceof NotificationFake;
         PushReportLog::reset();
         try {
             if (! $already) {
-                Notification::send([$user], new PushAlert($title, $body, $url, $category, '/icons/icon-192.png', $data, $actions));
+                Notification::send([$user], new PushAlert($title, $body, $url, $category, '/icons/icon-192.png', $data, $actions, pushOnly: ! $wantInApp));
                 $notificationId = $fake
                     ? ($notificationId ?: '00000000-0000-4000-8000-000000000001')
                     : $user->notifications()->latest('created_at')->value('id');
@@ -66,12 +74,13 @@ final class ChannelDelivery
             return self::temporary($notificationId, max(1, $attempts + 1), 'push_exception');
         }
 
+        $inAppStatus = $wantInApp || ($prior['in_app_status'] ?? null) === 'persisted' ? 'persisted' : 'skipped';
         if (! $wantsPush) {
-            return new ChannelDeliveryResult('persisted', $notificationId, 'skipped', $attempts, null, null);
+            return new ChannelDeliveryResult($inAppStatus, $notificationId, 'skipped', $attempts, null, null);
         }
 
         if ($user->pushSubscriptions()->count() === 0 && PushReportLog::all() === []) {
-            return new ChannelDeliveryResult('persisted', $notificationId, 'no_subscription', $attempts, null, null);
+            return new ChannelDeliveryResult($inAppStatus, $notificationId, 'no_subscription', $attempts, null, null);
         }
 
         $attempts++;

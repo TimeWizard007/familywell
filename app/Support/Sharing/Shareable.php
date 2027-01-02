@@ -40,7 +40,12 @@ trait Shareable
     {
         return $query->where(fn (Builder $q) => $q
             ->whereDoesntHave('shareSetting', fn (Builder $s) => $s->where('visibility', '!=', 'family'))
-            ->orWhereHas('shares', fn (Builder $s) => $s->where('user_id', $userId)));
+            ->orWhere(fn (Builder $invited) => $invited
+                ->whereHas('shareSetting', fn (Builder $s) => $s->where('visibility', 'invited'))
+                ->whereHas('shares', fn (Builder $s) => $s->where('user_id', $userId)))
+            ->orWhere(fn (Builder $private) => $private
+                ->whereHas('shareSetting', fn (Builder $s) => $s->where('visibility', 'private'))
+                ->whereHas('shares', fn (Builder $s) => $s->where('user_id', $userId)->where('role', 'owner'))));
     }
 
     public function visibility(): string

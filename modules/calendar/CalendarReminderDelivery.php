@@ -20,7 +20,7 @@ class CalendarReminderDelivery extends Model
     protected $table = 'calendar_event_reminder_deliveries';
 
     protected $fillable = [
-        'family_id', 'event_id', 'reminder_id', 'user_id', 'occurrence_key',
+        'family_id', 'event_id', 'reminder_id', 'shared_reminder_id', 'user_id', 'occurrence_key',
         'delivery_key', 'fire_at', 'status', 'sent_at',
     ];
 

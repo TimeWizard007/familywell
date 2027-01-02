@@ -4,6 +4,8 @@ use App\Models\Family;
 use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
 use Modules\Calendar\CalendarEvent;
 
 // Shared by Calendar tests (EventsTest + later Calendar test files in this task's series).
@@ -32,5 +34,14 @@ if (! function_exists('trip')) {
         return CalendarEvent::createFor($by, CalendarEvent::validated($over + [
             'title' => 'Grecia', 'start_date' => '2026-07-17', 'end_date' => '2026-07-25',
         ]));
+    }
+}
+
+if (! function_exists('freezeAt')) {
+    function freezeAt(string $when, string $tz = 'UTC'): void
+    {
+        $instant = CarbonImmutable::parse($when, $tz);
+        CarbonImmutable::setTestNow($instant);
+        Carbon::setTestNow($instant);
     }
 }

@@ -75,11 +75,11 @@ final class CalendarReminders
         return $out;
     }
 
-    /** @return array{offsets: list<int>, muted: bool, allDayHour: int, presets: list<int>} */
+    /** @return array<string, mixed> */
     public static function payload(CalendarEvent $event, User $user): array
     {
         if (! self::schemaReady()) {
-            return ['offsets' => [], 'muted' => false, 'allDayHour' => CalendarReminderSettings::DEFAULT_ALL_DAY_HOUR, 'presets' => self::PRESETS];
+            return ['offsets' => [], 'muted' => false, 'allDayHour' => CalendarReminderSettings::DEFAULT_ALL_DAY_HOUR, 'presets' => self::PRESETS, 'shared' => [], 'sharedMuted' => false, 'canConfigureShared' => false];
         }
         $offsets = CalendarEventUserReminder::query()
             ->where('event_id', $event->id)
@@ -94,20 +94,12 @@ final class CalendarReminders
             'muted' => CalendarEventReminderMute::query()->where('event_id', $event->id)->where('user_id', $user->id)->exists(),
             'allDayHour' => (int) CalendarReminderSettings::forUser($user)->all_day_hour,
             'presets' => self::PRESETS,
-        ];
+        ] + CalendarSharedReminders::payload($event, $user);
     }
 
     public static function applyDefaults(CalendarEvent $event, User $user): void
     {
-        if (! self::schemaReady()) {
-            return;
-        }
-        $settings = CalendarReminderSettings::forUser($user, (int) $event->family_id);
-        $offsets = self::normalizeOffsets($settings->default_offsets ?? []);
-        if ($offsets === []) {
-            return;
-        }
-        self::replace($event, $user, $offsets, false);
+        // HOME.8: defaults are only a proposal. Creating an event must not activate reminders.
     }
 
     /** @param  list<int>  $offsets */
