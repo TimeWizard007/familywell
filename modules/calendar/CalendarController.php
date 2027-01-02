@@ -114,7 +114,8 @@ class CalendarController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        CalendarEvent::createFor($request->user(), CalendarEvent::validated($request->all()));
+        $event = CalendarEvent::createFor($request->user(), CalendarEvent::validated($request->all()) + $request->only(['visibility', 'viewer_ids']));
+        CalendarEventExtras::apply($event, $request->user(), $request->all(), true);
 
         return back();
     }
@@ -228,13 +229,14 @@ class CalendarController extends Controller
     {
         abort_unless($this->access->canView($request->user(), $event), 403);
 
-        return response()->json($event->toPayload());
+        return response()->json($event->toPayload() + ['reminders' => CalendarReminders::payload($event, $request->user())]);
     }
 
     public function update(Request $request, CalendarEvent $event): RedirectResponse
     {
         abort_unless($this->access->canEdit($request->user(), $event), 403);
-        $event->applyUpdate($request->only([...CalendarEvent::COLUMNS, 'people', 'project_id']), $request->user());
+        $event->applyUpdate($request->only([...CalendarEvent::COLUMNS, 'people', 'project_id', 'visibility', 'viewer_ids']), $request->user());
+        CalendarEventExtras::apply($event->fresh() ?? $event, $request->user(), $request->all(), false);
 
         return back();
     }

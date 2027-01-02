@@ -33,6 +33,8 @@ final class CalendarData
             'people' => $s->array()->items($s->object(['type' => $s->string()->description('user = a family member, person = a contact.')->enum(['user', 'person']), 'id' => $s->integer()->description('The member id (get_family) or contact id (contacts_list).')]))
                 ->description('Family members (type user, ids from get_family) and contacts (type person, ids from contacts_list).'),
             'project_id' => $s->integer()->description('Project to link it to, from projects_list.'),
+            'visibility' => $s->string()->description('family, invited or private.')->enum(['family', 'invited', 'private']),
+            'viewer_ids' => $s->array()->items($s->integer())->description('Family member ids who can see an invited event.'),
         ];
     }
 

@@ -13,12 +13,14 @@ export function Segmented<T extends string>({
     onChange,
     ariaLabel,
     disabled = false,
+    wrap = false,
 }: {
     options: SegmentedOption<T>[];
     value: T;
     onChange: (next: T) => void;
     ariaLabel?: string;
     disabled?: boolean;
+    wrap?: boolean;
 }) {
     const move = (e: KeyboardEvent<HTMLDivElement>) => {
         const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
@@ -33,7 +35,7 @@ export function Segmented<T extends string>({
             role="radiogroup"
             aria-label={ariaLabel}
             onKeyDown={move}
-            className={`bg-surface border-border grid gap-1 rounded-full border p-1 ${disabled ? 'opacity-60' : ''}`}
+            className={`bg-surface border-border grid gap-1 border p-1 ${wrap ? 'rounded-2xl' : 'rounded-full'} ${disabled ? 'opacity-60' : ''}`}
             style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
         >
             {options.map((o, i) => {
@@ -49,10 +51,10 @@ export function Segmented<T extends string>({
                         tabIndex={tabStop ? 0 : -1}
                         disabled={disabled}
                         onClick={() => onChange(o.value)}
-                        className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed ${on ? 'bg-accent-strong text-accent-strong-foreground' : 'text-primary'}`}
+                        className={`inline-flex min-w-0 items-center justify-center gap-1.5 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed ${wrap ? 'rounded-xl px-2' : 'rounded-full px-3'} ${on ? 'bg-accent-strong text-accent-strong-foreground' : 'text-primary'}`}
                     >
                         {o.icon && <o.icon className="size-4 shrink-0" />}
-                        <span className="truncate">{o.label}</span>
+                        <span className={wrap ? 'text-center leading-tight' : 'truncate'}>{o.label}</span>
                     </button>
                 );
             })}

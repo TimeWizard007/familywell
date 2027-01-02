@@ -7,6 +7,8 @@ use App\Support\Sharing\ShareableRegistry;
 use App\Support\Sharing\ShareAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Modules\Calendar\CalendarEvent;
+use Modules\Calendar\CalendarEventVisibility;
 use Modules\Notifications\Notify;
 
 // Generic management for any shareable entity, addressed as {type}/{id}. Only the entity's owner may
@@ -19,7 +21,15 @@ class ShareController extends Controller
     public function visibility(Request $request, string $type, int $id)
     {
         $entity = $this->manageable($type, $id);
-        $entity->setVisibility($request->validate(['visibility' => 'required|in:family,invited,private'])['visibility']);
+        $visibility = $request->validate(['visibility' => 'required|in:family,invited,private'])['visibility'];
+        if ($type === 'calendar_event' && $entity instanceof CalendarEvent && $visibility !== 'invited') {
+            CalendarEventVisibility::apply($entity, $request->user(), $visibility);
+        } else {
+            $entity->setVisibility($visibility);
+            if ($visibility === 'private') {
+                $entity->shares()->where('role', '!=', 'owner')->delete();
+            }
+        }
 
         return back();
     }

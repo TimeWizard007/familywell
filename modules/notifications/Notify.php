@@ -96,8 +96,9 @@ class Notify
         array $data = [],
         array $actions = [],
         ?array $prior = null,
+        ?array $channels = null,
     ): ChannelDeliveryResult {
-        return ChannelDelivery::deliver($user, $category, $title, $body, $url, $data, $actions, $prior);
+        return ChannelDelivery::deliver($user, $category, $title, $body, $url, $data, $actions, $prior, $channels);
     }
 
     // Convenience: notify everyone who can access $entity.

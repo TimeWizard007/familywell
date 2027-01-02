@@ -212,7 +212,22 @@ export default function CalendarEvent({
 
                 {/* Who, which project, repeat, notes: one group (tapping a row edits the event). */}
                 <SettingsGroup>
-                    {/* Who: the faces and "Whole family" / the names; its own row so the words get the width. */}
+                    <SettingsRow
+                        icon={Users}
+                        title={t('calendar.visibility')}
+                        value={
+                            <span className="text-primary font-semibold">
+                                {event.visibility === 'private'
+                                    ? t('calendar.visibility_private')
+                                    : event.visibility === 'invited'
+                                      ? t('calendar.visibility_selected')
+                                      : t('calendar.visibility_family')}
+                            </span>
+                        }
+                        onClick={canEdit ? () => setSharing(true) : undefined}
+                        right={<span />}
+                    />
+                    {/* Participants: faces and names. Visibility is a separate row above. */}
                     <button
                         type="button"
                         onClick={edit}
@@ -220,7 +235,7 @@ export default function CalendarEvent({
                         className="flex min-h-14 w-full items-center gap-3.5 border-b px-4 py-3 text-left"
                     >
                         <Users className="text-primary size-5 shrink-0" />
-                        <span className="text-primary shrink-0 text-[17px]">{t('calendar.who')}</span>
+                        <span className="text-primary shrink-0 text-[17px]">{t('calendar.whos_going')}</span>
                         <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
                             <span className="flex shrink-0 -space-x-1.5">
                                 {event.people.slice(0, 4).map((p) => (
@@ -316,7 +331,7 @@ export default function CalendarEvent({
                     open={editing !== false}
                     onOpenChange={(v) => setEditing(v ? 'details' : false)}
                     pickDate={editing === 'dates'}
-                    event={{ ...event, project: event.project ? { id: event.project.id } : null }}
+                    event={{ ...event, project: event.project ? { id: event.project.id } : null, reminders }}
                     defaultDate={event.start_date}
                     members={members}
                     contacts={contacts}

@@ -6,7 +6,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
 // Resolves a user's effective role on a shareable entity, and the abilities that follow.
-// Precedence: an explicit share row wins; otherwise the visibility default applies.
+// Private is owner-only. Otherwise an explicit share row wins; then the visibility default applies.
 class ShareAccess
 {
     private const RANK = ['viewer' => 1, 'editor' => 2, 'owner' => 3];
@@ -24,18 +24,25 @@ class ShareAccess
             return null;
         }
 
-        // Explicit grant always wins (this is also how the creator gets 'owner').
+        $visibility = method_exists($entity, 'visibility') ? $entity->visibility() : 'family';
         $explicit = $entity->shares()->where('user_id', $user->id)->value('role');
+
+        // Private is owner-only. A leftover grant must not reopen it, and family administrators get no bypass.
+        if ($visibility === 'private') {
+            return $explicit === 'owner' ? 'owner' : null;
+        }
+
+        // Explicit grant always wins (this is also how the creator gets 'owner').
         if ($explicit) {
             return $explicit;
         }
 
         // Default from visibility. `family` => any member of the entity's family is an editor.
-        if ($entity->visibility() === 'family') {
+        if ($visibility === 'family') {
             return 'editor';
         }
 
-        return null; // invited / private with no explicit share, or outside the family
+        return null; // invited with no explicit share, or outside the family
     }
 
     public function canView(?User $user, Model $entity): bool

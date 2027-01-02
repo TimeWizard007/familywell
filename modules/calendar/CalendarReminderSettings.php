@@ -17,12 +17,15 @@ class CalendarReminderSettings extends Model
 
     protected $table = 'calendar_reminder_settings';
 
-    protected $fillable = ['family_id', 'user_id', 'all_day_hour', 'default_offsets', 'muted'];
+    protected $fillable = ['family_id', 'user_id', 'all_day_hour', 'default_offsets', 'muted', 'channel_in_app', 'channel_push', 'channel_email'];
 
     protected $casts = [
         'all_day_hour' => 'integer',
         'default_offsets' => 'array',
         'muted' => 'boolean',
+        'channel_in_app' => 'boolean',
+        'channel_push' => 'boolean',
+        'channel_email' => 'boolean',
     ];
 
     public static function forUser(User $user, ?int $familyId = null): self
@@ -39,10 +42,13 @@ class CalendarReminderSettings extends Model
             'all_day_hour' => self::DEFAULT_ALL_DAY_HOUR,
             'default_offsets' => [],
             'muted' => false,
+            'channel_in_app' => true,
+            'channel_push' => true,
+            'channel_email' => false,
         ]);
     }
 
-    /** @return array{allDayHour: int, defaultOffsets: list<int>, muted: bool} */
+    /** @return array{allDayHour: int, defaultOffsets: list<int>, muted: bool, channels: array{in_app: bool, push: bool, email: bool}} */
     public static function payload(User $user): array
     {
         $row = self::forUser($user);
@@ -51,6 +57,11 @@ class CalendarReminderSettings extends Model
             'allDayHour' => (int) $row->all_day_hour,
             'defaultOffsets' => CalendarReminders::normalizeOffsets($row->default_offsets ?? []),
             'muted' => (bool) $row->muted,
+            'channels' => [
+                'in_app' => $row->channel_in_app ?? true,
+                'push' => $row->channel_push ?? true,
+                'email' => (bool) ($row->channel_email ?? false),
+            ],
         ];
     }
 
@@ -75,6 +86,14 @@ class CalendarReminderSettings extends Model
             }
             $allowed['muted'] = $patch['muted'];
         }
+        foreach (['channel_in_app', 'channel_push', 'channel_email'] as $channel) {
+            if (array_key_exists($channel, $patch)) {
+                if (! is_bool($patch[$channel])) {
+                    throw ValidationException::withMessages([$channel => $channel]);
+                }
+                $allowed[$channel] = $patch[$channel];
+            }
+        }
         if ($allowed === []) {
             throw ValidationException::withMessages(['settings' => 'settings']);
         }
@@ -88,6 +107,9 @@ class CalendarReminderSettings extends Model
                     'all_day_hour' => self::DEFAULT_ALL_DAY_HOUR,
                     'default_offsets' => [],
                     'muted' => false,
+                    'channel_in_app' => true,
+                    'channel_push' => true,
+                    'channel_email' => false,
                 ]);
                 $locked = static::query()->whereKey($locked->id)->lockForUpdate()->first();
             }

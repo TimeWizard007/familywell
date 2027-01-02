@@ -10,6 +10,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Modules\Calendar\CalendarEvent;
+use Modules\Calendar\CalendarEventVisibility;
 
 #[IsDestructive]
 class UpdateEvent extends Tool
@@ -36,6 +37,9 @@ class UpdateEvent extends Tool
             return $this->notFound('Event');
         }
         $e->applyUpdate(CalendarData::input(collect($request->all())->except('id')->all()), $this->user());
+        if ($request->get('visibility')) {
+            CalendarEventVisibility::apply($e->fresh() ?? $e, $this->user(), (string) $request->get('visibility'), (array) $request->get('viewer_ids', []));
+        }
 
         return Response::structured(CalendarData::payload($e->fresh(), fn ($p) => $this->url($p)));
     }

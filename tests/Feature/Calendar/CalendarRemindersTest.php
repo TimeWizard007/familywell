@@ -22,13 +22,6 @@ afterEach(function () {
     Carbon::setTestNow();
 });
 
-function freezeAt(string $when, string $tz = 'UTC'): void
-{
-    $instant = CarbonImmutable::parse($when, $tz);
-    CarbonImmutable::setTestNow($instant);
-    Carbon::setTestNow($instant);
-}
-
 it('registers calendar reminders as their own push category', function () {
     calendarFamily();
 
@@ -76,7 +69,7 @@ it('rejects reminder changes from someone who cannot view the event', function (
     ])->assertForbidden();
 });
 
-it('applies a creator default only to that creator', function () {
+it('does not activate creator reminder defaults unless they are confirmed', function () {
     [, $users] = calendarFamily();
     actingAs($users[0])->patch('/m/calendar/reminder-settings', [
         'default_offsets' => [60],
@@ -92,8 +85,21 @@ it('applies a creator default only to that creator', function () {
     ])->assertSessionHasNoErrors();
 
     $event = CalendarEvent::query()->where('title', 'Dentist')->firstOrFail();
-    expect(CalendarReminders::payload($event, $users[0])['offsets'])->toBe([60])
+    expect(CalendarReminders::payload($event, $users[0])['offsets'])->toBe([])
         ->and(CalendarReminders::payload($event, $users[1])['offsets'])->toBe([]);
+
+    actingAs($users[0])->post('/m/calendar/events', [
+        'title' => 'Dentist confirmed',
+        'start_date' => '2026-07-20',
+        'end_date' => '2026-07-20',
+        'start_time' => '10:00',
+        'end_time' => '11:00',
+        'personal_offsets' => [60],
+    ])->assertSessionHasNoErrors();
+
+    $confirmed = CalendarEvent::query()->where('title', 'Dentist confirmed')->firstOrFail();
+    expect(CalendarReminders::payload($confirmed, $users[0])['offsets'])->toBe([60])
+        ->and(CalendarReminders::payload($confirmed, $users[1])['offsets'])->toBe([]);
 });
 
 it('sends a timed reminder once to the subscriber and not to other viewers', function () {

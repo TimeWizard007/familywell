@@ -323,6 +323,10 @@ class CalendarServiceProvider extends ServiceProvider
             ->get('/calendar/feed/{token}.ics', [CalendarFeedController::class, 'show'])
             ->where('token', '[A-Za-z0-9]+')
             ->name('calendar.feed');
+
+        // Scheduler-to-app reminder mail. HMAC + backend-only; Traefik-forwarded requests are rejected.
+        Route::post('/internal/calendar-reminder-mail', CalendarReminderMailController::class)
+            ->middleware('throttle:60,1');
     }
 
     // Self-gate for listeners/providers: providers boot for every family (rule 2 of the hooks pattern).

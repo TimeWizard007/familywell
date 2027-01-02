@@ -1,13 +1,16 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Check, ChevronRight, Clock, Contact, FolderKanban, Plus, Repeat, Sun } from 'lucide-react';
 import { useState } from 'react';
 
 import { DatePick } from '@/components/add-details';
 import { stripe } from '@/components/calendar/agenda';
+import { REMINDER_PRESETS, reminderLabel } from '@/components/calendar/event-reminders';
 import { DayIcon, EVENT_ICONS, ICON_GROUPS, IconGrid, iconsFor, isDrawnIcon } from '@/components/day-icon';
 import { MemberAvatar } from '@/components/member-avatar';
 import { Picker } from '@/components/picker';
+import { Segmented } from '@/components/segmented';
 import { SettingsSwitch } from '@/components/settings-ui';
+import { Button } from '@/components/ui/button';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { CATEGORY_COLORS, personKey, type CalCategory, type CalPerson } from '@/lib/calendar';
 import { appLocale, useT } from '@/lib/i18n';
@@ -30,6 +33,21 @@ export type EventForm = {
     repeat_until: string | null;
     people: CalPerson[];
     project: { id: number } | null;
+    visibility?: string;
+    viewer_ids?: number[];
+    reminders?: {
+        offsets: number[];
+        shared?: { offset: number; recipientMode: string; recipientIds: number[]; channels: { in_app: boolean; push: boolean; email: boolean } }[];
+        presets: number[];
+        canConfigureShared?: boolean;
+    };
+};
+
+type SharedDraft = {
+    offset: number;
+    recipientMode: 'me' | 'family' | 'selected';
+    recipientIds: number[];
+    channels: { in_app: boolean; push: boolean; email: boolean };
 };
 
 type Named = { id: number; name: string };
@@ -70,6 +88,8 @@ const blank = (day: string): EventForm => ({
     repeat_until: null,
     people: [],
     project: null,
+    visibility: 'family',
+    viewer_ids: [],
 });
 
 // Create / edit an event (design j6QDy4 C4, C12-C14). Keyboard-safe ResponsiveModal (pinned header + the button pinned
@@ -100,7 +120,18 @@ export function EventSheet({
     preset?: Partial<EventForm>; // a new event's starting values (right-click › Trip starting <day>: all day, Trips)
 }) {
     const t = useT();
+    const me = usePage<{ auth: { user: { id: number } } }>().props.auth.user.id;
     const [f, setF] = useState<EventForm>(event ?? { ...blank(defaultDate), ...preset });
+    const [personalOffsets, setPersonalOffsets] = useState<number[]>(event?.reminders?.offsets ?? []);
+    const [sharedReminders, setSharedReminders] = useState<SharedDraft[]>(
+        (event?.reminders?.shared ?? []).map((row) => ({
+            offset: row.offset,
+            recipientMode: (row.recipientMode as SharedDraft['recipientMode']) || 'me',
+            recipientIds: row.recipientIds,
+            channels: row.channels,
+        })),
+    );
+    const [remindersOpen, setRemindersOpen] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
     const [view, setView] = useState<View>('form');
@@ -134,6 +165,16 @@ export function EventSheet({
         setWasOpen(open);
         if (open) {
             setF(event ?? { ...blank(defaultDate), ...preset });
+            setPersonalOffsets(event?.reminders?.offsets ?? []);
+            setSharedReminders(
+                (event?.reminders?.shared ?? []).map((row) => ({
+                    offset: row.offset,
+                    recipientMode: (row.recipientMode as SharedDraft['recipientMode']) || 'me',
+                    recipientIds: row.recipientIds,
+                    channels: row.channels,
+                })),
+            );
+            setRemindersOpen(!!event?.reminders && ((event.reminders.offsets?.length ?? 0) > 0 || (event.reminders.shared?.length ?? 0) > 0));
             setErrors({});
             setView('form');
             setMoreIcons(false);
@@ -197,6 +238,19 @@ export function EventSheet({
             repeat_until: f.repeat === 'none' ? null : f.repeat_until,
             people: f.people.map(({ type, id }) => ({ type, id })),
             project_id: f.project?.id ?? null,
+            visibility: f.visibility ?? 'family',
+            viewer_ids: f.visibility === 'invited' ? (f.viewer_ids ?? []) : [],
+            ...(remindersOpen
+                ? {
+                      personal_offsets: personalOffsets,
+                      shared_reminders: sharedReminders.map((row) => ({
+                          offset: row.offset,
+                          recipient_mode: f.visibility === 'private' ? 'me' : row.recipientMode,
+                          recipient_ids: row.recipientIds,
+                          channels: row.channels,
+                      })),
+                  }
+                : {}),
         };
         // preserveState: the server redirects back to the same page; without it the index remounts and
         // openNewOnArrival() would re-read ?new=1 and pop the sheet open again.
@@ -527,6 +581,57 @@ export function EventSheet({
                 {err('end_time')}
                 {err('repeat_until')}
 
+                <section className="flex flex-col gap-2">
+                    <h3 className="text-primary text-sm font-semibold">{t('calendar.visibility')}</h3>
+                    <Segmented
+                        wrap
+                        ariaLabel={t('calendar.visibility')}
+                        value={(f.visibility ?? 'family') as 'private' | 'family' | 'invited'}
+                        onChange={(visibility) =>
+                            set({
+                                visibility,
+                                viewer_ids:
+                                    visibility === 'invited'
+                                        ? f.viewer_ids?.length
+                                            ? f.viewer_ids
+                                            : members.map((m) => m.id).filter((id) => id !== me)
+                                        : [],
+                            })
+                        }
+                        options={[
+                            { value: 'private', label: t('calendar.visibility_private') },
+                            { value: 'family', label: t('calendar.visibility_family') },
+                            { value: 'invited', label: t('calendar.visibility_selected') },
+                        ]}
+                    />
+                    {f.visibility === 'invited' && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            {members.map((m) => {
+                                const on = (f.viewer_ids ?? []).includes(m.id) || m.id === me;
+                                return (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        aria-pressed={on}
+                                        aria-label={m.name}
+                                        disabled={m.id === me}
+                                        onClick={() =>
+                                            set({
+                                                viewer_ids: (f.viewer_ids ?? []).includes(m.id)
+                                                    ? (f.viewer_ids ?? []).filter((id) => id !== m.id)
+                                                    : [...(f.viewer_ids ?? []), m.id],
+                                            })
+                                        }
+                                        className={`rounded-full ${on ? 'ring-primary ring-offset-background ring-2 ring-offset-2' : 'opacity-60'}`}
+                                    >
+                                        <MemberAvatar userId={m.id} name={m.name} className="size-10 text-sm" />
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+
                 {users.length + others.length > 0 && (
                     <section className="flex flex-col gap-2">
                         <h3 className="text-primary text-sm font-semibold">{t('calendar.whos_going')}</h3>
@@ -561,6 +666,143 @@ export function EventSheet({
                             />
                         )}
                         {err('people')}
+                    </section>
+                )}
+
+                {!remindersOpen ? (
+                    <button
+                        type="button"
+                        onClick={() => setRemindersOpen(true)}
+                        className="border-border text-primary flex items-center gap-1.5 self-start rounded-full border px-4 py-2 text-sm font-semibold"
+                    >
+                        <Plus className="size-4" /> {t('calendar.reminders')}
+                    </button>
+                ) : (
+                    <section className="flex flex-col gap-3">
+                        <h3 className="text-primary text-sm font-semibold">{t('calendar.reminders_shared')}</h3>
+                        {sharedReminders.map((row, index) => (
+                            <div key={`${row.offset}-${index}`} className="bg-surface-card flex flex-col gap-2 rounded-2xl border px-4 py-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-primary font-semibold">{reminderLabel(row.offset, t)}</span>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => setSharedReminders(sharedReminders.filter((_, i) => i !== index))}
+                                    >
+                                        {t('calendar.reminder_remove')}
+                                    </Button>
+                                </div>
+                                {f.visibility !== 'private' && (
+                                    <Segmented
+                                        wrap
+                                        ariaLabel={t('calendar.reminder_recipients')}
+                                        value={row.recipientMode}
+                                        onChange={(recipientMode) =>
+                                            setSharedReminders(
+                                                sharedReminders.map((item, i) =>
+                                                    i === index
+                                                        ? {
+                                                              ...item,
+                                                              recipientMode,
+                                                              recipientIds:
+                                                                  recipientMode === 'family'
+                                                                      ? members.map((m) => m.id)
+                                                                      : recipientMode === 'me'
+                                                                        ? [me]
+                                                                        : item.recipientIds.length
+                                                                          ? item.recipientIds
+                                                                          : members.map((m) => m.id),
+                                                          }
+                                                        : item,
+                                                ),
+                                            )
+                                        }
+                                        options={[
+                                            { value: 'me', label: t('calendar.reminder_only_me') },
+                                            { value: 'family', label: t('calendar.visibility_family') },
+                                            { value: 'selected', label: t('calendar.visibility_selected') },
+                                        ]}
+                                    />
+                                )}
+                                <div className="flex flex-wrap gap-2">
+                                    {(
+                                        [
+                                            ['in_app', 'calendar.channel_in_app'],
+                                            ['push', 'calendar.channel_push'],
+                                            ['email', 'calendar.channel_email'],
+                                        ] as const
+                                    ).map(([key, label]) => (
+                                        <Button
+                                            key={key}
+                                            type="button"
+                                            size="sm"
+                                            variant={row.channels[key] ? 'default' : 'outline'}
+                                            className="shrink-0"
+                                            onClick={() =>
+                                                setSharedReminders(
+                                                    sharedReminders.map((item, i) =>
+                                                        i === index ? { ...item, channels: { ...item.channels, [key]: !item.channels[key] } } : item,
+                                                    ),
+                                                )
+                                            }
+                                        >
+                                            {t(label)}
+                                        </Button>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                        {sharedReminders.length < 5 && (
+                            <div data-scroll-x className="flex gap-2 overflow-x-auto">
+                                {(event?.reminders?.presets ?? REMINDER_PRESETS).map((offset) => (
+                                    <Button
+                                        key={offset}
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="shrink-0"
+                                        onClick={() =>
+                                            setSharedReminders([
+                                                ...sharedReminders,
+                                                {
+                                                    offset,
+                                                    recipientMode:
+                                                        f.visibility === 'private' ? 'me' : f.visibility === 'invited' ? 'selected' : 'family',
+                                                    recipientIds:
+                                                        f.visibility === 'invited' ? [me, ...(f.viewer_ids ?? [])] : members.map((m) => m.id),
+                                                    channels: { in_app: true, push: true, email: false },
+                                                },
+                                            ])
+                                        }
+                                    >
+                                        {reminderLabel(offset, t)}
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
+                        <h3 className="text-primary text-sm font-semibold">{t('calendar.reminders_mine')}</h3>
+                        <div data-scroll-x className="flex gap-2 overflow-x-auto">
+                            {(event?.reminders?.presets ?? REMINDER_PRESETS).map((offset) => {
+                                const on = personalOffsets.includes(offset);
+                                return (
+                                    <Button
+                                        key={offset}
+                                        type="button"
+                                        size="sm"
+                                        variant={on ? 'default' : 'outline'}
+                                        className="shrink-0"
+                                        onClick={() =>
+                                            setPersonalOffsets(
+                                                on ? personalOffsets.filter((n) => n !== offset) : [...personalOffsets, offset].sort((a, b) => a - b),
+                                            )
+                                        }
+                                    >
+                                        {reminderLabel(offset, t)}
+                                    </Button>
+                                );
+                            })}
+                        </div>
                     </section>
                 )}
 

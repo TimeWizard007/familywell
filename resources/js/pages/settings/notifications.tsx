@@ -1,8 +1,8 @@
+import { reminderLabel } from '@/components/calendar/event-reminders';
+import { Button } from '@/components/ui/button';
 import { Head, router, usePage } from '@inertiajs/react';
 import { Bell, Fuel, Send, Smartphone, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { reminderLabel } from '@/components/calendar/event-reminders';
-import { Button } from '@/components/ui/button';
 
 import { SettingsGroup, SettingsPage, SettingsRow, SettingsSwitch } from '@/components/settings-ui';
 import { MODULES } from '@/components/your-modules';
@@ -11,12 +11,24 @@ import { useT } from '@/lib/i18n';
 import { iosNeedsInstall, isSubscribed, pushSupported, savePushPrefs, sendTestPush, subscribeToPush, unsubscribeFromPush } from '@/lib/push';
 
 type Category = { id: string; label: string; icon: string; on: boolean };
-type CalendarReminders = { allDayHour: number; defaultOffsets: number[]; muted: boolean; presets: number[] };
+type CalendarReminders = {
+    allDayHour: number;
+    defaultOffsets: number[];
+    muted: boolean;
+    presets: number[];
+    channels?: { in_app: boolean; push: boolean; email: boolean };
+};
 
 // Notifications (design M6): one switch for push on this device, then one per category. The server only sends the
 // categories of modules the family has on (plus non-module ones like "Shared with me"). Push is per device; the
 // categories are per person, saved through PATCH /push/prefs as before.
-export default function Notifications({ categories, calendarReminders = null }: { categories: Category[]; calendarReminders?: CalendarReminders | null }) {
+export default function Notifications({
+    categories,
+    calendarReminders = null,
+}: {
+    categories: Category[];
+    calendarReminders?: CalendarReminders | null;
+}) {
     const t = useT();
     const vapidPublicKey = (usePage().props as { vapidPublicKey?: string }).vapidPublicKey ?? '';
     const [prefs, setPrefs] = useState<Record<string, boolean>>(() => Object.fromEntries(categories.map((c) => [c.id, c.on])));
@@ -63,7 +75,15 @@ export default function Notifications({ categories, calendarReminders = null }: 
 
     // Module categories use the module's own name and icon (translated, like the nav); the rest are named here.
     const label = (c: Category) =>
-        MODULES[c.id] ? t(`nav.${c.id}`) : c.id === 'sharing' ? t('notifications.shared_with_me') : c.id === 'fuel_cards' ? t('vehicles.fuel_cards') : c.id === 'calendar_reminders' ? t('notifications.calendar_reminders') : c.label;
+        MODULES[c.id]
+            ? t(`nav.${c.id}`)
+            : c.id === 'sharing'
+              ? t('notifications.shared_with_me')
+              : c.id === 'fuel_cards'
+                ? t('vehicles.fuel_cards')
+                : c.id === 'calendar_reminders'
+                  ? t('notifications.calendar_reminders')
+                  : c.label;
     const icon = (c: Category) => MODULES[c.id]?.icon ?? (c.id === 'sharing' ? UserPlus : c.id === 'fuel_cards' ? Fuel : Bell);
     const blocked = !supported || needsInstall;
 
@@ -128,7 +148,11 @@ export default function Notifications({ categories, calendarReminders = null }: 
                                         value={calendarReminders.allDayHour}
                                         aria-label={t('calendar.reminder_all_day_hour')}
                                         onChange={(e) =>
-                                            router.patch('/m/calendar/reminder-settings', { all_day_hour: Number(e.target.value) }, { preserveScroll: true })
+                                            router.patch(
+                                                '/m/calendar/reminder-settings',
+                                                { all_day_hour: Number(e.target.value) },
+                                                { preserveScroll: true },
+                                            )
                                         }
                                     >
                                         {Array.from({ length: 24 }, (_, hour) => (
@@ -139,13 +163,36 @@ export default function Notifications({ categories, calendarReminders = null }: 
                                     </select>
                                 }
                             />
+                            {(
+                                [
+                                    ['channel_in_app', 'calendar.channel_in_app', calendarReminders.channels?.in_app ?? true],
+                                    ['channel_push', 'calendar.channel_push', calendarReminders.channels?.push ?? true],
+                                    ['channel_email', 'calendar.channel_email', calendarReminders.channels?.email ?? false],
+                                ] as const
+                            ).map(([key, label, on]) => (
+                                <SettingsRow
+                                    key={key}
+                                    title={t(label)}
+                                    right={
+                                        <SettingsSwitch
+                                            on={on}
+                                            onToggle={() => router.patch('/m/calendar/reminder-settings', { [key]: !on }, { preserveScroll: true })}
+                                            label={t(label)}
+                                        />
+                                    }
+                                />
+                            ))}
                             <SettingsRow
                                 title={t('calendar.reminder_mute_all')}
                                 right={
                                     <SettingsSwitch
                                         on={calendarReminders.muted}
                                         onToggle={() =>
-                                            router.patch('/m/calendar/reminder-settings', { muted: !calendarReminders.muted }, { preserveScroll: true })
+                                            router.patch(
+                                                '/m/calendar/reminder-settings',
+                                                { muted: !calendarReminders.muted },
+                                                { preserveScroll: true },
+                                            )
                                         }
                                         label={t('calendar.reminder_mute_all')}
                                     />
