@@ -1,5 +1,24 @@
 [
     {
+        "version": "1.33",
+        "date": "2027-01-02",
+        "items": [
+            {
+                "module": "calendar",
+                "title": "Get a reminder before an event",
+                "text": "Open an event and add your own reminders, including at the start or minutes, hours, days or weeks before. Other people who can see the event keep their own settings. All-day events use your morning hour, 9:00 unless you change it.",
+                "href": "/m/calendar"
+            },
+            {
+                "module": "wallet",
+                "title": "See Wallet as tiles or a list",
+                "text": "Wallet still opens as tiles. Switch to a compact list if you prefer. The choice stays with you on every device. Search, filters and favorites stay as they are.",
+                "href": "/m/wallet"
+            }
+        ],
+        "fixes": []
+    },
+    {
         "version": "1.32",
         "date": "2027-01-01",
         "items": [

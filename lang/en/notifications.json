@@ -24,5 +24,6 @@
     "push_test_sent": "Sent",
     "push_per_device": "Push is per device: turn it on wherever you want alerts. What you're notified about applies everywhere.",
     "notify_me_about": "Notify me about",
-    "muted_note": "Turning one off stops the push. It still shows in your in-app notifications."
+    "muted_note": "Turning one off stops the push. It still shows in your in-app notifications.",
+    "calendar_reminders": "Calendar reminders"
 }

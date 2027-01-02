@@ -10,6 +10,8 @@
     "filter_all": "Alle",
     "view_active": "Actief",
     "view_history": "Geschiedenis",
+    "view_list": "Lijst",
+    "view_tiles": "Tegels",
     "empty_history": "Nog geen geschiedenis",
     "empty_history_hint": "Gebruikte, opgebruikte en verlopen items blijven hier.",
     "empty": "Nog niets hier",

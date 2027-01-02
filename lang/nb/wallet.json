@@ -10,6 +10,8 @@
     "filter_all": "Alle",
     "view_active": "Aktive",
     "view_history": "Historikk",
+    "view_list": "Liste",
+    "view_tiles": "Fliser",
     "empty_history": "Ingen historikk ennå",
     "empty_history_hint": "Brukte, oppbrukte og utløpte elementer blir her.",
     "empty": "Ingenting her ennå",

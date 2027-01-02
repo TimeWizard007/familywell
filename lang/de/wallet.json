@@ -10,6 +10,8 @@
     "filter_all": "Alle",
     "view_active": "Aktiv",
     "view_history": "Verlauf",
+    "view_list": "Liste",
+    "view_tiles": "Kacheln",
     "empty_history": "Noch kein Verlauf",
     "empty_history_hint": "Eingelöste, aufgebrauchte und abgelaufene Einträge bleiben hier.",
     "empty": "Noch nichts hier",

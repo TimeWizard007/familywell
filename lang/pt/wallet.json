@@ -10,6 +10,8 @@
     "filter_all": "Todos",
     "view_active": "Ativos",
     "view_history": "Histórico",
+    "view_list": "Lista",
+    "view_tiles": "Mosaico",
     "empty_history": "Ainda sem histórico",
     "empty_history_hint": "Itens usados, esgotados e expirados ficam aqui.",
     "empty": "Ainda não há nada aqui",

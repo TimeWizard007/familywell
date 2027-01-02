@@ -26,5 +26,6 @@
     "push_test_sent": "Wysłano",
     "push_per_device": "Push jest na urządzenie: włącz go tam, gdzie chcesz alerty. To, o czym dostajesz powiadomienia, obowiązuje wszędzie.",
     "notify_me_about": "Powiadamiaj mnie o",
-    "muted_note": "Wyłączenie zatrzymuje push. W powiadomieniach w aplikacji i tak to widać."
+    "muted_note": "Wyłączenie zatrzymuje push. W powiadomieniach w aplikacji i tak to widać.",
+    "calendar_reminders": "Przypomnienia kalendarza"
 }

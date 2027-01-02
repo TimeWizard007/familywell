@@ -24,5 +24,6 @@
     "push_test_sent": "Enviada",
     "push_per_device": "Los avisos son por dispositivo: actívalos donde quieras recibirlos. Sobre qué te avisamos vale en todos.",
     "notify_me_about": "Avisarme de",
-    "muted_note": "Desactivar uno detiene el aviso push. Seguirá apareciendo en las notificaciones de la app."
+    "muted_note": "Desactivar uno detiene el aviso push. Seguirá apareciendo en las notificaciones de la app.",
+    "calendar_reminders": "Recordatorios del calendario"
 }

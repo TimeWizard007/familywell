@@ -24,5 +24,6 @@
     "push_test_sent": "Enviada",
     "push_per_device": "As notificações push são por dispositivo: ativa-as onde quiseres alertas. Sobre o que és notificado vale em todos.",
     "notify_me_about": "Avisar-me sobre",
-    "muted_note": "Desligar um para só a notificação push. Continua a aparecer nas notificações da app."
+    "muted_note": "Desligar um para só a notificação push. Continua a aparecer nas notificações da app.",
+    "calendar_reminders": "Lembretes do calendário"
 }

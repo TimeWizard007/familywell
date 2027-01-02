@@ -25,5 +25,6 @@
     "push_test_sent": "Trimisă",
     "push_per_device": "Notificările push sunt per dispozitiv: pornește-le oriunde vrei alerte. Despre ce ești anunțat se aplică peste tot.",
     "notify_me_about": "Anunță-mă despre",
-    "muted_note": "Dacă oprești una, nu mai primești push. Apare în continuare în notificările din aplicație."
+    "muted_note": "Dacă oprești una, nu mai primești push. Apare în continuare în notificările din aplicație.",
+    "calendar_reminders": "Memento-uri din calendar"
 }

@@ -58,11 +58,15 @@ class CalendarEvent extends Model
         static::softDeleted(function (self $e) {
             Task::whereIn('id', $e->taskIds())->update(['deleted_at' => $e->deleted_at]);
             Task::whereIn('parent_id', $e->taskIds())->update(['deleted_at' => $e->deleted_at]);
+            CalendarReminderPlanner::cancelPendingForEvent((int) $e->id);
         });
         static::restoring(function (self $e) {
             $ids = $e->taskIds();
             Task::onlyTrashed()->where('deleted_at', $e->deleted_at)
                 ->where(fn ($q) => $q->whereIn('id', $ids)->orWhereIn('parent_id', $ids))->update(['deleted_at' => null]);
+        });
+        static::restored(function (self $e) {
+            CalendarReminderPlanner::planEvent($e);
         });
     }
 
@@ -287,6 +291,7 @@ class CalendarEvent extends Model
         $event = static::create(self::onlyColumns($data) + ['created_by' => $user->id]);
         $event->shares()->create(['user_id' => $user->id, 'role' => 'owner']);
         $event->syncLinks($data);
+        CalendarReminders::applyDefaults($event, $user);
         // Push to everyone who can see it (the "Calendar changes" category), never the person who made it.
         Notify::toAccessOf($event, 'calendar', $user->id, 'Calendar', "{$user->name} added {$event->title} on {$event->start_date->format('D j M')}", $event->url());
 
@@ -304,6 +309,10 @@ class CalendarEvent extends Model
         $this->syncLinks(array_intersect_key($data, array_flip(array_keys($input))));
 
         $moved = $this->wasChanged(['start_date', 'end_date', 'start_time', 'end_time']);
+        if ($moved || $this->wasChanged(['repeat', 'repeat_interval', 'repeat_until'])) {
+            CalendarReminderPlanner::cancelPendingForEvent((int) $this->id);
+            CalendarReminderPlanner::planEvent($this);
+        }
         if ($actor && ($moved || $this->wasChanged('title'))) {
             $when = $this->start_date->format('D j M').($this->start_time ? ' '.substr((string) $this->start_time, 0, 5) : '');
             $body = $moved ? "{$actor->name} moved {$this->title} to {$when}" : "{$actor->name} updated {$this->title}";

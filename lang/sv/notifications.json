@@ -24,5 +24,6 @@
     "push_test_sent": "Skickad",
     "push_per_device": "Push gäller per enhet: slå på det där du vill få notiser. Vad du får notiser om gäller överallt.",
     "notify_me_about": "Meddela mig om",
-    "muted_note": "Stänger du av en stoppas bara pushnotisen. Den syns fortfarande bland notiserna i appen."
+    "muted_note": "Stänger du av en stoppas bara pushnotisen. Den syns fortfarande bland notiserna i appen.",
+    "calendar_reminders": "Kalenderpåminnelser"
 }

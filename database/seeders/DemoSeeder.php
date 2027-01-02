@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Calendar\CalendarEvent;
+use Modules\Calendar\CalendarReminders;
+use Modules\Calendar\CalendarReminderSettings;
 use Modules\Calendar\CalendarSubscription;
 use Modules\Calendar\CalendarSubscriptionEvent;
 use Modules\Contacts\Person;
@@ -1006,6 +1008,16 @@ class DemoSeeder extends Seeder
         $sarah = $this->u['Sarah'];
         $day = fn (int $offset) => $this->today->copy()->addDays($offset)->toDateString();
         $users = fn (string ...$names) => array_map(fn ($n) => ['type' => 'user', 'id' => $this->u[$n]->id], $names);
+        if (CalendarReminders::schemaReady()) {
+            CalendarReminderSettings::query()->updateOrCreate(
+                ['family_id' => CurrentFamily::id(), 'user_id' => $sarah->id],
+                ['all_day_hour' => 9, 'default_offsets' => [60], 'muted' => false],
+            );
+            CalendarReminderSettings::query()->updateOrCreate(
+                ['family_id' => CurrentFamily::id(), 'user_id' => $this->u['David']->id],
+                ['all_day_hour' => 8, 'default_offsets' => [], 'muted' => false],
+            );
+        }
 
         // A trip happening now (shows on the home screen's Now & next card and the timeline).
         $trip = CalendarEvent::createFor($sarah, CalendarEvent::validated([
@@ -1053,6 +1065,17 @@ class DemoSeeder extends Seeder
         ]);
         CalendarSubscriptionEvent::insert(array_map(fn (array $e) => ['subscription_id' => $holidays->id, 'title' => $this->t($e[0]), 'notes' => $this->t('Public holiday'),
             'location' => null, 'start_date' => $e[1], 'end_date' => $e[1], 'start_time' => null, 'end_time' => null], [['Bank holiday', $day(3)], ['School holiday', $day(19)]]));
+
+        if (CalendarReminders::schemaReady()) {
+            $swim = CalendarEvent::query()->where('title', $this->t('Swim practice'))->first();
+            $grandma = CalendarEvent::query()->where('title', $this->t('Grandma visits'))->first();
+            if ($swim) {
+                CalendarReminders::replace($swim, $this->u['David'], [15, 1440], false);
+            }
+            if ($grandma) {
+                CalendarReminders::replace($grandma, $sarah, [0, 1440], false);
+            }
+        }
     }
 
     private function recipes(): void

@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { stripe } from '@/components/calendar/agenda';
 import { DaySheet } from '@/components/calendar/day-sheet';
 import { DaysSection, MARK_LIMIT, type DayMark, type EventDays } from '@/components/calendar/event-days';
+import { EventReminders, type EventReminders as EventReminderState } from '@/components/calendar/event-reminders';
 import { EventSheet, eventIcon, type EventForm } from '@/components/calendar/event-sheet';
 import { MarkDaysSheet } from '@/components/calendar/mark-days-sheet';
 import { LucideIcon } from '@/components/lucide-icon';
@@ -41,6 +42,7 @@ export default function CalendarEvent({
     days: eventDays,
     openDay,
     categories,
+    reminders,
 }: {
     event: Payload;
     canEdit: boolean;
@@ -54,6 +56,7 @@ export default function CalendarEvent({
     days: EventDays | null;
     openDay: string | null; // ?day=: open that day's sheet (a tap on the event in the day list)
     categories: CalCategory[];
+    reminders: EventReminderState;
 }) {
     const t = useT();
     const locale = useLocale();
@@ -273,6 +276,8 @@ export default function CalendarEvent({
                         </button>
                     )}
                 </SettingsGroup>
+
+                <EventReminders eventId={event.id} reminders={reminders} />
 
                 {eventDays && (
                     <DaysSection

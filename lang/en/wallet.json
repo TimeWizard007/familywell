@@ -10,6 +10,8 @@
     "filter_all": "All",
     "view_active": "Active",
     "view_history": "History",
+    "view_list": "List",
+    "view_tiles": "Tiles",
     "empty_history": "No history yet",
     "empty_history_hint": "Used, depleted and expired items stay here.",
     "empty": "Nothing here yet",

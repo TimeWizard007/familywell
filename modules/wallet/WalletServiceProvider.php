@@ -69,6 +69,7 @@ class WalletServiceProvider extends ServiceProvider
             ->name('wallet.')
             ->group(function () {
                 Route::get('/', [WalletCardsController::class, 'index'])->name('index');
+                Route::patch('/appearance', [WalletCardsController::class, 'updateAppearance'])->name('appearance.update');
                 Route::get('/new', [WalletCardsController::class, 'create'])->name('create');
                 Route::post('/', [WalletCardsController::class, 'store'])->name('store');
                 Route::get('/shopping/suggestions', [WalletShoppingController::class, 'suggestions'])->name('shopping.suggestions');
