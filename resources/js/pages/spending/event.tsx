@@ -31,6 +31,7 @@ import {
 import { createContext, FormEventHandler, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CategoryIcon } from '@/components/category-icon';
+import { StoreMark } from '@/components/shopping/store-mark';
 import { DuplicateWarning } from '@/components/duplicate-warning';
 import { GuestSheet, type GuestShareState } from '@/components/guest-sheet';
 import { IconPicker } from '@/components/icon-picker';
@@ -76,6 +77,9 @@ type EventT = {
     currencies: string[];
     rates: Record<string, number>; // base currency -> each supported currency (latest)
     shops: string[]; // shop picker suggestions (names used on spends + Shopping-module shops)
+    shopLogos?: Record<string, string | null>;
+    shoppingLists?: { id: number; name: string }[];
+    shoppingShops?: { id: number; name: string }[];
 };
 type Spend = {
     id: number;
@@ -84,6 +88,9 @@ type Spend = {
     base_amount: number; // converted to the event currency
     category: string;
     store: string | null; // shop / merchant name
+    shoppingListId?: number | null;
+    shoppingList?: string | null;
+    shoppingShopId?: number | null;
     note: string | null;
     receipts: { id: number; url: string; thumbUrl: string }[];
     source: Source | null;
@@ -415,6 +422,8 @@ export default function Event({
         source_id: number | null;
         note: string;
         store: string;
+        shopping_list_id: string;
+        shopping_shop_id: string;
         spent_at: string;
         receipts: File[];
         receipts_thumb: File[];
@@ -434,6 +443,8 @@ export default function Event({
         source_id: null,
         note: '',
         store: '',
+        shopping_list_id: '',
+        shopping_shop_id: '',
         spent_at: today(),
         receipts: [],
         receipts_thumb: [],
@@ -556,10 +567,21 @@ export default function Event({
             // PHP never parses a multipart body on a PATCH request, so a receipt upload on edit must
             // go as POST + _method spoofing. forceFormData makes it multipart so _method is read as a
             // form field for the override.
-            form.transform((d) => ({ ...withShares(d), _method: 'patch', add_anyway: addAnyway }));
+            form.transform((d) => ({
+                ...withShares(d),
+                _method: 'patch',
+                add_anyway: addAnyway,
+                shopping_list_id: d.shopping_list_id || null,
+                shopping_shop_id: d.shopping_shop_id || null,
+            }));
             form.post(route('spending.spends.update', editing), { ...opts, forceFormData: true });
         } else {
-            form.transform((d) => ({ ...withShares(d), add_anyway: addAnyway }));
+            form.transform((d) => ({
+                ...withShares(d),
+                add_anyway: addAnyway,
+                shopping_list_id: d.shopping_list_id || null,
+                shopping_shop_id: d.shopping_shop_id || null,
+            }));
             form.post(route('spending.spends.store', event.id), opts);
         }
     };
@@ -579,6 +601,8 @@ export default function Event({
             source_id: s.source?.id ?? null,
             note: s.note ?? '',
             store: s.store ?? '',
+            shopping_list_id: s.shoppingListId ? String(s.shoppingListId) : '',
+            shopping_shop_id: s.shoppingShopId ? String(s.shoppingShopId) : '',
             spent_at: s.spent_at,
             receipts: [],
             receipts_thumb: [],
@@ -1489,12 +1513,34 @@ export default function Event({
                                                 ...event.shops.map((name) => ({ value: name, label: name })),
                                             ]}
                                             selected={[form.data.store || '__none']}
-                                            onChange={(next) => form.setData('store', next[0] === '__none' ? '' : (next[0] ?? ''))}
-                                            onCreate={(name) => form.setData('store', name)}
+                                            onChange={(next) => {
+                                                const store = next[0] === '__none' ? '' : (next[0] ?? '');
+                                                const shop = event.shoppingShops?.find((item) => item.name === store);
+                                                form.setData({ ...form.data, store, shopping_shop_id: shop ? String(shop.id) : '' });
+                                            }}
+                                            onCreate={(name) => form.setData({ ...form.data, store: name, shopping_shop_id: '' })}
                                         />
                                         {/* Add mode only: when editing, the spend on screen is already in the total, which would mislead. */}
                                         {!editing && <ShopMonthHint shop={form.data.store} shopTotals={shopTotals} />}
                                     </div>
+                                    {(event.shoppingLists?.length ?? 0) > 0 && (
+                                        <div className="grid gap-2">
+                                            <Label>{t('spending.shopping_list_optional')}</Label>
+                                            <Picker
+                                                searchable
+                                                options={[
+                                                    { value: '__none', label: t('spending.no_shopping_list') },
+                                                    ...(event.shoppingLists ?? []).map((list) => ({ value: String(list.id), label: list.name })),
+                                                    ...(form.data.shopping_list_id &&
+                                                    !(event.shoppingLists ?? []).some((list) => String(list.id) === form.data.shopping_list_id)
+                                                        ? [{ value: form.data.shopping_list_id, label: spends.find((s) => String(s.shoppingListId) === form.data.shopping_list_id)?.shoppingList || form.data.shopping_list_id }]
+                                                        : []),
+                                                ]}
+                                                selected={[form.data.shopping_list_id || '__none']}
+                                                onChange={(next) => form.setData('shopping_list_id', next[0] === '__none' ? '' : (next[0] ?? ''))}
+                                            />
+                                        </div>
+                                    )}
                                     <div className="grid gap-2">
                                         <Label htmlFor="spend-payer">{t('spending.paid_by_field')}</Label>
                                         {/* Any participant can be the payer: family members and the guests we shared with. */}
@@ -1858,6 +1904,19 @@ export default function Event({
                                                                     {s.split === 'exact'
                                                                         ? t('spending.custom_split')
                                                                         : t('spending.people_count', { count: s.shares.length })}
+                                                                </span>
+                                                            )}
+                                                            {s.store && (
+                                                                <span className="inline-flex items-center gap-1 normal-case">
+                                                                    {' · '}
+                                                                    <StoreMark store={s.store} logos={event.shopLogos} />
+                                                                    {s.store}
+                                                                </span>
+                                                            )}
+                                                            {s.shoppingList && (
+                                                                <span className="normal-case">
+                                                                    {' · '}
+                                                                    {t('spending.shopping_list_linked', { name: s.shoppingList })}
                                                                 </span>
                                                             )}
                                                             {s.source && <span className="normal-case"> · {s.source.name}</span>}

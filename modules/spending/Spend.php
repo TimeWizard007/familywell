@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\Shopping\ShoppingShop;
@@ -29,7 +30,7 @@ class Spend extends Model
     protected $table = 'spending_spends';
 
     // receipt_path is legacy (single receipt); receipts are now rows in spending_receipts.
-    protected $fillable = ['spend_event_id', 'payer_id', 'payer_guest_id', 'source_id', 'amount', 'currency', 'base_amount', 'rate', 'category', 'store', 'note', 'receipt_path', 'spent_at', 'created_by', 'count_in_monthly', 'household_excluded'];
+    protected $fillable = ['spend_event_id', 'payer_id', 'payer_guest_id', 'source_id', 'amount', 'currency', 'base_amount', 'rate', 'category', 'store', 'shopping_list_id', 'shopping_list_name', 'shopping_shop_id', 'shopping_shop_name', 'idempotency_key', 'note', 'receipt_path', 'spent_at', 'created_by', 'count_in_monthly', 'household_excluded'];
 
     protected $casts = [
         'amount' => 'integer',      // original amount in `currency`, minor units
@@ -95,9 +96,26 @@ class Spend extends Model
      */
     public static function shopNames(): array
     {
-        return static::query()->whereNotNull('store')->distinct()->pluck('store')
-            ->merge(ShoppingShop::pluck('name'))
-            ->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+        $names = static::query()->whereNotNull('store')->distinct()->pluck('store');
+        if (Schema::hasTable('shopping_shops')) {
+            $names = $names->merge(ShoppingShop::pluck('name'));
+        }
+
+        return $names->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+    }
+
+    /**
+     * Exact Shopping shop logos for unambiguous store names. No financial linkage is stored.
+     *
+     * @return array<string, string|null>
+     */
+    public static function shopLogos(): array
+    {
+        if (! Schema::hasTable('shopping_shops')) {
+            return [];
+        }
+
+        return ShoppingShop::logosByName();
     }
 
     /**

@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
 use App\Support\Translations;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
@@ -15,6 +16,14 @@ use Modules\Vehicles\Vehicle;
 use Modules\Vehicles\VehicleFuelEntry;
 
 use function Pest\Laravel\actingAs;
+
+beforeEach(function () {
+    Carbon::setTestNow(Carbon::parse('2026-12-20 12:00:00', 'UTC'));
+});
+
+afterEach(function () {
+    Carbon::setTestNow();
+});
 
 function fw012P4Family(): array
 {

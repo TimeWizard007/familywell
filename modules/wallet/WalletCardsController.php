@@ -14,6 +14,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Modules\Shopping\ShoppingShop;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -294,11 +295,28 @@ class WalletCardsController extends Controller
             'providerName' => $card->provider_name,
             'shopId' => $card->shopping_shop_id,
             'shopName' => $card->shopping_shop_name,
+            'photoFrontThumbUrl' => $card->photo_path ? StoredImage::url('wallet.photo.show', ['card' => $card->id, 'side' => 'front'], $card->photo_path, thumb: true) : null,
+            'shopLinked' => $this->tileShop($card) !== null,
+            'shopLogo' => $this->tileShop($card)?->logoUrl(),
+            'shopAutomaticLogo' => $this->tileShop($card)?->automaticLogoUrl(),
             'offerType' => $card->offer_type,
             'discountPercent' => $card->discount_percent,
             'discountAmount' => $card->discount_amount,
             'currency' => $card->currency,
         ] + (($card->kind ?: 'card') === 'voucher' ? ['remainingValue' => $card->remaining_value] : []);
+    }
+
+    private function tileShop(WalletCard $card): ?ShoppingShop
+    {
+        if (! WalletShopping::shoppingEnabled()) {
+            return null;
+        }
+        $shop = WalletShopping::resolveShop($card->shopping_shop_id, $card->shopping_shop_name);
+        if (! $shop && $card->shopping_shop_name) {
+            $shop = WalletShopping::resolveShop(null, $card->shopping_shop_name);
+        }
+
+        return $shop;
     }
 
     /** @return array<string, mixed> */

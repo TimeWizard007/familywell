@@ -6,6 +6,7 @@ use App\Models\Family;
 use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use App\Support\Tenancy\FamilyClock;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Modules\Vehicles\FuelCard;
@@ -71,13 +72,14 @@ $state = json_decode((string) file_get_contents($stateFile), true);
 CurrentFamily::set((int) $state['family_id']);
 $user = User::query()->findOrFail($state['user_id']);
 $card = FuelCard::query()->findOrFail($state['card_id']);
+$usedOn = FamilyClock::today();
 FuelCardUsageIdempotency::run('concurrent-usage', [
     'fuel_card_id' => $card->id,
-    'used_on' => '2026-12-20',
+    'used_on' => $usedOn,
     'cost' => '12',
-], $user, $card, function () use ($card, $user) {
+], $user, $card, function () use ($card, $user, $usedOn) {
     return FuelCardUsageService::create($card, [
-        'used_on' => '2026-12-20',
+        'used_on' => $usedOn,
         'cost' => '12',
     ], $user);
 });

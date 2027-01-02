@@ -3,6 +3,7 @@
 namespace Modules\Shopping;
 
 use App\Models\Family;
+use App\Support\Media\StoredImage;
 use App\Support\Tenancy\BelongsToFamily;
 use App\Support\Tenancy\CurrentFamily;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +21,7 @@ class ShoppingShop extends Model
     protected $fillable = ['name', 'icon', 'color', 'position', 'template'];
 
     // Every way a shop gets or changes its name (web, MCP, a list's store) saves through here: match it to a known
-    // brand for its logo (ShopBrands), preferring brands sold in the family's country.
+    // brand for its logo (ShopBrands), preferring brands sold in the family's country. A custom logo_path is left alone.
     protected static function booted(): void
     {
         static::saving(function (ShoppingShop $shop) {
@@ -29,12 +30,29 @@ class ShoppingShop extends Model
                 $shop->brand = ShopBrands::match($shop->name, ShopBrands::countryOf($tz));
             }
         });
+        static::deleting(function (ShoppingShop $shop) {
+            StoredImage::delete($shop->logo_path);
+        });
     }
 
-    /** The logo to show: the matched brand's, or null for a letter tile. */
+    /** Custom family logo, else the matched brand's, else null for a letter tile. */
     public function logoUrl(): ?string
     {
+        if ($this->logo_path) {
+            return StoredImage::url('shopping.shops.logo', $this->id, $this->logo_path, thumb: true);
+        }
+
         return ShopBrands::logo($this->brand);
+    }
+
+    public function automaticLogoUrl(): ?string
+    {
+        return ShopBrands::logo($this->brand);
+    }
+
+    public function hasCustomLogo(): bool
+    {
+        return filled($this->logo_path);
     }
 
     public function aisles(): HasMany
@@ -52,5 +70,17 @@ class ShoppingShop extends Model
         }
 
         return static::firstOrCreate(['name' => $name]);
+    }
+
+    /**
+     * Exact shop-name => logo URL for authorized reuse. Empty when Shopping tables are absent.
+     *
+     * @return array<string, string|null>
+     */
+    public static function logosByName(): array
+    {
+        return static::query()->orderBy('name')->get()
+            ->mapWithKeys(fn (self $shop) => [$shop->name => $shop->logoUrl()])
+            ->all();
     }
 }

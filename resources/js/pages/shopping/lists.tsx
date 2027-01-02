@@ -79,6 +79,7 @@ type Shop = {
     color: string;
     toBuy: number;
     logo?: string | null;
+    automaticLogo?: string | null;
     lists?: string[];
     lastTrip?: string | null;
 };
@@ -90,7 +91,7 @@ function ShopRow({ shop: s, href }: { shop: Shop; href?: string }) {
     const sub = s.toBuy > 0 ? (s.lists ?? []).join(', ') : s.lastTrip ? t('shopping.last_trip', { day: shortDay(s.lastTrip) }) : '';
     return (
         <Link href={href ?? `/m/shopping/shops/${s.id}`} prefetch className="hover:bg-muted/40 flex items-center gap-3 px-4 py-3.5 transition-colors">
-            <ShopLogo name={s.name} logo={s.logo} className="size-11 rounded-xl" />
+            <ShopLogo name={s.name} logo={s.logo} fallbackLogo={s.automaticLogo} className="size-11 rounded-xl" />
             <span className="min-w-0 flex-1">
                 <span className="text-primary block truncate text-[17px] font-semibold">{s.name}</span>
                 {sub && <span className="text-muted-foreground block truncate text-sm">{sub}</span>}

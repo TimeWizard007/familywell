@@ -468,5 +468,20 @@
     "department_block_shops_one": ":count loja ainda lista esta categoria.",
     "department_block_shops_other": ":count entradas de loja ainda listam esta categoria.",
     "department_block_aliases_one": ":count alias de categoria ainda aponta para cá.",
-    "department_block_aliases_other": ":count aliases de categoria ainda apontam para cá."
+    "department_block_aliases_other": ":count aliases de categoria ainda apontam para cá.",
+    "logo_label": "Logótipo da loja",
+    "upload_logo": "Carregar logótipo",
+    "replace_logo": "Substituir logótipo",
+    "remove_logo": "Remover logótipo",
+    "remove_logo_confirm": "Remover o logótipo desta loja? Se houver um logótipo de marca conhecido, volta a ser usado.",
+    "logo_hint": "Um logótipo próprio fica nesta família. Sem logótipo próprio, continua o logótipo automático da marca.",
+    "logo_custom": "Logótipo próprio",
+    "logo_automatic": "Logótipo automático",
+    "finish_expense_title": "Adicionar uma despesa?",
+    "finish_expense_hint": "Opcional. Ignore para terminar as compras sem gravar uma despesa. Os itens da carteira não são resgatados aqui.",
+    "finish_expense_skip": "Ignorar",
+    "finish_expense_save": "Guardar despesa",
+    "finish_expense_amount": "Montante",
+    "finish_expense_remember": "Memorizar esta lista de despesas para a próxima compra",
+    "finish_expense_error": "Não foi possível guardar a despesa. Pode ignorar e terminar as compras."
 }

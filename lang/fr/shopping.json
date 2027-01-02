@@ -468,5 +468,20 @@
     "department_block_shops_one": ":count magasin liste encore cette catégorie.",
     "department_block_shops_other": ":count entrées de magasin listent encore cette catégorie.",
     "department_block_aliases_one": ":count alias de catégorie pointe encore ici.",
-    "department_block_aliases_other": ":count alias de catégorie pointent encore ici."
+    "department_block_aliases_other": ":count alias de catégorie pointent encore ici.",
+    "logo_label": "Logo du magasin",
+    "upload_logo": "Ajouter un logo",
+    "replace_logo": "Remplacer le logo",
+    "remove_logo": "Retirer le logo",
+    "remove_logo_confirm": "Retirer le logo de ce magasin ? Le logo de marque automatique sera de nouveau utilisé s’il est connu.",
+    "logo_hint": "Un logo personnalisé reste dans cette famille. Sans logo personnalisé, le logo de marque automatique continue de s’afficher.",
+    "logo_custom": "Logo personnalisé",
+    "logo_automatic": "Logo automatique",
+    "finish_expense_title": "Ajouter une dépense ?",
+    "finish_expense_hint": "Facultatif. Passez pour terminer les courses sans enregistrer de dépense. Les éléments du portefeuille ne sont pas utilisés ici.",
+    "finish_expense_skip": "Passer",
+    "finish_expense_save": "Enregistrer la dépense",
+    "finish_expense_amount": "Montant",
+    "finish_expense_remember": "Mémoriser cette liste de dépenses pour les prochaines courses",
+    "finish_expense_error": "La dépense n’a pas pu être enregistrée. Vous pouvez passer et terminer les courses."
 }

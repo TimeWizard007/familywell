@@ -206,7 +206,6 @@
     "archive_category": "Categorie archiveren",
     "restore_category": "Herstellen",
     "archived_categories": "Gearchiveerd",
-    "archived": "Gearchiveerd",
     "category_exists": "Je gezin heeft al een categorie met deze naam.",
     "category_archived_name": "Die categorie is gearchiveerd. Herstel hem bij de uitgaven-instellingen.",
     "category_name_invalid": "Vul een categorienaam in.",
@@ -272,5 +271,9 @@
     "confirm_delete_transfer": "Deze betaling verwijderen? Je kunt hem 30 dagen terugzetten via Onlangs verwijderd.",
     "list_archived": "Deze lijst is gearchiveerd, dus er kan niets worden toegevoegd of gewijzigd.",
     "archived_notice": "Deze lijst is gearchiveerd. Haal hem uit het archief om uitgaven toe te voegen of te wijzigen.",
-    "archived_notice_guest": "Deze lijst is gearchiveerd. Er kan niets worden toegevoegd of gewijzigd."
+    "archived_notice_guest": "Deze lijst is gearchiveerd. Er kan niets worden toegevoegd of gewijzigd.",
+    "spending_list": "Uitgavenlijst",
+    "shopping_list_optional": "Boodschappenlijst (optioneel)",
+    "no_shopping_list": "Geen boodschappenlijst",
+    "shopping_list_linked": "Boodschappenlijst: :name"
 }

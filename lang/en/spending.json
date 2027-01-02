@@ -206,7 +206,6 @@
     "archive_category": "Archive category",
     "restore_category": "Restore",
     "archived_categories": "Archived",
-    "archived": "Archived",
     "category_exists": "Your family already has a category with this name.",
     "category_archived_name": "That category is archived. Restore it under Spending settings.",
     "category_name_invalid": "Enter a category name.",
@@ -272,5 +271,9 @@
     "confirm_delete_transfer": "Delete this payment? You can restore it from Recently deleted for 30 days.",
     "list_archived": "This list is archived, so nothing can be added or changed.",
     "archived_notice": "This list is archived. Unarchive it to add or change expenses.",
-    "archived_notice_guest": "This list is archived. Nothing can be added or changed."
+    "archived_notice_guest": "This list is archived. Nothing can be added or changed.",
+    "spending_list": "Spending list",
+    "shopping_list_optional": "Shopping list (optional)",
+    "no_shopping_list": "No shopping list",
+    "shopping_list_linked": "Shopping list: :name"
 }

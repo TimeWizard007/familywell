@@ -486,5 +486,20 @@
     "department_block_shops_other": ":count de magazine încă listează această categorie.",
     "department_block_aliases_one": ":count alias de categorie încă indică aici.",
     "department_block_aliases_few": ":count aliasuri de categorie încă indică aici.",
-    "department_block_aliases_other": ":count de aliasuri de categorie încă indică aici."
+    "department_block_aliases_other": ":count de aliasuri de categorie încă indică aici.",
+    "logo_label": "Logo magazin",
+    "upload_logo": "Încarcă logo",
+    "replace_logo": "Înlocuiește logo",
+    "remove_logo": "Șterge logo",
+    "remove_logo_confirm": "Ștergi logo-ul acestui magazin? Dacă există un logo de brand cunoscut, va fi folosit din nou.",
+    "logo_hint": "Un logo propriu rămâne în această familie. Fără logo propriu, se folosește în continuare logo-ul automat al brandului.",
+    "logo_custom": "Logo propriu",
+    "logo_automatic": "Logo automat",
+    "finish_expense_title": "Adaugi o cheltuială?",
+    "finish_expense_hint": "Opțional. Sari peste ca să închei cumpărăturile fără să salvezi o cheltuială. Elementele din portofel nu se răscumpără aici.",
+    "finish_expense_skip": "Sari peste",
+    "finish_expense_save": "Salvează cheltuiala",
+    "finish_expense_amount": "Sumă",
+    "finish_expense_remember": "Ține minte această listă de cheltuieli pentru cumpărăturile următoare",
+    "finish_expense_error": "Cheltuiala nu a putut fi salvată. Poți sări peste și încheia cumpărăturile."
 }

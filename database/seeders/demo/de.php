@@ -27,6 +27,9 @@ return [
         'Local Bookstore' => 'Buchladen vor Ort',
         'Household Pharmacy' => 'Haushaltsapotheke',
         'Neighborhood Cinema' => 'Kino in der Nähe',
+        'P1 Rename Shop' => 'P1 Laden umbenennen',
+        'P1 Merge Keep' => 'P1 Zusammenführen behalten',
+        'P1 Merge Away' => 'P1 Zusammenführen entfernen',
         'Wise' => 'Wise',
         'Apple Pay' => 'Apple Pay',
         'Starbucks' => 'Starbucks',
@@ -63,6 +66,7 @@ return [
 
         // Shopping lists
         'Weekly groceries' => 'Wocheneinkauf',
+        'Second grocery run' => 'Zweiter Einkauf',
         'Grandpa Walter' => 'Opa Walter',
         'His stories at the kitchen table.' => 'Seine Geschichten am Küchentisch.',
         "Biscuit's adoption day" => 'Keksis Adoptionstag',

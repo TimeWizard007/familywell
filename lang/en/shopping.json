@@ -468,5 +468,20 @@
     "department_block_shops_one": ":count shop still lists this category.",
     "department_block_shops_other": ":count shop entries still list this category.",
     "department_block_aliases_one": ":count category alias still points here.",
-    "department_block_aliases_other": ":count category aliases still point here."
+    "department_block_aliases_other": ":count category aliases still point here.",
+    "logo_label": "Shop logo",
+    "upload_logo": "Upload logo",
+    "replace_logo": "Replace logo",
+    "remove_logo": "Remove logo",
+    "remove_logo_confirm": "Remove this shop logo? The automatic brand logo will be used again if one is known.",
+    "logo_hint": "A custom logo stays with this family. Automatic brand logos still appear when no custom logo is set.",
+    "logo_custom": "Custom logo",
+    "logo_automatic": "Automatic logo",
+    "finish_expense_title": "Add an expense?",
+    "finish_expense_hint": "Optional. Skip to finish shopping without writing an expense. Wallet items are not redeemed here.",
+    "finish_expense_skip": "Skip",
+    "finish_expense_save": "Save expense",
+    "finish_expense_amount": "Amount",
+    "finish_expense_remember": "Remember this Spending list for the next shop",
+    "finish_expense_error": "The expense could not be saved. You can skip and finish shopping."
 }

@@ -1,5 +1,32 @@
 [
     {
+        "version": "1.32",
+        "date": "2027-01-01",
+        "items": [
+            {
+                "module": "shopping",
+                "title": "Add a logo to a shop",
+                "text": "Open a shop, then Shop settings, to upload, replace or remove a logo. Wallet tiles can show that logo, or the front photo when a card has one.",
+                "href": "/m/shopping/shops"
+            },
+            {
+                "module": "spending",
+                "title": "Link an expense to a shopping trip",
+                "text": "An expense can optionally name the Shopping list and shop it came from. Shopping lists and Spending lists stay separate, and older shop names stay as they were.",
+                "href": "/m/spending"
+            },
+            {
+                "module": "shopping",
+                "title": "Add an expense when you finish shopping",
+                "text": "After Finish shopping you can record one expense, or skip. Skipping writes nothing. Doing Finish again does not add a second copy.",
+                "href": "/m/shopping"
+            }
+        ],
+        "fixes": [
+            "A shop logo that fails to load now falls back to the shop letter."
+        ]
+    },
+    {
         "version": "1.31",
         "date": "2026-12-29",
         "items": [

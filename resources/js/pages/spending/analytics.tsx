@@ -1,4 +1,5 @@
 import { CategoryIcon } from '@/components/category-icon';
+import { StoreMark } from '@/components/shopping/store-mark';
 import { Bar, TrendCurve, useCountUp } from '@/components/charts';
 import { Picker } from '@/components/picker';
 import AppLayout from '@/layouts/app-layout';
@@ -46,6 +47,7 @@ type Props = {
     activeShop: string | null;
     entries: Entry[];
     entriesNext?: number | null;
+    shopLogos?: Record<string, string | null>;
 };
 type Granularity = Props['granularity'];
 
@@ -102,6 +104,7 @@ export default function Analytics({
     activeShop,
     entries,
     entriesNext = null,
+    shopLogos = {},
 }: Props) {
     const t = useT();
     // Resolve a category key to its colour/label via the family's category list.
@@ -353,7 +356,15 @@ export default function Analytics({
                                                 <div className="min-w-0">
                                                     <div className="text-muted-foreground truncate text-xs">
                                                         {e.list} · {shortDate(e.date)}
-                                                        {e.store ? ` · ${e.store}` : ''}
+                                                        {e.store ? (
+                                                            <>
+                                                                {' · '}
+                                                                <span className="inline-flex items-center gap-1 align-middle">
+                                                                    <StoreMark store={e.store} logos={shopLogos} />
+                                                                    {e.store}
+                                                                </span>
+                                                            </>
+                                                        ) : null}
                                                         {e.payer ? ` · ${e.payer}` : ''}
                                                     </div>
                                                     <div className="text-primary truncate text-sm">{e.note || catLabel(t, e.category)}</div>

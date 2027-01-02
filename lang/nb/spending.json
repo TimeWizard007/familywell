@@ -206,7 +206,6 @@
     "archive_category": "Arkiver kategori",
     "restore_category": "Gjenopprett",
     "archived_categories": "Arkiverte",
-    "archived": "Arkivert",
     "category_exists": "Familien har allerede en kategori med dette navnet.",
     "category_archived_name": "Den kategorien er arkivert. Gjenopprett den under utgiftsinnstillingene.",
     "category_name_invalid": "Skriv et kategorinavn.",
@@ -272,5 +271,9 @@
     "confirm_delete_transfer": "Slette denne betalingen? Du kan gjenopprette den fra Nylig slettet i 30 dager.",
     "list_archived": "Denne listen er arkivert, så ingenting kan legges til eller endres.",
     "archived_notice": "Denne listen er arkivert. Hent den fra arkivet for å legge til eller endre utgifter.",
-    "archived_notice_guest": "Denne listen er arkivert. Ingenting kan legges til eller endres."
+    "archived_notice_guest": "Denne listen er arkivert. Ingenting kan legges til eller endres.",
+    "spending_list": "Utgiftsliste",
+    "shopping_list_optional": "Handleliste (valgfritt)",
+    "no_shopping_list": "Ingen handleliste",
+    "shopping_list_linked": "Handleliste: :name"
 }

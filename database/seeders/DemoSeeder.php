@@ -255,8 +255,12 @@ class DemoSeeder extends Seeder
 
     private function shopping(): void
     {
-        foreach ([['Costco', 'amber'], ['Target', 'red'], ["Trader Joe's", 'green'], ['Walmart', 'blue'], ['Whole Foods', 'green'], ['Corner Bakery', 'amber'], ['Local Bookstore', 'green'], ['Household Pharmacy', 'rose'], ['Neighborhood Cinema', 'violet']] as $i => [$name, $color]) {
+        foreach ([['Costco', 'amber'], ['Target', 'red'], ["Trader Joe's", 'green'], ['Walmart', 'blue'], ['Whole Foods', 'green'], ['Corner Bakery', 'amber'], ['Local Bookstore', 'green'], ['Household Pharmacy', 'rose'], ['Neighborhood Cinema', 'violet'], ['P1 Rename Shop', 'blue'], ['P1 Merge Keep', 'green'], ['P1 Merge Away', 'amber']] as $i => [$name, $color]) {
             ShoppingShop::create(['name' => $this->t($name), 'icon' => 'store', 'color' => $color, 'position' => $i]);
+        }
+        $bakery = ShoppingShop::query()->where('name', $this->t('Corner Bakery'))->first();
+        if ($bakery) {
+            $bakery->forceFill(['logo_path' => $this->demoShopLogo('shop-corner-bakery')])->save();
         }
 
         $lists = [
@@ -385,6 +389,28 @@ class DemoSeeder extends Seeder
                 'amount' => $cents, 'currency' => $this->currency(), 'base_amount' => $cents, 'rate' => 1,
                 'category' => $category, 'store' => $this->t($shop), 'note' => $this->t($note), 'spent_at' => $this->today->copy()->subDays($ago),
             ]);
+        }
+
+        $weekly = ShoppingList::query()->where('name', $this->t('Weekly groceries'))->first();
+        $trader = ShoppingShop::query()->where('name', $this->t("Trader Joe's"))->first();
+        if ($weekly && $trader) {
+            Spend::query()->where('store', $this->t("Trader Joe's"))->where('note', $this->t('Weekly groceries'))->update([
+                'shopping_list_id' => $weekly->id,
+                'shopping_list_name' => $weekly->name,
+                'shopping_shop_id' => $trader->id,
+                'shopping_shop_name' => $trader->name,
+            ]);
+            Spend::create([
+                'spend_event_id' => $lists['groceries']->id, 'payer_id' => $sarah->id, 'created_by' => $sarah->id,
+                'amount' => 1860, 'currency' => $this->currency(), 'base_amount' => 1860, 'rate' => 1,
+                'category' => 'food', 'store' => $this->t("Trader Joe's"), 'note' => $this->t('Second grocery run'),
+                'spent_at' => $this->today->copy()->subDays(2),
+                'shopping_list_id' => $weekly->id, 'shopping_list_name' => $weekly->name,
+                'shopping_shop_id' => $trader->id, 'shopping_shop_name' => $trader->name,
+            ]);
+            $sarah->forceFill([
+                'spending_ui' => [...(is_array($sarah->spending_ui) ? $sarah->spending_ui : []), 'shopping_event_id' => $lists['groceries']->id],
+            ])->save();
         }
     }
 
@@ -773,6 +799,13 @@ class DemoSeeder extends Seeder
         FuelCardPeriods::ensureCurrent($unlimited);
         FuelCardPeriods::ensureCurrent($moneyOnly);
         FuelCardPeriods::ensureCurrent($volumeOnly);
+        // On a billing-period start day, demo fills dated a few days earlier fall before the first
+        // known period. Confirm the historical opening so the demo still seeds on the 1st.
+        FuelCardPeriods::ensureContaining($personal, $this->today->copy()->subDays(3)->toDateString(), true);
+        FuelCardPeriods::ensureContaining($employer, $this->today->copy()->subDays(2)->toDateString(), true);
+        FuelCardPeriods::ensureContaining($unlimited, $this->today->copy()->subDay()->toDateString(), true);
+        FuelCardPeriods::ensureContaining($moneyOnly, $this->today->copy()->subDay()->toDateString(), true);
+        FuelCardPeriods::ensureContaining($volumeOnly, $this->today->copy()->subDays(2)->toDateString(), true);
 
         $unit = $personal->volume_unit;
         FuelRefuel::create($crv, [
@@ -1227,10 +1260,37 @@ class DemoSeeder extends Seeder
             if (! $disk->exists($path)) {
                 $disk->put($path, (string) file_get_contents(database_path("seeders/demo-images/{$name}.png")));
             }
+            $thumb = StoredImage::thumbPath($path);
+            if (! $disk->exists($thumb)) {
+                $disk->put($thumb, (string) file_get_contents(database_path("seeders/demo-images/{$name}.png")));
+            }
 
             return $path;
         } catch (\Throwable $e) {
             Log::warning('demo wallet photo skipped', ['image' => $name, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    private function demoShopLogo(string $name): ?string
+    {
+        $path = 'demo/'.$name.'.png';
+        try {
+            $disk = Storage::disk(StoredImage::disk());
+            $file = database_path("seeders/demo-images/{$name}.png");
+            $bytes = (string) file_get_contents($file);
+            if (! $disk->exists($path)) {
+                $disk->put($path, $bytes);
+            }
+            $thumb = StoredImage::thumbPath($path);
+            if (! $disk->exists($thumb)) {
+                $disk->put($thumb, $bytes);
+            }
+
+            return $path;
+        } catch (\Throwable $e) {
+            Log::warning('demo shop logo skipped', ['image' => $name, 'error' => $e->getMessage()]);
 
             return null;
         }

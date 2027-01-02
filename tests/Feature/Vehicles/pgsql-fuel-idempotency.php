@@ -6,6 +6,7 @@ use App\Models\Family;
 use App\Models\User;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Tenancy\CurrentFamily;
+use App\Support\Tenancy\FamilyClock;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Modules\Vehicles\FuelFillIdempotency;
@@ -56,14 +57,15 @@ $state = json_decode((string) file_get_contents($stateFile), true);
 CurrentFamily::set((int) $state['family_id']);
 $user = User::query()->findOrFail($state['user_id']);
 $vehicle = Vehicle::query()->findOrFail($state['vehicle_id']);
+$filledOn = FamilyClock::today();
 FuelFillIdempotency::run('concurrent-fill', [
     'vehicle_id' => $vehicle->id,
-    'filled_on' => '2026-12-12',
+    'filled_on' => $filledOn,
     'liters' => 20,
     'mileage' => 1100,
-], $user, $vehicle, function () use ($vehicle, $user) {
+], $user, $vehicle, function () use ($vehicle, $user, $filledOn) {
     return $vehicle->logFuel([
-        'filled_on' => '2026-12-12',
+        'filled_on' => $filledOn,
         'liters' => 20,
         'mileage' => 1100,
         'cost' => 80,

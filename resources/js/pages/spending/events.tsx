@@ -25,6 +25,7 @@ import { useOptimistic } from '@/hooks/use-optimistic';
 import { compressImage, makeThumbnail } from '@/lib/compress-image';
 
 import { CategoryIcon } from '@/components/category-icon';
+import { StoreMark } from '@/components/shopping/store-mark';
 import { DuplicateWarning } from '@/components/duplicate-warning';
 import { IconPicker } from '@/components/icon-picker';
 import InputError from '@/components/input-error';
@@ -75,6 +76,7 @@ type Expense = {
     list: string;
     list_id: number;
     store: string | null;
+    shoppingList?: string | null;
     inMonthly: boolean; // false => kept out of the monthly figures (row shows a "not in monthly" marker)
 };
 
@@ -100,12 +102,14 @@ function ExpenseRow({
     currency,
     t,
     shortDate,
+    shopLogos,
 }: {
     e: Expense;
     catMap: ReturnType<typeof categoryMap>;
     currency: string;
     t: ReturnType<typeof useT>;
     shortDate: (d: string) => string;
+    shopLogos: Record<string, string | null>;
 }) {
     return (
         <li>
@@ -118,8 +122,17 @@ function ExpenseRow({
                     <div className="min-w-0">
                         <div className="text-primary truncate text-sm">{e.note || catLabel(t, catMap, e.category)}</div>
                         <div className="text-muted-foreground truncate text-xs">
-                            {catLabel(t, catMap, e.category)} · {e.list} · {shortDate(e.date)}
-                            {e.store ? ` · ${e.store}` : ''}
+                            {catLabel(t, catMap, e.category)} · {t('spending.spending_list')}: {e.list} · {shortDate(e.date)}
+                            {e.store ? (
+                                <>
+                                    {' · '}
+                                    <span className="inline-flex items-center gap-1 align-middle">
+                                        <StoreMark store={e.store} logos={shopLogos} />
+                                        {e.store}
+                                    </span>
+                                </>
+                            ) : null}
+                            {e.shoppingList ? <> · {t('spending.shopping_list_linked', { name: e.shoppingList })}</> : null}
                             {e.payer && <> · {e.payer.split(' ')[0]}</>}
                         </div>
                     </div>
@@ -149,6 +162,9 @@ export default function Events({
     canManageCategories = false,
     members,
     shops,
+    shopLogos = {},
+    shoppingLists = [],
+    shoppingShops = [],
     shopTotals,
     scanEnabled = false,
     aiCategorize = false,
@@ -168,6 +184,9 @@ export default function Events({
     canManageCategories?: boolean;
     members: Member[]; // whole family: payer options when no list is picked (the "Others" list takes everyone)
     shops: string[]; // shop picker suggestions (names used on spends + Shopping-module shops)
+    shopLogos?: Record<string, string | null>;
+    shoppingLists?: { id: number; name: string }[];
+    shoppingShops?: { id: number; name: string }[];
     shopTotals: ShopTotals; // month-to-date per shop for the hint under the shop picker
 }) {
     const t = useT();
@@ -271,6 +290,8 @@ export default function Events({
         spent_at: today(),
         note: '',
         store: '', // shop / merchant name ('' = none)
+        shopping_list_id: '' as string,
+        shopping_shop_id: '' as string,
         receipts: [] as File[], // the scanned photo, kept as the spend's receipt
         receipts_thumb: [] as File[],
         add_anyway: false, // set on "Add anyway" after the server's soft duplicate warning (errors.add_anyway)
@@ -364,7 +385,13 @@ export default function Events({
     };
     // addAnyway: the user confirmed the server's soft duplicate warning, so the re-post skips the check.
     const submitQuick = (addAnyway = false) => {
-        spend.transform((d) => ({ ...d, event_id: d.event_id || null, add_anyway: addAnyway }));
+        spend.transform((d) => ({
+            ...d,
+            event_id: d.event_id || null,
+            shopping_list_id: d.shopping_list_id || null,
+            shopping_shop_id: d.shopping_shop_id || null,
+            add_anyway: addAnyway,
+        }));
         spend.post(route('spending.spends.quick'), { preserveScroll: true, onSuccess: closeAdd });
     };
     const submitSpend: FormEventHandler = (e) => {
@@ -601,14 +628,32 @@ export default function Events({
                                     ...shops.map((name) => ({ value: name, label: name })),
                                 ]}
                                 selected={[spend.data.store || '__none']}
-                                onChange={(next) => spend.setData('store', next[0] === '__none' ? '' : (next[0] ?? ''))}
-                                onCreate={(name) => spend.setData('store', name)}
+                                onChange={(next) => {
+                                    const store = next[0] === '__none' ? '' : (next[0] ?? '');
+                                    const shop = shoppingShops.find((item) => item.name === store);
+                                    spend.setData({ ...spend.data, store, shopping_shop_id: shop ? String(shop.id) : '' });
+                                }}
+                                onCreate={(name) => spend.setData({ ...spend.data, store: name, shopping_shop_id: '' })}
                             />
                             <ShopMonthHint shop={spend.data.store} shopTotals={shopTotals} />
                         </div>
-                        {/* Which list the expense goes to. Optional: no pick => the family's "Others" list. */}
+                        {shoppingLists.length > 0 && (
+                            <div className="grid gap-2">
+                                <Label>{t('spending.shopping_list_optional')}</Label>
+                                <Picker
+                                    searchable
+                                    options={[
+                                        { value: '__none', label: t('spending.no_shopping_list') },
+                                        ...shoppingLists.map((list) => ({ value: String(list.id), label: list.name })),
+                                    ]}
+                                    selected={[spend.data.shopping_list_id || '__none']}
+                                    onChange={(next) => spend.setData('shopping_list_id', next[0] === '__none' ? '' : (next[0] ?? ''))}
+                                />
+                            </div>
+                        )}
+                        {/* Which Spending list the expense goes to. Optional: no pick => the family's "Others" list. */}
                         <div className="grid gap-2">
-                            <Label>{t('spending.list')}</Label>
+                            <Label>{t('spending.spending_list')}</Label>
                             {/* Searchable (families end up with dozens of lists): type to filter. '__others' stands in
                                 for the '' default because the Picker treats an empty selection as "nothing picked".
                                 ponytail: no create-on-the-fly — events.store redirects to the new list's page, which
@@ -710,7 +755,7 @@ export default function Events({
                                         <div className="bg-surface-card flex flex-col rounded-xl border px-4 py-1">
                                             <ul className="flex flex-col divide-y">
                                                 {group.items.map((e) => (
-                                                    <ExpenseRow key={e.id} e={e} catMap={catMap} currency={thisMonth.currency} t={t} shortDate={shortDate} />
+                                                    <ExpenseRow key={e.id} e={e} catMap={catMap} currency={thisMonth.currency} t={t} shortDate={shortDate} shopLogos={shopLogos} />
                                                 ))}
                                             </ul>
                                         </div>
@@ -750,7 +795,7 @@ export default function Events({
                                                 <div className="border-t px-4 py-1">
                                                     <ul className="flex flex-col divide-y">
                                                         {(page?.items ?? []).map((e) => (
-                                                            <ExpenseRow key={e.id} e={e} catMap={catMap} currency={thisMonth.currency} t={t} shortDate={shortDate} />
+                                                            <ExpenseRow key={e.id} e={e} catMap={catMap} currency={thisMonth.currency} t={t} shortDate={shortDate} shopLogos={shopLogos} />
                                                         ))}
                                                     </ul>
                                                     {page?.next && (

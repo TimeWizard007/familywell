@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { WalletTileArt } from '@/components/wallet/wallet-tile-art';
 import AppLayout from '@/layouts/app-layout';
 import { useAddAction } from '@/lib/add-action';
 import { dayText, useT } from '@/lib/i18n';
@@ -25,6 +26,11 @@ type Card = {
     cardholder: string | null;
     owner: string | null;
     providerName: string | null;
+    shopName: string | null;
+    shopLinked?: boolean;
+    shopLogo?: string | null;
+    shopAutomaticLogo?: string | null;
+    photoFrontThumbUrl?: string | null;
     offerType: string | null;
     discountPercent: string | null;
     discountAmount: string | null;
@@ -179,6 +185,15 @@ function CardGrid({ title, cards, t }: { title?: string; cards: Card[]; t: Retur
                             className={`hover:border-accent flex min-h-28 flex-col rounded-2xl border p-3 ${COLORS[card.color] ?? COLORS.slate}`}
                         >
                             <div className="flex items-start gap-1.5">
+                                <WalletTileArt
+                                    kind={card.kind}
+                                    type={card.type}
+                                    photoFrontThumbUrl={card.photoFrontThumbUrl}
+                                    shopLinked={card.shopLinked}
+                                    shopName={card.shopName}
+                                    shopLogo={card.shopLogo}
+                                    shopAutomaticLogo={card.shopAutomaticLogo}
+                                />
                                 <span className="min-w-0 flex-1 truncate font-medium">{card.name}</span>
                                 {card.favorite && <Star className="size-3.5 shrink-0 fill-current" />}
                                 <VisibilityIcon visibility={card.visibility} />

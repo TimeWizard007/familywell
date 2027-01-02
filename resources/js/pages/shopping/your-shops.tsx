@@ -14,7 +14,7 @@ import { useT } from '@/lib/i18n';
 import { save } from '@/lib/save';
 import { cn } from '@/lib/utils';
 
-type Shop = { id: number; name: string; logo: string | null; lists: number; isDefault: boolean };
+type Shop = { id: number; name: string; logo: string | null; automaticLogo?: string | null; lists: number; isDefault: boolean };
 
 // Your shops (design S1e), from Shopping settings: every shop with its logo and how many lists use it. Drag sets the
 // order shops show up in (the Shops tab, filters, shop mode); tap opens the shop (its name, aisles). Add a shop:
@@ -155,7 +155,7 @@ function ShopRow({ shop, sub, onMove }: { shop: Shop; sub: string; onMove: (by: 
                 <GripVertical className="size-5" />
             </button>
             <Link href={`/m/shopping/shops/${shop.id}/aisles`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-4">
-                <ShopLogo name={shop.name} logo={shop.logo} className="size-10 rounded-xl" />
+                <ShopLogo name={shop.name} logo={shop.logo} fallbackLogo={shop.automaticLogo} className="size-10 rounded-xl" />
                 <span className="min-w-0 flex-1">
                     <span className="text-primary block truncate text-[17px] font-semibold">{shop.name}</span>
                     <span className="text-muted-foreground block truncate text-sm">{sub}</span>

@@ -37,6 +37,7 @@ import { GroupSelect } from '@/components/shopping/group-select';
 import { ItemCard, steppedQuantity } from '@/components/shopping/item-card';
 import { ListSettingsSheet, type ListDefaults, type ListPrefs } from '@/components/shopping/list-settings-sheet';
 import { QuantityEditor, type CustomUnit, type QuantityDraft } from '@/components/shopping/quantity-editor';
+import { ShoppingExpensePrompt, useSpendingModuleOn } from '@/components/shopping/shopping-expense';
 import { hasRedeemableWallet, selectedShopName, ShoppingWalletBar, ShoppingWalletReview, useWalletModuleOn } from '@/components/shopping/shopping-wallet';
 import { SelectionBar } from '@/components/shopping/selection-bar';
 import { ViewBar } from '@/components/shopping/view-bar';
@@ -237,15 +238,25 @@ export default function ListDetail({
     const [focus, setFocus] = useState(false); // full-screen "shopping mode" overlay
     const [focusStore, setFocusStore] = useState(''); // which shop the focus run is for
     const [walletReview, setWalletReview] = useState(false);
+    const [expensePrompt, setExpensePrompt] = useState(false);
     const walletOn = useWalletModuleOn();
+    const spendingOn = useSpendingModuleOn();
     const sessionScope = `list-${serverList.id}`;
     const focusShopName = selectedShopName(focusStore, serverList.store);
+    const finishShopName = focusShopName ?? (focusStore === FOCUS_ALL ? serverList.store : null);
+    const afterWallet = () => {
+        if (spendingOn) {
+            setExpensePrompt(true);
+            return;
+        }
+        setFocus(false);
+    };
     const finishShopping = async () => {
         if (walletOn && focusShopName && (await hasRedeemableWallet(focusShopName, null, sessionScope))) {
             setWalletReview(true);
             return;
         }
-        setFocus(false);
+        afterWallet();
     };
     const [sharing, setSharing] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null); // null = closed; 0 = new item; >0 = editing
@@ -1411,13 +1422,29 @@ export default function ListDetail({
                     sessionScope={sessionScope}
                     onSkip={() => {
                         setWalletReview(false);
-                        setFocus(false);
+                        afterWallet();
                     }}
                     onDone={() => {
                         setWalletReview(false);
-                        setFocus(false);
+                        afterWallet();
                     }}
                     onBack={() => setWalletReview(false)}
+                />
+            )}
+
+            {expensePrompt && (
+                <ShoppingExpensePrompt
+                    sessionScope={sessionScope}
+                    shopName={finishShopName}
+                    shoppingListId={serverList.id}
+                    onSkip={() => {
+                        setExpensePrompt(false);
+                        setFocus(false);
+                    }}
+                    onDone={() => {
+                        setExpensePrompt(false);
+                        setFocus(false);
+                    }}
                 />
             )}
 
